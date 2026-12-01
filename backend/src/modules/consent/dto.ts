@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  type ConsentCaptureChannel,
   type ConsentSource,
   type ConsentStatus,
 } from '@dpdp/shared';
@@ -52,6 +53,12 @@ export interface RecordConsentBody {
   evidenceHash?: string;
   /** Optional: the SDK supplies one; if absent we derive a deterministic key. */
   idempotencyKey?: string;
+  /** Optional: notice language shown (en or an Eighth Schedule code). */
+  language?: string | null;
+  /** Optional: how the consent was captured. */
+  captureChannel?: ConsentCaptureChannel | null;
+  /** Optional: the form submission's system reference (CR-…). */
+  consentRefId?: string | null;
 }
 
 /** How far ahead of server time a client's `occurredAt` may legitimately be.

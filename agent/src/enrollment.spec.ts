@@ -40,6 +40,9 @@ function fakeClient(overrides: Partial<GatewayControlPlaneClient> = {}): Gateway
     claimSubmission: jest.fn().mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     ackSubmission: jest.fn().mockResolvedValue({ ok: true }),
     failSubmission: jest.fn().mockResolvedValue({ ok: true }),
+    claimVaultTask: jest.fn().mockResolvedValue({ ready: false }),
+    completeVaultTask: jest.fn().mockResolvedValue({ ok: true }),
+    failVaultTask: jest.fn().mockResolvedValue({ ok: true }),
     ...overrides,
   };
 }

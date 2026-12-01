@@ -87,6 +87,9 @@ describe('Consent Form Builder simplification — Customer Data Source / staff-a
     expect(routes.length).toBeGreaterThan(0);
     expect(routes).toEqual([
       "Get ",
+      // Hotel / CA starter presets (create a reviewed, inactive form).
+      "Get 'presets'",
+      "Post 'presets/:key'",
       "Get ':id'",
       "Post ",
       "Put ':id'",
@@ -99,39 +102,30 @@ describe('Consent Form Builder simplification — Customer Data Source / staff-a
       "Patch ':id/rows/:rowId/active'",
       "Delete ':id/rows/:rowId'",
       "Get ':id/submissions'",
-      "Get ':id/submissions/pending-local-sync'",
-      "Post ':id/submissions/:submissionId/mark-synced'",
       // The submissions spreadsheet. POST for the download because it is
       // @Audited — handing out a submissions register is recorded.
       "Post ':id/submissions/export'",
-      "Get ':id/submissions/export-destination'",
-      "Put ':id/submissions/export-destination'",
     ]);
   });
 
-  it('the public widget/hosted-link submission DTOs carry no hardcoded customer field — only an opaque customerId/identityValue plus answers', () => {
+  it('the public widget/hosted-link submission DTOs carry no hardcoded customer field — only an opaque customerId / the fixed contact plus answers', () => {
     const code = codeOnly(readFileSync(FORMS_DTO, 'utf8'));
-    const widgetShape = /export interface WidgetSubmissionInput\s*\{\s*customerId:\s*string;\s*answers:\s*FormAnswerInput\[\];\s*\}/;
-    // LinkSubmissionInput no longer hardcodes name/email/phone (Central DPDP
-    // Storage correction) — identityValue is whatever the CLIENT's own field
-    // marked isIdentifier collected, or null. No hardcoded field name here.
+    const widgetShape =
+      /export interface WidgetSubmissionInput\s*\{\s*customerId:\s*string;\s*answers:\s*FormAnswerInput\[\];\s*language:\s*string;\s*\}/;
+    // LinkSubmissionInput: identity comes ONLY from the form's fixed contact
+    // input (mobile or email), normalised and HMAC'd into the subject_key;
+    // no arbitrary form field can be made the identifier any more. The
+    // remaining members are submission metadata (local reference, capture
+    // channel, notice language, notice acknowledgement), not field values.
     //
-    // fieldValues (Central DPDP Storage automatic sync, Enterprise half) is a
-    // DELIBERATE, narrow exception to "no customer-field-value acceptance in
-    // the public submission DTOs" — see EnterpriseStorageSyncService's header
-    // for the full reasoning. It stays generic (keyed by fieldId, never a
-    // hardcoded field name — the same discipline this guard already enforces
-    // elsewhere), is populated by the frontend ONLY when the tenant has an
-    // Enterprise 'server' storage root configured (hasActiveServerRoot), and
-    // is used ONLY for a synchronous filesystem write — never persisted to
-    // Postgres (R6), never a second write path into consent_form_submissions.
-    // customerNameValue (Customer Name / display name correction) is the
-    // SAME kind of narrow, generic exception as fieldValues — whatever the
-    // client's own field marked isCustomerName collected, never a hardcoded
-    // field name, used only to name a filesystem folder (data_principals.
-    // display_name), never a second identity mechanism.
+    // fieldValues is the DELIBERATE, narrow exception to "no customer-field-
+    // value acceptance in the public submission DTOs": the values are
+    // encrypted into the submission delivery queue for the business's own
+    // Gateway vault (the documented CLAUDE.md I1/R6 carve-out) and nulled on
+    // delivery. It stays generic (keyed by fieldId, never a hardcoded field
+    // name) and is never a second write path into consent_form_submissions.
     const linkShape =
-      /export interface LinkSubmissionInput\s*\{\s*identityValue:\s*string \| null;\s*customerNameValue:\s*string \| null;\s*answers:\s*FormAnswerInput\[\];\s*fieldValues:\s*LinkSubmissionFieldValueInput\[\];\s*\}/;
+      /export interface LinkSubmissionInput\s*\{\s*contact:\s*string;\s*localReference:\s*string \| null;\s*captureChannel:\s*FormLinkChannel;\s*language:\s*string;\s*noticeAcknowledged:\s*boolean;\s*answers:\s*FormAnswerInput\[\];\s*fieldValues:\s*LinkSubmissionFieldValueInput\[\];\s*\}/;
     expect(widgetShape.test(code)).toBe(true);
     expect(linkShape.test(code)).toBe(true);
   });
@@ -143,7 +137,12 @@ describe('Consent Form Builder simplification — Customer Data Source / staff-a
     const body = match![1]!;
     const fieldNames = Array.from(body.matchAll(/(\w+)\??:\s*/g)).map((m) => m[1]);
     expect(new Set(fieldNames)).toEqual(
-      new Set(['customerId', 'purposeId', 'status', 'noticeVersionId', 'occurredAt', 'source', 'evidenceHash', 'idempotencyKey']),
+      // language / captureChannel / consentRefId (1737005800000) are capture
+      // METADATA stamped on the event — not customer field values.
+      new Set([
+        'customerId', 'purposeId', 'status', 'noticeVersionId', 'occurredAt', 'source', 'evidenceHash', 'idempotencyKey',
+        'language', 'captureChannel', 'consentRefId',
+      ]),
     );
   });
 

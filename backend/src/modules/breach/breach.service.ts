@@ -213,7 +213,7 @@ export class BreachService {
    *
    * The ORDER is enforced, not suggested: a gate may only be passed once every
    * gate before it has been. That is what makes this a guided workflow rather
-   * than seven independent checkboxes — you cannot report to the Board before
+   * than independent checkboxes — you cannot report to the Board before
    * assessing what happened, and a trail claiming otherwise would be worse than
    * useless in an investigation.
    *

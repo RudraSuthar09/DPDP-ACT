@@ -236,7 +236,52 @@
     <div class="row top">
       <button class="secondary" id="btn-status-reconnect">Reconnect</button>
       <button class="secondary" id="btn-status-sources">Manage sources</button>
+      <button class="secondary" id="btn-status-vault">Vault &amp; exports</button>
       <button class="danger" id="btn-status-remove">Remove Gateway</button>
+    </div>
+  </section>
+
+  <!-- The ONE local compliance vault + on-demand exports -->
+  <section id="screen-vault" class="screen">
+    <h2>Compliance vault</h2>
+    <p class="lead">One folder on this computer where DPDP keeps your consent records, the notices people saw, and the information and files collected for each purpose. Your data stays here; DPDP's servers keep only metadata.</p>
+    <div class="status-card">
+      <div class="status-row"><span class="k">Vault folder</span><span class="v mono" id="vault-root">-</span></div>
+      <div class="status-row"><span class="k">Submissions stored</span><span class="v" id="vault-count">-</span></div>
+    </div>
+
+    <label for="vault-path">Folder</label>
+    <div class="row">
+      <button class="secondary" id="btn-vault-pick" type="button">Choose folder...</button>
+      <input type="text" id="vault-path" placeholder="C:\DPDP_Vault" />
+    </div>
+    <p class="lead">Inside it DPDP creates 01_consent_records, 02_notices, 03_purpose_records, 04_requests_and_breaches and 05_exports. Changing the folder later does not move existing files.</p>
+    <div class="error-box" id="vault-error"></div>
+    <div class="notice-box" id="vault-notice"></div>
+    <div class="row">
+      <button class="secondary" id="btn-vault-back">Back</button>
+      <button class="primary" id="btn-vault-save">Use this folder</button>
+    </div>
+
+    <h3>Exports</h3>
+    <p class="lead">Saved into the vault's 05_exports folder.</p>
+    <div class="row">
+      <button class="secondary" data-export-format="xlsx">Consent register (Excel)</button>
+      <button class="secondary" data-export-format="csv">CSV</button>
+      <button class="secondary" data-export-format="pdf">PDF</button>
+    </div>
+    <label for="vault-person-by">One person's records (PDF, Excel and their files)</label>
+    <div class="row">
+      <select id="vault-person-by">
+        <option value="ref">Consent reference (CR-...)</option>
+        <option value="contact">Mobile number or email</option>
+        <option value="local">Folio / client code</option>
+      </select>
+      <input type="text" id="vault-person-value" placeholder="e.g. CR-7K3M9QXA" />
+      <button class="secondary" id="btn-vault-person">Export</button>
+    </div>
+    <div class="row">
+      <button class="secondary" id="btn-vault-open">Open exports folder</button>
     </div>
   </section>
 

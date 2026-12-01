@@ -1,7 +1,8 @@
 'use client';
 
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   CONSENT_FORM_FIELD_TYPES,
   describeUploadKind,
@@ -9,31 +10,13 @@ import {
   type ConsentDeliveryState,
   type ConsentFormCustomerField,
   type ConsentFormFieldType,
-  type StorageFolder,
-  type StorageMapping,
-  type StorageRoot,
 } from '@dpdp/shared';
-import { apiFetch, ApiError, downloadFile, fetchBlob } from '../../../../../lib/api';
-import {
-  GatewayStorageSessionError,
-  openGatewayStorageSession,
-  writeStorageFile,
-} from '../../../../../lib/gateway-storage-session';
+import { apiFetch, ApiError, downloadFile } from '../../../../../lib/api';
 import { useAuth } from '../../../../../lib/auth';
-import { useCapabilities } from '../../../../../lib/capabilities';
-import { describeDestination, gatewayStorageRoots } from '../../../../../lib/gateway-destinations';
-import { classifyGatewayConnection } from '../../../../../lib/gateway-connection';
-import { DestinationPicker, type ChosenDestination } from '../../../../../components/DestinationPicker';
 import { useToast } from '../../../../../components/Toast';
 import { useDialog } from '../../../../../components/Dialog';
-import {
-  connectAdditionalStorageForEntity,
-  getAdditionalStorageMapping,
-  getCentralStorageStatus,
-  removeAdditionalStorageMapping,
-  type CentralStorageState,
-} from '../../../../../lib/central-storage';
 
+type LegalBasis = 'CONSENT' | 'STATUTORY_OR_SERVICE';
 interface Row {
   id: string;
   label: string;
@@ -43,6 +26,12 @@ interface Row {
   inventoryEntryCategory: string | null;
   consentPurposeId: string;
   noticeVersionId: string;
+  /** CONSENT = unchecked opt-in toggle; STATUTORY_OR_SERVICE = required, no toggle. */
+  legalBasis: LegalBasis;
+  /** Vault folder: 03_purpose_records/<purposeKey>/. */
+  purposeKey: string | null;
+  statutoryHoldReason: string | null;
+  retentionMonths: number | null;
 }
 interface FormDetail {
   id: string;
@@ -54,7 +43,21 @@ interface FormDetail {
   retentionMonths: number | null;
   rows: Row[];
   customerFields: ConsentFormCustomerField[];
+  /** Why the form cannot go live yet (empty = ready). */
+  goLiveProblems: string[];
 }
+
+const LEGAL_BASIS_LABEL: Record<LegalBasis, string> = {
+  CONSENT: 'Consent (optional opt-in)',
+  STATUTORY_OR_SERVICE: 'Required for service / by law',
+};
+
+/** The three ways a form link is handed out; each stamps its own capture channel. */
+const SHARE_CHANNELS: Array<{ ch: string; title: string; hint: string }> = [
+  { ch: 'web', title: 'Web link', hint: 'Send by WhatsApp, SMS or email.' },
+  { ch: 'qr', title: 'Front-desk QR code', hint: 'Print and place at reception; guests scan with their phone.' },
+  { ch: 'ca', title: 'CA client onboarding link', hint: 'Send to a new client during onboarding.' },
+];
 interface InventoryOption {
   id: string;
   category: string;
@@ -62,56 +65,34 @@ interface InventoryOption {
 }
 interface Submission {
   id: string;
+  /** The system reference shown on the person's receipt (CR-…). */
+  consentRefId: string | null;
   channel: 'widget' | 'link';
+  localReference: string | null;
   submittedAt: string;
-  answers: Array<{ consentPurposeId: string; purposeName: string | null; granted: boolean }>;
-  /** Storage writes only — the answers above are already recorded either way. */
+  answers: Array<{ consentPurposeId: string; purposeName: string | null; granted: boolean; legalBasis?: LegalBasis }>;
+  /** Vault delivery only — the answers above are already recorded either way. */
   deliveryState: ConsentDeliveryState;
   deliveryAttempts: number;
-  /** Per destination, outcomes/counts only — never where. */
-  centralDelivery?: 'stored' | 'pending' | 'failed' | 'partial' | 'not_configured';
-  enterpriseCopies?: { total: number; stored: number; failed: number };
 }
 
-const CENTRAL_TEXT: Record<NonNullable<Submission['centralDelivery']>, string> = {
-  stored: 'stored',
-  pending: 'pending',
-  failed: 'failed',
-  partial: 'partly stored',
-  not_configured: 'not configured',
-};
-
-/** " Central DPDP Storage: stored. Enterprise copies: 1 of 2 stored." —
- *  appended to the status tooltip, so the two destinations are told apart. */
-function destinationSummary(s: Submission): string {
-  const central = s.centralDelivery ? ` Central DPDP Storage: ${CENTRAL_TEXT[s.centralDelivery]}.` : '';
-  const e = s.enterpriseCopies;
-  if (!e || e.total === 0) return central;
-  return `${central} Enterprise copies: ${e.stored} of ${e.total} stored${e.failed ? `, ${e.failed} failed` : ''}.`;
-}
-
-/** Storage status badge for one submission. Wording keeps the consent
- *  (always recorded) separate from where its data has been written. */
+/** Vault status badge for one submission. Wording keeps the consent (always
+ *  recorded) separate from whether the Gateway has written it to the vault. */
 function deliveryBadge(s: Submission): { className: string; label: string; title: string } {
   switch (s.deliveryState) {
     case 'delivered':
-      return { className: 'badge success', label: 'Stored', title: 'The submitted data was written to its storage destination.' };
+      return { className: 'badge success', label: 'In vault', title: 'Written to your local vault by the DPDP Gateway.' };
     case 'partially_delivered':
-      return {
-        className: 'badge warning',
-        label: 'Partly stored',
-        title: 'Some storage destinations were written, but at least one failed after repeated attempts. The consent itself is recorded.',
-      };
     case 'failed':
       return {
         className: 'badge denied',
-        label: 'Storage failed',
-        title: 'Writing this submission to storage failed after repeated attempts. The consent itself is recorded.',
+        label: 'Vault write failed',
+        title: 'The Gateway could not write this submission to the vault after repeated attempts. The consent itself is recorded.',
       };
     default:
       return s.deliveryAttempts > 0
-        ? { className: 'badge warning', label: `Retrying (${s.deliveryAttempts})`, title: 'A storage write failed and will be retried automatically.' }
-        : { className: 'badge info', label: 'Pending', title: 'Waiting for connected storage or the DPDP Gateway to write this submission.' };
+        ? { className: 'badge warning', label: `Retrying (${s.deliveryAttempts})`, title: 'A vault write failed and will be retried automatically.' }
+        : { className: 'badge info', label: 'Waiting for Gateway', title: 'Will be written to the vault when your DPDP Gateway is next online with a vault folder set.' };
   }
 }
 
@@ -135,14 +116,6 @@ const FIELD_TYPE_LABEL: Record<ConsentFormFieldType, string> = {
  *  backend and the table's own CHECK both enforce independently. */
 const UPLOAD_SIZE_CHOICES_MB = [2, 5, 10, 15, 25];
 
-interface ExportDestination {
-  storageRootId: string | null;
-  destinationName: string | null;
-  /** False when the chosen folder has been removed or is no longer writable —
-   *  shown as such rather than quietly becoming download-only. */
-  available: boolean;
-}
-
 /** Mirrors the server's own exportFilename, so the name the customer sees
  *  when downloading matches the one written into their folder. The server's
  *  version is authoritative for the Content-Disposition header. */
@@ -154,19 +127,6 @@ function exportFilenameFor(formName: string): string {
     .replace(/^[-\s]+|[-\s]+$/g, '')
     .slice(0, 60);
   return `${stem || 'consent-form'} submissions ${new Date().toISOString().slice(0, 10)}.xlsx`;
-}
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result ?? '');
-      const comma = result.indexOf(',');
-      resolve(comma >= 0 ? result.slice(comma + 1) : '');
-    };
-    reader.onerror = () => reject(reader.error ?? new Error('Could not read the spreadsheet.'));
-    reader.readAsDataURL(blob);
-  });
 }
 
 const FIELD_LABEL_PRESETS: Array<{ label: string; fieldType: ConsentFormFieldType }> = [
@@ -188,20 +148,6 @@ export default function ConsentFormBuilderPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const canManage = !!user && MANAGE_ROLES.has(user.role);
-  const { capabilities } = useCapabilities();
-  const hasGateway = capabilities?.features.enterpriseGateway ?? false;
-
-  // Enterprise (Gateway) destinations for a field's Additional Storage: the
-  // tenant's Gateway storage locations and their DPDP folder records.
-  const [gwRoots, setGwRoots] = useState<StorageRoot[]>([]);
-  const [gwFolders, setGwFolders] = useState<StorageFolder[]>([]);
-  /** Gateway locations the organisation has removed. A field still pointing
-   *  into one has NO usable destination and must be repointed by hand —
-   *  DPDP never picks a different folder on someone's behalf. */
-  const [removedRootIds, setRemovedRootIds] = useState<string[]>([]);
-  /** The field whose destination picker is open, if any. */
-  const [pickerField, setPickerField] = useState<ConsentFormCustomerField | null>(null);
-  const [gatewayOnline, setGatewayOnline] = useState<boolean | undefined>(undefined);
 
   const [form, setForm] = useState<FormDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryOption[]>([]);
@@ -214,36 +160,16 @@ export default function ConsentFormBuilderPage() {
   // --- Notice / Terms ---------------------------------------------------------
   const [formNoticeText, setFormNoticeText] = useState('');
 
-  // --- Retention ---------------------------------------------------------------
-  const [retentionMonthsInput, setRetentionMonthsInput] = useState('');
-
-  // --- Central DPDP Storage status (read-only display) --------------------------
-  const [centralStorage, setCentralStorage] = useState<CentralStorageState>({
-    status: 'checking',
-    root: null,
-    handle: null,
-    fs: null,
-    displayName: null,
-  });
-
-  // --- Form Fields: a simple, Google-Forms-like list + per-field Additional
-  //     Storage (moduleKey 'consent_form_field', entityId = the field's own id) ---
+  // --- Form Fields: a simple, Google-Forms-like list ---
   const [cfLabel, setCfLabel] = useState('');
   const [cfType, setCfType] = useState<ConsentFormFieldType>('text');
   const [cfRequired, setCfRequired] = useState(false);
-  const [cfIsIdentifier, setCfIsIdentifier] = useState(false);
-  const [cfIsCustomerName, setCfIsCustomerName] = useState(false);
+  const [cfPurposeRowId, setCfPurposeRowId] = useState('');
   const [cfDescription, setCfDescription] = useState('');
   const [cfFileKinds, setCfFileKinds] = useState<ConsentFormFileKind>('image_pdf');
   const [cfMaxMb, setCfMaxMb] = useState(10);
-  const [exportDestination, setExportDestination] = useState<ExportDestination | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [fieldStorage, setFieldStorage] = useState<Record<string, StorageMapping | null>>({});
-  const [fieldStorageLoaded, setFieldStorageLoaded] = useState(false);
-  const [fieldStorageBusy, setFieldStorageBusy] = useState<Record<string, boolean>>({});
-  const [fieldStorageError, setFieldStorageError] = useState<string | null>(null);
 
   // Add-consent-item form state
   const [label, setLabel] = useState('');
@@ -251,57 +177,23 @@ export default function ConsentFormBuilderPage() {
   const [inventoryChoice, setInventoryChoice] = useState('');
   const [newElementCategory, setNewElementCategory] = useState('');
   const [newElementStorage, setNewElementStorage] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  /** Best-effort: without it, a field simply cannot be pointed at a Gateway
-   *  folder from here; nothing else on the page depends on it. Also reads the
-   *  Gateway's own online state, so an unavailable destination is labelled
-   *  rather than silently offered. */
-  /** Where this form's spreadsheet goes — a NAME and whether it is usable
-   *  right now, never an id the customer has to see. */
-  const loadExportDestination = useCallback(async () => {
-    try {
-      setExportDestination(
-        await apiFetch<ExportDestination>(`/consent/forms/${id}/submissions/export-destination`),
-      );
-    } catch {
-      // Best-effort, exactly like loadGatewayDestinations: without it the
-      // export is download-only, and nothing else on the page depends on it.
-      setExportDestination(null);
-    }
-  }, [id]);
-
-  const loadGatewayDestinations = useCallback(async () => {
-    try {
-      // includeTombstoned, so a destination whose folder the organisation has
-      // REMOVED can still be recognised below and labelled as gone. Without
-      // it the mapping simply fails to resolve and the field would claim its
-      // additional storage is connected when nothing can be written there.
-      const allRoots = (await apiFetch<{ roots: StorageRoot[] }>('/storage/roots?includeTombstoned=true')).roots;
-      const gwAll = gatewayStorageRoots(allRoots);
-      const roots = gwAll.filter((r) => r.status === 'active');
-      const folders = await Promise.all(
-        gwAll.map((r) =>
-          apiFetch<{ folders: StorageFolder[] }>(`/storage/roots/${r.id}/folders`)
-            .then((x) => x.folders)
-            .catch(() => [] as StorageFolder[]),
-        ),
-      );
-      setGwRoots(roots);
-      setRemovedRootIds(gwAll.filter((r) => r.status !== 'active').map((r) => r.id));
-      setGwFolders(folders.flat());
-      if (roots.length > 0) {
-        const { device } = await apiFetch<{ device: { status: string; endpoint: string | null; lastHeartbeatAt: string | null } | null }>(
-          '/gateway/devices/active',
-        ).catch(() => ({ device: null }));
-        setGatewayOnline(device ? classifyGatewayConnection(device, null) === 'connected' : false);
-      }
-    } catch {
-      setGwRoots([]);
-      setGwFolders([]);
-      setRemovedRootIds([]);
-    }
-  }, []);
+  const [copied, setCopied] = useState<string | null>(null);
+  // Purpose settings for the "+ Add purpose" form
+  const [legalBasis, setLegalBasis] = useState<LegalBasis>('CONSENT');
+  const [purposeKey, setPurposeKey] = useState('');
+  const [holdReason, setHoldReason] = useState('');
+  const [purposeRetention, setPurposeRetention] = useState('');
+  // Inline edit of an existing purpose
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ label: string; noticeText: string; legalBasis: LegalBasis; purposeKey: string; holdReason: string; retention: string }>({
+    label: '',
+    noticeText: '',
+    legalBasis: 'CONSENT',
+    purposeKey: '',
+    holdReason: '',
+    retention: '',
+  });
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -313,32 +205,28 @@ export default function ConsentFormBuilderPage() {
       ]);
       setForm(formRes);
       setFormNoticeText(formRes.noticeText ?? '');
-      setRetentionMonthsInput(formRes.retentionMonths != null ? String(formRes.retentionMonths) : '');
       setInventory(invRes.elements.filter((e) => e.status === 'active'));
       setSubmissions(subsRes.submissions);
-      getCentralStorageStatus().then(setCentralStorage).catch(() => undefined);
-
-      setFieldStorageLoaded(false);
-      Promise.all(
-        formRes.customerFields.map((f) =>
-          getAdditionalStorageMapping('consent_form_field', f.id).then((m) => [f.id, m] as const),
-        ),
-      )
-        .then((entries) => {
-          setFieldStorage(Object.fromEntries(entries));
-          setFieldStorageLoaded(true);
-        })
-        .catch(() => setFieldStorageLoaded(true));
-      void loadGatewayDestinations();
-      void loadExportDestination();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load this form.');
     }
-  }, [id, loadGatewayDestinations, loadExportDestination]);
+  }, [id]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // QR code for the front-desk link (?ch=qr), generated in the browser.
+  const formSlug = form?.slug ?? null;
+  useEffect(() => {
+    if (!formSlug || typeof window === 'undefined') {
+      setQrDataUrl(null);
+      return;
+    }
+    QRCode.toDataURL(`${window.location.origin}/forms/${formSlug}?ch=qr`, { margin: 1, width: 220 })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(null));
+  }, [formSlug]);
 
   async function onRename() {
     if (!form) return;
@@ -363,24 +251,6 @@ export default function ConsentFormBuilderPage() {
           body: { name: form.name, description: form.description, noticeText: formNoticeText.trim() || null, retentionMonths: form.retentionMonths },
         }),
       'Notice saved.',
-    );
-  }
-
-  async function onSaveRetention() {
-    if (!form) return;
-    const trimmed = retentionMonthsInput.trim();
-    const retentionMonths = trimmed ? Number(trimmed) : null;
-    if (trimmed && (!Number.isInteger(retentionMonths) || (retentionMonths as number) <= 0)) {
-      setError('Retention period must be a positive whole number of months, or left blank.');
-      return;
-    }
-    await mutate(
-      () =>
-        apiFetch(`/consent/forms/${id}`, {
-          method: 'PUT',
-          body: { name: form.name, description: form.description, noticeText: form.noticeText, retentionMonths },
-        }),
-      'Retention period saved.',
     );
   }
 
@@ -419,20 +289,85 @@ export default function ConsentFormBuilderPage() {
       }
       await apiFetch(`/consent/forms/${id}/rows`, {
         method: 'POST',
-        body: { label: label.trim(), noticeText: noticeText.trim(), inventoryEntryId },
+        body: {
+          label: label.trim(),
+          noticeText: noticeText.trim(),
+          inventoryEntryId,
+          legalBasis,
+          purposeKey: purposeKey.trim() || null,
+          statutoryHoldReason: legalBasis === 'STATUTORY_OR_SERVICE' ? holdReason.trim() || null : null,
+          retentionMonths: purposeRetention.trim() ? Number(purposeRetention) : null,
+        },
       });
       setLabel('');
       setNoticeText('');
       setInventoryChoice('');
       setNewElementCategory('');
       setNewElementStorage('');
-      showToast('Consent item added.');
+      setLegalBasis('CONSENT');
+      setPurposeKey('');
+      setHoldReason('');
+      setPurposeRetention('');
+      showToast('Purpose added.');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not add the consent item.');
     } finally {
       setBusy(false);
     }
+  }
+
+  function startEditRow(row: Row) {
+    setEditingRowId(row.id);
+    setEdit({
+      label: row.label,
+      noticeText: row.noticeText,
+      legalBasis: row.legalBasis,
+      purposeKey: row.purposeKey ?? '',
+      holdReason: row.statutoryHoldReason ?? '',
+      retention: row.retentionMonths != null ? String(row.retentionMonths) : '',
+    });
+  }
+
+  async function onSaveRowEdit(row: Row) {
+    await mutate(
+      () =>
+        apiFetch(`/consent/forms/${id}/rows/${row.id}`, {
+          method: 'PUT',
+          body: {
+            label: edit.label.trim(),
+            noticeText: edit.noticeText.trim(),
+            inventoryEntryId: row.inventoryEntryId,
+            legalBasis: edit.legalBasis,
+            purposeKey: edit.purposeKey.trim() || null,
+            statutoryHoldReason: edit.legalBasis === 'STATUTORY_OR_SERVICE' ? edit.holdReason.trim() || null : null,
+            retentionMonths: edit.retention.trim() ? Number(edit.retention) : null,
+          },
+        }),
+      'Purpose saved.',
+    );
+    setEditingRowId(null);
+  }
+
+  /** Assign (or change) the purpose an existing field belongs to. */
+  async function onAssignFieldPurpose(field: ConsentFormCustomerField, purposeRowId: string) {
+    await mutate(
+      () =>
+        apiFetch(`/consent/forms/${id}/customer-fields/${field.id}`, {
+          method: 'PUT',
+          body: {
+            label: field.label,
+            fieldType: field.fieldType,
+            required: field.required,
+            purposeRowId: purposeRowId || null,
+            description: field.description,
+            ...(field.fieldType === 'file'
+              ? { allowedFileKinds: field.allowedFileKinds, maxFileBytes: field.maxFileBytes }
+              : {}),
+          },
+        }),
+      'Field purpose saved.',
+    );
   }
 
   async function onToggleRow(row: Row) {
@@ -484,8 +419,7 @@ export default function ConsentFormBuilderPage() {
             label: cfLabel.trim(),
             fieldType: cfType,
             required: cfRequired,
-            isIdentifier: cfIsIdentifier,
-            isCustomerName: cfIsCustomerName,
+            purposeRowId: cfPurposeRowId || null,
             description: cfDescription.trim() || null,
             // Sent ONLY for a file field: the backend refuses this
             // configuration on any other type rather than ignoring it.
@@ -499,83 +433,11 @@ export default function ConsentFormBuilderPage() {
     setCfLabel('');
     setCfType('text');
     setCfRequired(false);
-    setCfIsIdentifier(false);
-    setCfIsCustomerName(false);
   }
 
   async function onRemoveCustomerField(field: ConsentFormCustomerField) {
     if (!(await confirm({ message: `Remove the "${field.label}" field from this form?`, confirmLabel: 'Remove', danger: true }))) return;
     await mutate(() => apiFetch(`/consent/forms/${id}/customer-fields/${field.id}`, { method: 'DELETE' }), 'Field removed.');
-  }
-
-  async function onConnectFieldStorage(field: ConsentFormCustomerField) {
-    setFieldStorageBusy((prev) => ({ ...prev, [field.id]: true }));
-    setFieldStorageError(null);
-    try {
-      const { folder } = await connectAdditionalStorageForEntity('consent_form_field', field.id, field.label);
-      const mapping = await getAdditionalStorageMapping('consent_form_field', field.id);
-      setFieldStorage((prev) => ({ ...prev, [field.id]: mapping }));
-      showToast(`Additional storage connected for "${field.label}": ${folder.name}`);
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setFieldStorageError(err instanceof Error ? err.message : 'Could not connect additional storage.');
-      }
-    } finally {
-      setFieldStorageBusy((prev) => ({ ...prev, [field.id]: false }));
-    }
-  }
-
-  /** Points a field's Additional Storage at a folder of a Gateway storage
-   *  location: reuses that folder's DPDP record if it exists, else creates
-   *  it, then sets the field's EXISTING mapping (one folder per field). The
-   *  real folder is created by the Gateway on first delivery, inside the
-   *  location its administrator authorized — DPDP never writes it here. */
-  /**
-   * Applies what the picker returned, reusing the EXISTING per-field mapping
-   * (storage_mappings, moduleKey 'consent_form_field') — no new model and no
-   * new identifier. 'central' removes any extra mapping (Central alone is
-   * still always written); a folder id maps the field to that folder, which
-   * the picker has already mirrored into storage_folders.
-   */
-  async function onDestinationChosen(field: ConsentFormCustomerField, chosen: ChosenDestination) {
-    setPickerField(null);
-    if (chosen.kind === 'central') {
-      if (fieldStorage[field.id]) await onRemoveFieldStorage(field);
-      else showToast(`"${field.label}" is stored in Central DPDP Storage only.`);
-      return;
-    }
-    setFieldStorageBusy((prev) => ({ ...prev, [field.id]: true }));
-    setFieldStorageError(null);
-    try {
-      await apiFetch('/storage/mappings', {
-        method: 'PUT',
-        body: { moduleKey: 'consent_form_field', entityId: field.id, folderId: chosen.folderId },
-      });
-      const mapping = await getAdditionalStorageMapping('consent_form_field', field.id);
-      setFieldStorage((prev) => ({ ...prev, [field.id]: mapping }));
-      await loadGatewayDestinations();
-      showToast(`"${field.label}" will also be copied to ${chosen.label}.`);
-    } catch (err) {
-      setFieldStorageError(err instanceof ApiError ? err.message : 'Could not save this destination.');
-    } finally {
-      setFieldStorageBusy((prev) => ({ ...prev, [field.id]: false }));
-    }
-  }
-
-  async function onRemoveFieldStorage(field: ConsentFormCustomerField) {
-    const mapping = fieldStorage[field.id];
-    if (!mapping) return;
-    setFieldStorageBusy((prev) => ({ ...prev, [field.id]: true }));
-    setFieldStorageError(null);
-    try {
-      await removeAdditionalStorageMapping(mapping);
-      setFieldStorage((prev) => ({ ...prev, [field.id]: null }));
-      showToast(`Additional storage removed for "${field.label}".`);
-    } catch (err) {
-      setFieldStorageError(err instanceof ApiError ? err.message : 'Could not remove the additional storage mapping.');
-    } finally {
-      setFieldStorageBusy((prev) => ({ ...prev, [field.id]: false }));
-    }
   }
 
   // --- submissions export ----------------------------------------------------
@@ -587,7 +449,6 @@ export default function ConsentFormBuilderPage() {
    */
   async function onDownloadExport(): Promise<void> {
     setExportBusy(true);
-    setExportNotice(null);
     setExportError(null);
     try {
       await downloadFile(`/consent/forms/${id}/submissions/export`, exportFilenameFor(form!.name), {
@@ -595,63 +456,6 @@ export default function ConsentFormBuilderPage() {
       });
     } catch (err) {
       setExportError(err instanceof ApiError ? err.message : 'Could not prepare the spreadsheet.');
-    } finally {
-      setExportBusy(false);
-    }
-  }
-
-  /**
-   * Saves a copy into the chosen authorized folder, through the Gateway's own
-   * storage plane.
-   *
-   * Three things it deliberately does NOT do: it does not overwrite (the
-   * filename carries today's date, and the write is sent with overwrite
-   * false, so the Gateway refuses rather than replacing an existing file); it
-   * does not claim success when the Gateway is unreachable (opening the
-   * session fails first, and that failure is what gets reported); and it does
-   * not fall back to a different folder.
-   */
-  async function onSaveExportToFolder(): Promise<void> {
-    const rootId = exportDestination?.storageRootId;
-    if (!rootId) return;
-    setExportBusy(true);
-    setExportNotice(null);
-    setExportError(null);
-    try {
-      // Generated fresh, from the current records — never a cached copy.
-      const blob = await fetchBlob(`/consent/forms/${id}/submissions/export`);
-      const filename = exportFilenameFor(form!.name);
-      const session = await openGatewayStorageSession(rootId);
-      await writeStorageFile(session, {
-        path: [],
-        filename,
-        contentBase64: await blobToBase64(blob),
-      });
-      setExportNotice(`Saved "${filename}" to ${exportDestination?.destinationName ?? 'your folder'}.`);
-    } catch (err) {
-      setExportError(
-        err instanceof GatewayStorageSessionError || err instanceof ApiError
-          ? err.message
-          : 'Could not save the spreadsheet to that folder.',
-      );
-    } finally {
-      setExportBusy(false);
-    }
-  }
-
-  async function onSetExportDestination(storageRootId: string | null): Promise<void> {
-    setExportBusy(true);
-    setExportNotice(null);
-    setExportError(null);
-    try {
-      await apiFetch(`/consent/forms/${id}/submissions/export-destination`, {
-        method: 'PUT',
-        body: { storageRootId },
-      });
-      await loadExportDestination();
-      setExportNotice(storageRootId ? 'Spreadsheet folder saved.' : 'The spreadsheet is download-only now.');
-    } catch (err) {
-      setExportError(err instanceof ApiError ? err.message : 'Could not save that folder.');
     } finally {
       setExportBusy(false);
     }
@@ -692,6 +496,17 @@ export default function ConsentFormBuilderPage() {
 
       {error && <div className="error">{error}</div>}
 
+      {!form.isActive && form.goLiveProblems.length > 0 && (
+        <div className="notice" data-testid="go-live-problems">
+          <strong>Before this form can go live:</strong>
+          <ul style={{ margin: '6px 0 0 18px' }}>
+            {form.goLiveProblems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* ================= 1. NOTICE / TERMS ================= */}
       <div className="panel">
         <h2 style={{ marginTop: 0 }}>Notice / Terms</h2>
@@ -721,17 +536,14 @@ export default function ConsentFormBuilderPage() {
       <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Form Fields</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Create the information you want to collect from the customer. Every field&apos;s value is always stored in{' '}
-          <strong>Central DPDP Storage</strong>; each field can additionally be copied to one connected location — one
-          field&apos;s choice never becomes another&apos;s.
+          Create the information you want to collect from the customer. Each value is saved in your local vault,
+          in the folder of the purpose it is collected for (<span className="mono">03_purpose_records/&lt;purpose&gt;/</span>).
+          DPDP itself never keeps it.
         </p>
-        {fieldStorageError && <div className="error">{fieldStorageError}</div>}
 
         {form.customerFields.length > 0 && (
           <div style={{ marginTop: 12 }}>
             {form.customerFields.map((f) => {
-              const mapping = fieldStorage[f.id];
-              const isBusy = !!fieldStorageBusy[f.id];
               return (
                 <div key={f.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
@@ -740,39 +552,22 @@ export default function ConsentFormBuilderPage() {
                         <strong>{f.label}</strong>
                         <span className="badge neutral">{f.fieldType}</span>
                         {f.required && <span className="badge warning">required</span>}
-                        {f.isIdentifier && <span className="badge info">Customer Identifier</span>}
-                        {f.isCustomerName && <span className="badge info">Customer Name</span>}
-                      </div>
-                      <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <span className="badge success">✓ Central DPDP Storage</span>
-                        {!fieldStorageLoaded ? (
-                          <span className="muted" style={{ fontSize: '0.8rem' }}>Loading storage…</span>
-                        ) : mapping ? (
-                          (() => {
-                            const gwFolder = gwFolders.find((x) => x.id === mapping.folderId);
-                            const gwRoot = gwFolder && gwRoots.find((r) => r.id === gwFolder.storageRootId);
-                            if (gwFolder && removedRootIds.includes(gwFolder.storageRootId)) {
-                              return (
-                                <span className="badge error" title="The folder this field was saving into has been removed. Choose another one; nothing is being saved there in the meantime.">
-                                  Destination removed — choose another
-                                </span>
-                              );
-                            }
-                            return gwFolder && gwRoot ? (
-                              <span className="badge success" title="Copied by the DPDP Gateway into a folder its administrator authorized for writing.">
-                                Enterprise copy → {describeDestination(gwRoot, gwFolder)}
-                              </span>
-                            ) : (
-                              <span className="badge success">Additional storage connected</span>
-                            );
-                          })()
+                        {canManage ? (
+                          <select
+                            aria-label={`Purpose for ${f.label}`}
+                            value={f.purposeRowId ?? ''}
+                            onChange={(e) => void onAssignFieldPurpose(f, e.target.value)}
+                            disabled={busy}
+                            style={{ width: 'auto', fontSize: '0.8rem' }}
+                            data-testid={`field-purpose-${f.id}`}
+                          >
+                            <option value="">— choose purpose —</option>
+                            {form.rows.map((r) => (
+                              <option key={r.id} value={r.id}>For: {r.label}</option>
+                            ))}
+                          </select>
                         ) : (
-                          <span className="badge neutral">No additional storage</span>
-                        )}
-                        {canManage && fieldStorageLoaded && (
-                          <button type="button" disabled={isBusy} onClick={() => setPickerField(f)} style={{ fontSize: '0.78rem' }}>
-                            {isBusy ? 'Working…' : mapping ? 'Change destination' : 'Choose destination'}
-                          </button>
+                          <span className="badge info">For: {form.rows.find((r) => r.id === f.purposeRowId)?.label ?? 'no purpose'}</span>
                         )}
                       </div>
                     </div>
@@ -786,16 +581,6 @@ export default function ConsentFormBuilderPage() {
           </div>
         )}
         {form.customerFields.length === 0 && <p className="muted">No fields yet — add your first below.</p>}
-
-        {pickerField && (
-          <DestinationPicker
-            fieldLabel={pickerField.label}
-            locations={gwRoots}
-            gatewayOnline={gatewayOnline}
-            onCancel={() => setPickerField(null)}
-            onChosen={(d) => void onDestinationChosen(pickerField, d)}
-          />
-        )}
 
         {canManage && (
           <div style={{ marginTop: 16, borderTop: '2px solid var(--border)', paddingTop: 16 }}>
@@ -861,56 +646,17 @@ export default function ConsentFormBuilderPage() {
               Required
             </label>
 
-            {(() => {
-              const existingIdentifier = form.customerFields.find((f) => f.isIdentifier);
-              return (
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, opacity: existingIdentifier ? 0.5 : 1 }}>
-                  <input
-                    type="checkbox"
-                    style={{ width: 'auto' }}
-                    checked={cfIsIdentifier}
-                    onChange={(e) => setCfIsIdentifier(e.target.checked)}
-                    disabled={busy || !!existingIdentifier}
-                  />
-                  Use as Customer Identifier
-                  {existingIdentifier && (
-                    <span className="muted" style={{ fontSize: '0.78rem' }}>
-                      (&quot;{existingIdentifier.label}&quot; already is — remove it there first to change)
-                    </span>
-                  )}
-                </label>
-              );
-            })()}
-            <p className="muted" style={{ fontSize: '0.78rem', marginTop: 0 }}>
-              Whatever the customer types/uploads here identifies them to DPDP — reused to recognise a
-              repeat submission. At most one field per form; none configured means every submission is
-              treated as a new, unrelated customer.
-            </p>
-
-            {(() => {
-              const existingCustomerName = form.customerFields.find((f) => f.isCustomerName);
-              return (
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, opacity: existingCustomerName ? 0.5 : 1 }}>
-                  <input
-                    type="checkbox"
-                    style={{ width: 'auto' }}
-                    checked={cfIsCustomerName}
-                    onChange={(e) => setCfIsCustomerName(e.target.checked)}
-                    disabled={busy || !!existingCustomerName}
-                  />
-                  Use as Customer Name
-                  {existingCustomerName && (
-                    <span className="muted" style={{ fontSize: '0.78rem' }}>
-                      (&quot;{existingCustomerName.label}&quot; already is — remove it there first to change)
-                    </span>
-                  )}
-                </label>
-              );
-            })()}
-            <p className="muted" style={{ fontSize: '0.78rem', marginTop: 0 }}>
-              Names the customer&apos;s folder in Central DPDP Storage (e.g. &quot;Rudra Suthar&quot;) —
-              separate from the Customer Identifier above; it can be the same field or a different one. At
-              most one field per form; none configured falls back to an internal id-based folder name.
+            <label htmlFor="cf-purpose">Collected for which purpose?</label>
+            <select id="cf-purpose" value={cfPurposeRowId} onChange={(e) => setCfPurposeRowId(e.target.value)} disabled={busy}>
+              <option value="">— choose purpose —</option>
+              {form.rows.map((r) => (
+                <option key={r.id} value={r.id}>{r.label}</option>
+              ))}
+            </select>
+            <p className="muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
+              The value is listed under this purpose on the customer&apos;s notice and saved in that purpose&apos;s
+              vault folder. Every form also asks for a mobile number or email, which identifies the person for
+              withdrawal and rights requests; a system reference (CR-…) identifies each submission.
             </p>
 
             <div style={{ marginTop: 12 }}>
@@ -918,79 +664,74 @@ export default function ConsentFormBuilderPage() {
                 {busy ? 'Adding…' : 'Add Field'}
               </button>
             </div>
-            <p className="muted" style={{ fontSize: '0.78rem', marginTop: 8 }}>
-              After adding, configure this field&apos;s optional Additional Storage folder in its row above —
-              a field needs to exist before a folder can be linked to it.
-            </p>
           </div>
         )}
       </div>
 
-      {/* ================= 3. RETENTION ================= */}
+      {/* ================= 3. PURPOSES ================= */}
       <div className="panel" style={{ marginTop: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Retention</h2>
-        <p>
-          <span className="badge success">✓ Central DPDP Storage</span>{' '}
-          <span className="muted" style={{ fontSize: '0.85rem' }}>
-            {centralStorage.status === 'connected'
-              ? 'Always stored centrally.'
-              : 'Always stored centrally — connect a folder on the Storage page to enable local writes on this device.'}
-          </span>
-        </p>
-        <label htmlFor="retention-months">Retention Period (months, optional)</label>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input
-            id="retention-months"
-            type="number"
-            min={1}
-            style={{ maxWidth: 120 }}
-            value={retentionMonthsInput}
-            onChange={(e) => setRetentionMonthsInput(e.target.value)}
-            disabled={busy || !canManage}
-          />
-          {canManage && (
-            <button
-              type="button"
-              disabled={busy || retentionMonthsInput === (form.retentionMonths != null ? String(form.retentionMonths) : '')}
-              onClick={() => void onSaveRetention()}
-            >
-              Save
-            </button>
-          )}
-        </div>
-        <p className="muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-          How long this template&apos;s consent data should be retained. Configuration only — DPDP holds no
-          file to delete; this is recorded centrally for future retention/expiry review.
-        </p>
-      </div>
-
-      {/* ================= 4. CONSENT ================= */}
-      <div className="panel" style={{ marginTop: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Consent</h2>
+        <h2 style={{ marginTop: 0 }}>Purposes</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Each item below becomes a real, versioned consent purpose and notice behind the scenes — you
-          never leave this screen. Toggle items on/off; only active items on a live form are shown to the
-          public.
+          Each purpose says why you collect data. <strong>Consent</strong> purposes appear as an optional
+          tick-box that starts unticked. <strong>Required for service / by law</strong> purposes are shown as
+          information with no tick-box; their records are kept (not erased) when someone withdraws, for the
+          reason and period you give. Each purpose has its own vault folder.
         </p>
-        {form.rows.length === 0 && <p className="muted">No consent items yet — add your first below.</p>}
+        {form.rows.length === 0 && <p className="muted">No purposes yet — add your first below, or start from a Hotel / CA preset.</p>}
         {form.rows.map((row) => (
-          <div key={row.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <strong>☐ {row.label}</strong>
-                {!row.active && <span className="badge neutral">inactive</span>}
-                {row.inventoryEntryCategory && (
-                  <span className="badge info">→ {row.inventoryEntryCategory}</span>
+          <div key={row.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }} data-testid={`purpose-${row.purposeKey ?? row.id}`}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong>{row.legalBasis === 'CONSENT' ? '☐' : '■'} {row.label}</strong>
+                  <span className={`badge ${row.legalBasis === 'CONSENT' ? 'info' : 'warning'}`}>{LEGAL_BASIS_LABEL[row.legalBasis]}</span>
+                  {row.purposeKey ? (
+                    <span className="badge neutral mono">03_purpose_records/{row.purposeKey}/</span>
+                  ) : (
+                    <span className="badge error">no vault folder</span>
+                  )}
+                  {!row.active && <span className="badge neutral">inactive</span>}
+                  {row.inventoryEntryCategory && <span className="badge info">→ {row.inventoryEntryCategory}</span>}
+                </div>
+                <div className="muted" style={{ fontSize: '0.85rem', marginTop: 2 }}>{row.noticeText}</div>
+                {row.legalBasis === 'STATUTORY_OR_SERVICE' && (
+                  <div className="muted" style={{ fontSize: '0.8rem', marginTop: 2 }}>
+                    Held because: {row.statutoryHoldReason ?? '— not stated —'} · Keep for:{' '}
+                    {row.retentionMonths ? `${row.retentionMonths} months` : '— not stated —'}
+                  </div>
                 )}
               </div>
-              <div className="muted" style={{ fontSize: '0.85rem', marginTop: 2 }}>{row.noticeText}</div>
+              {canManage && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" disabled={busy} onClick={() => startEditRow(row)}>Edit</button>
+                  <button type="button" disabled={busy} onClick={() => void onToggleRow(row)}>
+                    {row.active ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => void onRemoveRow(row)}>Remove</button>
+                </div>
+              )}
             </div>
-            {canManage && (
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" disabled={busy} onClick={() => void onToggleRow(row)}>
-                  {row.active ? 'Deactivate' : 'Activate'}
-                </button>
-                <button type="button" disabled={busy} onClick={() => void onRemoveRow(row)}>Remove</button>
+            {editingRowId === row.id && (
+              <div className="reveal" style={{ marginTop: 8, paddingLeft: 12, borderLeft: '2px solid var(--accent-soft-border)' }}>
+                <label htmlFor={`edit-label-${row.id}`}>Purpose</label>
+                <input id={`edit-label-${row.id}`} value={edit.label} onChange={(e) => setEdit({ ...edit, label: e.target.value })} disabled={busy} />
+                <label htmlFor={`edit-notice-${row.id}`}>What you tell the person</label>
+                <textarea id={`edit-notice-${row.id}`} rows={2} value={edit.noticeText} onChange={(e) => setEdit({ ...edit, noticeText: e.target.value })} disabled={busy} />
+                <PurposeSettingsFields
+                  idPrefix={`edit-${row.id}`}
+                  legalBasis={edit.legalBasis}
+                  purposeKey={edit.purposeKey}
+                  holdReason={edit.holdReason}
+                  retention={edit.retention}
+                  disabled={busy}
+                  onChange={(v) => setEdit({ ...edit, ...v })}
+                />
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <button className="primary" type="button" disabled={busy || !edit.label.trim() || !edit.noticeText.trim()} onClick={() => void onSaveRowEdit(row)}>
+                    Save purpose
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setEditingRowId(null)}>Cancel</button>
+                </div>
               </div>
             )}
           </div>
@@ -998,11 +739,25 @@ export default function ConsentFormBuilderPage() {
 
         {canManage && (
           <div style={{ marginTop: 16, borderTop: '2px solid var(--border)', paddingTop: 16 }}>
-            <h3 style={{ marginTop: 0 }}>+ Add Consent</h3>
-            <label htmlFor="row-label">Consent statement</label>
-            <input id="row-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. I consent to Aadhaar verification." disabled={busy} />
-            <label htmlFor="row-notice">Notice sentence (what you tell the person)</label>
-            <textarea id="row-notice" rows={2} value={noticeText} onChange={(e) => setNoticeText(e.target.value)} placeholder="e.g. We collect your Aadhaar to verify your identity for KYC." disabled={busy} />
+            <h3 style={{ marginTop: 0 }}>+ Add purpose</h3>
+            <label htmlFor="row-label">Purpose</label>
+            <input id="row-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Offers & updates" disabled={busy} />
+            <label htmlFor="row-notice">What you tell the person</label>
+            <textarea id="row-notice" rows={2} value={noticeText} onChange={(e) => setNoticeText(e.target.value)} placeholder="e.g. Send you offers by SMS or email. Optional — you can withdraw any time." disabled={busy} />
+            <PurposeSettingsFields
+              idPrefix="row"
+              legalBasis={legalBasis}
+              purposeKey={purposeKey}
+              holdReason={holdReason}
+              retention={purposeRetention}
+              disabled={busy}
+              onChange={(v) => {
+                if (v.legalBasis !== undefined) setLegalBasis(v.legalBasis);
+                if (v.purposeKey !== undefined) setPurposeKey(v.purposeKey);
+                if (v.holdReason !== undefined) setHoldReason(v.holdReason);
+                if (v.retention !== undefined) setPurposeRetention(v.retention);
+              }}
+            />
             <label htmlFor="row-inv">Link to a Data Inventory element (optional)</label>
             <select id="row-inv" value={inventoryChoice} onChange={(e) => setInventoryChoice(e.target.value)} disabled={busy}>
               <option value="">Not linked</option>
@@ -1021,7 +776,7 @@ export default function ConsentFormBuilderPage() {
             )}
             <div style={{ marginTop: 12 }}>
               <button className="primary" type="button" disabled={busy || !label.trim() || !noticeText.trim()} onClick={() => void onAddRow()}>
-                {busy ? 'Adding…' : 'Add consent item'}
+                {busy ? 'Adding…' : 'Add purpose'}
               </button>
             </div>
           </div>
@@ -1042,21 +797,39 @@ export default function ConsentFormBuilderPage() {
             customers. Add at least one consent item above, then share the link.
           </div>
         )}
-        {hostedLink && (
-          <>
-            <div className="mono panel" style={{ wordBreak: 'break-all', display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ flex: 1 }}>{hostedLink}</span>
-              <button type="button" onClick={() => { void navigator.clipboard?.writeText(hostedLink); setCopied(true); }}>
-                {copied ? 'Copied' : 'Copy link'}
-              </button>
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-              <a className="badge success" href={`https://wa.me/?text=${shareText}${encodeURIComponent(hostedLink)}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
-              <a className="badge neutral" href={`mailto:?subject=${encodeURIComponent(form.name)}&body=${shareText}${encodeURIComponent(hostedLink)}`}>Share by email</a>
-              <a className="badge neutral" href={`sms:?body=${shareText}${encodeURIComponent(hostedLink)}`}>Share by SMS</a>
-            </div>
-          </>
-        )}
+        {hostedLink &&
+          SHARE_CHANNELS.map(({ ch, title, hint }) => {
+            // Each link records how the consent was captured (WEB_LINK,
+            // QR_DESK or CA_ONBOARDING) on every consent event it produces.
+            const link = ch === 'web' ? hostedLink : `${hostedLink}?ch=${ch}`;
+            return (
+              <div key={ch} style={{ marginTop: 12 }}>
+                <strong>{title}</strong> <span className="muted" style={{ fontSize: '0.8rem' }}>{hint}</span>
+                <div className="mono panel" style={{ wordBreak: 'break-all', display: 'flex', gap: 10, alignItems: 'center', marginTop: 4 }}>
+                  <span style={{ flex: 1 }} data-testid={`share-link-${ch}`}>{link}</span>
+                  <button type="button" onClick={() => { void navigator.clipboard?.writeText(link); setCopied(ch); }}>
+                    {copied === ch ? 'Copied' : 'Copy link'}
+                  </button>
+                </div>
+                {ch === 'web' && (
+                  <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                    <a className="badge success" href={`https://wa.me/?text=${shareText}${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+                    <a className="badge neutral" href={`mailto:?subject=${encodeURIComponent(form.name)}&body=${shareText}${encodeURIComponent(link)}`}>Share by email</a>
+                    <a className="badge neutral" href={`sms:?body=${shareText}${encodeURIComponent(link)}`}>Share by SMS</a>
+                  </div>
+                )}
+                {ch === 'qr' && qrDataUrl && (
+                  <div style={{ marginTop: 8 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qrDataUrl} alt={`QR code for ${form.name}`} width={180} height={180} data-testid="share-qr" />
+                    <div>
+                      <a className="badge neutral" href={qrDataUrl} download={`${form.name.replace(/[^\w-]+/g, '_')}_QR.png`}>Download QR to print</a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
       </div>
 
       {/* --- submissions --- */}
@@ -1068,83 +841,43 @@ export default function ConsentFormBuilderPage() {
               <button type="button" disabled={exportBusy} onClick={() => void onDownloadExport()}>
                 {exportBusy ? 'Preparing…' : 'Download as Excel'}
               </button>
-              {exportDestination?.storageRootId && (
-                <button type="button" disabled={exportBusy} onClick={() => void onSaveExportToFolder()}>
-                  {exportBusy ? 'Saving…' : `Save a copy to ${exportDestination.destinationName ?? 'your folder'}`}
-                </button>
-              )}
             </>
           )}
         </div>
 
-        {exportNotice && <div className="notice">{exportNotice}</div>}
         {exportError && <div className="error">{exportError}</div>}
 
         {canManage && (
           <p className="muted" style={{ fontSize: '0.8rem', marginTop: 0 }}>
-            The spreadsheet lists every submission with its consent answers and any files collected.
-            Answers the customer typed are kept in your own folder, not in DPDP, so the spreadsheet
-            shows where to find them rather than repeating them.
+            The spreadsheet lists every submission with its consent reference and answers. What the
+            customer typed or uploaded is kept in your local vault, not in DPDP — use Gateway Setup →
+            Vault &amp; exports on your PC for full PDF/Excel exports and one person&apos;s records.
           </p>
-        )}
-
-        {/* Where a copy of the spreadsheet is kept — the SAME picker a field's
-            destination uses, so no id is ever typed. */}
-        {canManage && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
-            <span className="muted" style={{ fontSize: '0.85rem' }}>Spreadsheet folder:</span>
-            {exportDestination?.storageRootId ? (
-              <span className={`badge ${exportDestination.available ? 'success' : 'error'}`}>
-                {exportDestination.available
-                  ? exportDestination.destinationName
-                  : `${exportDestination.destinationName ?? 'That folder'} — no longer available`}
-              </span>
-            ) : (
-              <span className="badge neutral">Download only</span>
-            )}
-            {/* The writable locations themselves — the same storage-root model
-                a field's destination uses. A location, not a subfolder: the
-                spreadsheet is one file kept at the top of the folder, and
-                offering a subfolder here would promise placement this does
-                not implement. Read-only folders cannot appear: gwRoots is
-                active gateway-provider roots only, and such a root exists
-                only because an administrator granted WRITE. */}
-            <select
-              value={exportDestination?.storageRootId ?? ''}
-              disabled={exportBusy || gwRoots.length === 0}
-              onChange={(e) => void onSetExportDestination(e.target.value || null)}
-            >
-              <option value="">Download only</option>
-              {gwRoots.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
-            {gwRoots.length === 0 && (
-              <span className="muted" style={{ fontSize: '0.8rem' }}>
-                No folder is connected for saving yet — connect one in Sources &amp; Storage.
-              </span>
-            )}
-          </div>
         )}
 
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
+                <th>Reference</th>
                 <th>Channel</th>
                 <th>Submitted</th>
                 <th>Consent (recorded)</th>
-                <th>Storage</th>
+                <th>Vault</th>
               </tr>
             </thead>
             <tbody>
               {submissions.map((s) => (
                 <tr key={s.id}>
+                  <td className="mono">
+                    {s.consentRefId ?? '—'}
+                    {s.localReference && <div className="muted" style={{ fontSize: '0.75rem' }}>{s.localReference}</div>}
+                  </td>
                   <td>{s.channel === 'widget' ? 'Website embed' : 'Shared link'}</td>
                   <td className="muted">{new Date(s.submittedAt).toLocaleString()}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {s.answers.map((a) => (
+                      {s.answers.filter((a) => a.legalBasis !== 'STATUTORY_OR_SERVICE').map((a) => (
                         <span key={a.consentPurposeId} className={`badge ${a.granted ? 'success' : 'denied'}`}>
                           {a.purposeName ?? a.consentPurposeId}: {a.granted ? 'granted' : 'declined'}
                         </span>
@@ -1155,17 +888,9 @@ export default function ConsentFormBuilderPage() {
                     {(() => {
                       const b = deliveryBadge(s);
                       return (
-                        <>
-                          <span className={b.className} title={b.title + destinationSummary(s)}>
-                            {b.label}
-                          </span>
-                          {(s.enterpriseCopies?.total ?? 0) > 0 && (
-                            <div className="muted" style={{ fontSize: '0.75rem', marginTop: 2 }}>
-                              {destinationSummary(s).trim()}
-                            </div>
-                          )}
-                        </>
-
+                        <span className={b.className} title={b.title}>
+                          {b.label}
+                        </span>
                       );
                     })()}
                   </td>
@@ -1173,7 +898,7 @@ export default function ConsentFormBuilderPage() {
               ))}
               {submissions.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="muted" style={{ textAlign: 'center', padding: 24 }}>No submissions yet.</td>
+                  <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>No submissions yet.</td>
                 </tr>
               )}
             </tbody>
@@ -1181,5 +906,66 @@ export default function ConsentFormBuilderPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Legal basis + vault folder + (for statutory purposes) hold reason and
+ *  retention — shared by "+ Add purpose" and the inline purpose editor. */
+function PurposeSettingsFields(props: {
+  idPrefix: string;
+  legalBasis: LegalBasis;
+  purposeKey: string;
+  holdReason: string;
+  retention: string;
+  disabled: boolean;
+  onChange: (v: Partial<{ legalBasis: LegalBasis; purposeKey: string; holdReason: string; retention: string }>) => void;
+}) {
+  const { idPrefix, legalBasis, purposeKey, holdReason, retention, disabled, onChange } = props;
+  return (
+    <>
+      <label htmlFor={`${idPrefix}-basis`}>Legal basis</label>
+      <select
+        id={`${idPrefix}-basis`}
+        value={legalBasis}
+        onChange={(e) => onChange({ legalBasis: e.target.value as LegalBasis })}
+        disabled={disabled}
+      >
+        <option value="CONSENT">{LEGAL_BASIS_LABEL.CONSENT}</option>
+        <option value="STATUTORY_OR_SERVICE">{LEGAL_BASIS_LABEL.STATUTORY_OR_SERVICE}</option>
+      </select>
+      <label htmlFor={`${idPrefix}-key`}>Vault folder name (optional)</label>
+      <input
+        id={`${idPrefix}-key`}
+        value={purposeKey}
+        onChange={(e) => onChange({ purposeKey: e.target.value.toLowerCase() })}
+        placeholder="e.g. stay_billing — left empty, it is made from the purpose name"
+        disabled={disabled}
+      />
+      {legalBasis === 'STATUTORY_OR_SERVICE' && (
+        <>
+          <label htmlFor={`${idPrefix}-hold`}>Why these records must be kept</label>
+          <input
+            id={`${idPrefix}-hold`}
+            value={holdReason}
+            onChange={(e) => onChange({ holdReason: e.target.value })}
+            placeholder="e.g. Guest register and GST billing records required by law"
+            disabled={disabled}
+          />
+          <label htmlFor={`${idPrefix}-retention`}>Keep for (months)</label>
+          <input
+            id={`${idPrefix}-retention`}
+            type="number"
+            min={1}
+            style={{ maxWidth: 120 }}
+            value={retention}
+            onChange={(e) => onChange({ retention: e.target.value })}
+            disabled={disabled}
+          />
+          <p className="muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
+            Check the period with your CA or legal adviser; presets use common working figures, not legal advice.
+          </p>
+        </>
+      )}
+    </>
   );
 }

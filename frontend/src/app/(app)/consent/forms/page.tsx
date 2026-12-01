@@ -79,6 +79,18 @@ export default function ConsentFormsPage() {
     }
   }
 
+  /** Hotel / CA starter: creates an inactive form with its purposes and
+   *  fields already set up; the owner reviews it before turning it on. */
+  async function onPreset(key: string) {
+    setError(null);
+    try {
+      const created = await apiFetch<{ id: string }>(`/consent/forms/presets/${key}`, { method: 'POST' });
+      router.push(`/consent/forms/${created.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not create the form from that preset.');
+    }
+  }
+
   async function onToggleActive(form: FormListItem) {
     setBusyId(form.id);
     setError(null);
@@ -108,11 +120,19 @@ export default function ConsentFormsPage() {
 
       {error && <div className="error">{error}</div>}
 
-      <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
+      <div className="toolbar" style={{ justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
         {canManage && (
-          <button className="primary" type="button" onClick={() => void onNew()}>
-            + New form
-          </button>
+          <>
+            <button type="button" onClick={() => void onPreset('hotel_guest_checkin')} data-testid="preset-hotel">
+              + Hotel guest check-in
+            </button>
+            <button type="button" onClick={() => void onPreset('ca_client_onboarding')} data-testid="preset-ca">
+              + CA client onboarding
+            </button>
+            <button className="primary" type="button" onClick={() => void onNew()}>
+              + New blank form
+            </button>
+          </>
         )}
       </div>
 

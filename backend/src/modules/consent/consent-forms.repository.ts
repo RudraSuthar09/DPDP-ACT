@@ -41,6 +41,8 @@ export interface CustomerFieldRow {
   /** Upload fields only — see the file-fields migration header. */
   allowed_file_kinds: string | null;
   max_file_bytes: number | null;
+  /** The form purpose this field is collected for (1737005800000). */
+  purpose_row_id: string | null;
 }
 
 export interface SubmissionFileRow {
@@ -67,6 +69,12 @@ export interface FormRow {
   active: boolean;
   display_order: number;
   status: 'active' | 'removed';
+  /** CONSENT (opt-in toggle) or STATUTORY_OR_SERVICE (required, no toggle). */
+  legal_basis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+  /** Vault folder: 03_purpose_records/<purpose_key>/. */
+  purpose_key: string | null;
+  statutory_hold_reason: string | null;
+  retention_months: number | null;
 }
 
 export interface FormSubmissionRow {
@@ -75,6 +83,11 @@ export interface FormSubmissionRow {
   subject_ref: string;
   channel: 'widget' | 'link';
   submitted_at: Date;
+  /** System reference CR-XXXXXXXX (1737005800000); NULL for older submissions. */
+  consent_ref_id: string | null;
+  capture_channel: string | null;
+  language: string | null;
+  local_reference: string | null;
   /** Central DPDP Storage simplification: when this submission's consent
    *  record was last written into the client's local storage. NULL = pending
    *  sync. */
@@ -88,7 +101,25 @@ export interface FormSubmissionAnswerRow {
   consent_purpose_name: string | null;
   granted: boolean;
   consent_event_id: string | null;
+  legal_basis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
 }
+
+export interface SubjectAnswerRow {
+  submission_id: string;
+  consent_purpose_id: string;
+  consent_purpose_name: string | null;
+  granted: boolean;
+  legal_basis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+  purpose_key: string | null;
+  retention_months: number | null;
+  statutory_hold_reason: string | null;
+}
+
+export type SubjectSubmissionRow = FormSubmissionRow & {
+  form_name: string;
+  answers: SubjectAnswerRow[];
+  files: SubmissionFileRow[];
+};
 
 /**
  * The new-UX consent forms store: a form (`consent_forms`) plus its mutable flat
@@ -174,6 +205,7 @@ export class ConsentFormsRepository {
     const { rows } = await client.query<FormRow>(
       `SELECT r.id, r.form_id, r.consent_purpose_id, r.notice_version_id, r.label, r.notice_text,
               r.inventory_entry_id, r.active, r.display_order, r.status,
+              r.legal_basis, r.purpose_key, r.statutory_hold_reason, r.retention_months,
               ev.category AS inventory_entry_category
          FROM consent_form_rows r
          LEFT JOIN LATERAL (
@@ -203,7 +235,7 @@ export class ConsentFormsRepository {
   listCustomerFields(formId: string): Promise<CustomerFieldRow[]> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<CustomerFieldRow>(
-        `SELECT id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes
+        `SELECT id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes, purpose_row_id
            FROM consent_form_customer_fields
           WHERE form_id = $1 AND status = 'active'
           ORDER BY display_order, label`,
@@ -228,8 +260,7 @@ export class ConsentFormsRepository {
     label: string;
     fieldType: string;
     required: boolean;
-    isIdentifier: boolean;
-    isCustomerName: boolean;
+    purposeRowId: string | null;
     displayOrder: number;
     description: string | null;
     allowedFileKinds: string | null;
@@ -239,12 +270,12 @@ export class ConsentFormsRepository {
       const { rows } = await client.query<CustomerFieldRow>(
         `INSERT INTO consent_form_customer_fields
            (form_id, label, field_type, required, is_identifier, is_customer_name, display_order,
-            description, allowed_file_kinds, max_file_bytes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes`,
+            description, allowed_file_kinds, max_file_bytes, purpose_row_id)
+         VALUES ($1, $2, $3, $4, false, false, $5, $6, $7, $8, $9)
+         RETURNING id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes, purpose_row_id`,
         [
-          input.formId, input.label, input.fieldType, input.required, input.isIdentifier, input.isCustomerName,
-          input.displayOrder, input.description, input.allowedFileKinds, input.maxFileBytes,
+          input.formId, input.label, input.fieldType, input.required,
+          input.displayOrder, input.description, input.allowedFileKinds, input.maxFileBytes, input.purposeRowId,
         ],
       );
       return rows[0]!;
@@ -257,8 +288,7 @@ export class ConsentFormsRepository {
       label: string;
       fieldType: string;
       required: boolean;
-      isIdentifier: boolean;
-      isCustomerName: boolean;
+      purposeRowId: string | null;
       description: string | null;
       allowedFileKinds: string | null;
       maxFileBytes: number | null;
@@ -267,12 +297,12 @@ export class ConsentFormsRepository {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<CustomerFieldRow>(
         `UPDATE consent_form_customer_fields
-            SET label = $2, field_type = $3, required = $4, is_identifier = $5, is_customer_name = $6,
-                description = $7, allowed_file_kinds = $8, max_file_bytes = $9, updated_at = now()
+            SET label = $2, field_type = $3, required = $4, is_identifier = false, is_customer_name = false,
+                purpose_row_id = $5, description = $6, allowed_file_kinds = $7, max_file_bytes = $8, updated_at = now()
           WHERE id = $1 AND status = 'active'
-          RETURNING id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes`,
+          RETURNING id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes, purpose_row_id`,
         [
-          fieldId, input.label, input.fieldType, input.required, input.isIdentifier, input.isCustomerName,
+          fieldId, input.label, input.fieldType, input.required, input.purposeRowId,
           input.description, input.allowedFileKinds, input.maxFileBytes,
         ],
       );
@@ -299,12 +329,17 @@ export class ConsentFormsRepository {
     noticeText: string;
     inventoryEntryId: string | null;
     displayOrder: number;
+    legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+    purposeKey: string;
+    statutoryHoldReason: string | null;
+    retentionMonths: number | null;
   }): Promise<FormRow> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO consent_form_rows
-           (form_id, consent_purpose_id, notice_version_id, label, notice_text, inventory_entry_id, display_order)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+           (form_id, consent_purpose_id, notice_version_id, label, notice_text, inventory_entry_id, display_order,
+            legal_basis, purpose_key, statutory_hold_reason, retention_months)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
         [
           input.formId,
           input.consentPurposeId,
@@ -313,6 +348,10 @@ export class ConsentFormsRepository {
           input.noticeText,
           input.inventoryEntryId,
           input.displayOrder,
+          input.legalBasis,
+          input.purposeKey,
+          input.statutoryHoldReason,
+          input.retentionMonths,
         ],
       );
       const [row] = await this.oneRow(client, rows[0]!.id);
@@ -322,14 +361,27 @@ export class ConsentFormsRepository {
 
   updateRow(
     rowId: string,
-    input: { label: string; noticeText: string; noticeVersionId: string; inventoryEntryId: string | null },
+    input: {
+      label: string;
+      noticeText: string;
+      noticeVersionId: string;
+      inventoryEntryId: string | null;
+      legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+      purposeKey: string;
+      statutoryHoldReason: string | null;
+      retentionMonths: number | null;
+    },
   ): Promise<FormRow | null> {
     return this.db.withTenant(async (client) => {
       const { rowCount } = await client.query(
         `UPDATE consent_form_rows
-            SET label = $2, notice_text = $3, notice_version_id = $4, inventory_entry_id = $5, updated_at = now()
+            SET label = $2, notice_text = $3, notice_version_id = $4, inventory_entry_id = $5,
+                legal_basis = $6, purpose_key = $7, statutory_hold_reason = $8, retention_months = $9, updated_at = now()
           WHERE id = $1 AND status = 'active'`,
-        [rowId, input.label, input.noticeText, input.noticeVersionId, input.inventoryEntryId],
+        [
+          rowId, input.label, input.noticeText, input.noticeVersionId, input.inventoryEntryId,
+          input.legalBasis, input.purposeKey, input.statutoryHoldReason, input.retentionMonths,
+        ],
       );
       if (!rowCount) return null;
       const [row] = await this.oneRow(client, rowId);
@@ -364,6 +416,7 @@ export class ConsentFormsRepository {
     const { rows } = await client.query<FormRow>(
       `SELECT r.id, r.form_id, r.consent_purpose_id, r.notice_version_id, r.label, r.notice_text,
               r.inventory_entry_id, r.active, r.display_order, r.status,
+              r.legal_basis, r.purpose_key, r.statutory_hold_reason, r.retention_months,
               ev.category AS inventory_entry_category
          FROM consent_form_rows r
          LEFT JOIN LATERAL (
@@ -396,20 +449,32 @@ export class ConsentFormsRepository {
     formId: string;
     subjectRef: string;
     channel: 'widget' | 'link';
-    answers: Array<{ consentPurposeId: string; granted: boolean; consentEventId: string | null; noticeVersionId: string }>;
+    consentRefId: string;
+    captureChannel: string;
+    language: string;
+    localReference: string | null;
+    answers: Array<{
+      consentPurposeId: string;
+      granted: boolean;
+      consentEventId: string | null;
+      noticeVersionId: string;
+      legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+    }>;
   }): Promise<FormSubmissionRow> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<FormSubmissionRow>(
-        `INSERT INTO consent_form_submissions (form_id, subject_ref, channel) VALUES ($1, $2, $3) RETURNING *`,
-        [input.formId, input.subjectRef, input.channel],
+        `INSERT INTO consent_form_submissions
+           (form_id, subject_ref, channel, consent_ref_id, capture_channel, language, local_reference)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [input.formId, input.subjectRef, input.channel, input.consentRefId, input.captureChannel, input.language, input.localReference],
       );
       const submission = rows[0]!;
       for (const a of input.answers) {
         await client.query(
           `INSERT INTO consent_form_submission_answers
-             (submission_id, consent_purpose_id, granted, consent_event_id, notice_version_id)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [submission.id, a.consentPurposeId, a.granted, a.consentEventId, a.noticeVersionId],
+             (submission_id, consent_purpose_id, granted, consent_event_id, notice_version_id, legal_basis)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [submission.id, a.consentPurposeId, a.granted, a.consentEventId, a.noticeVersionId, a.legalBasis],
         );
       }
       return submission;
@@ -424,7 +489,7 @@ export class ConsentFormsRepository {
       );
       if (submissions.length === 0) return [];
       const { rows: answers } = await client.query<FormSubmissionAnswerRow>(
-        `SELECT a.id, a.submission_id, a.consent_purpose_id, a.granted, a.consent_event_id,
+        `SELECT a.id, a.submission_id, a.consent_purpose_id, a.granted, a.consent_event_id, a.legal_basis,
                 cpv.purpose_name AS consent_purpose_name
            FROM consent_form_submission_answers a
            LEFT JOIN LATERAL (
@@ -444,62 +509,8 @@ export class ConsentFormsRepository {
     });
   }
 
-  /** Submissions this template's consent data has not yet been written into
-   *  local storage for (Central DPDP Storage simplification's hybrid sync
-   *  model). Same shape as listSubmissions, filtered. */
-  listPendingLocalSync(formId: string): Promise<Array<FormSubmissionRow & { answers: FormSubmissionAnswerRow[] }>> {
-    return this.db.withTenant(async (client) => {
-      const { rows: submissions } = await client.query<FormSubmissionRow>(
-        `SELECT * FROM consent_form_submissions WHERE form_id = $1 AND local_synced_at IS NULL ORDER BY submitted_at`,
-        [formId],
-      );
-      if (submissions.length === 0) return [];
-      const { rows: answers } = await client.query<FormSubmissionAnswerRow>(
-        `SELECT a.id, a.submission_id, a.consent_purpose_id, a.granted, a.consent_event_id,
-                cpv.purpose_name AS consent_purpose_name
-           FROM consent_form_submission_answers a
-           LEFT JOIN LATERAL (
-             SELECT purpose_name FROM consent_purpose_versions
-              WHERE purpose_id = a.consent_purpose_id ORDER BY version_number DESC LIMIT 1
-           ) cpv ON true
-          WHERE a.submission_id = ANY($1::uuid[])`,
-        [submissions.map((s) => s.id)],
-      );
-      const byId = new Map<string, FormSubmissionAnswerRow[]>();
-      for (const a of answers) {
-        const list = byId.get(a.submission_id) ?? [];
-        list.push(a);
-        byId.set(a.submission_id, list);
-      }
-      return submissions.map((s) => ({ ...s, answers: byId.get(s.id) ?? [] }));
-    });
-  }
 
-  /** Marks one submission's local write as complete. Scoped to formId so a
-   *  submission can only be marked via the template it actually belongs to.
-   *  Idempotent (re-marking an already-synced submission is a no-op, not an
-   *  error) — the browser may legitimately retry after a partial failure. */
-  markSubmissionSynced(formId: string, submissionId: string): Promise<boolean> {
-    return this.db.withTenant(async (client) => {
-      const { rowCount } = await client.query(
-        `UPDATE consent_form_submissions SET local_synced_at = now() WHERE id = $1 AND form_id = $2`,
-        [submissionId, formId],
-      );
-      return (rowCount ?? 0) > 0;
-    });
-  }
 
-  /** Client-based twin of markSubmissionSynced, for the Enterprise storage
-   *  sync WORKER (no HTTP request/ambient tenant context there — the tenant
-   *  is already bound on `client`, exactly like RetentionRepository.
-   *  flagExpired). Same idempotency guarantee. */
-  async markSubmissionSyncedOnClient(client: PoolClient, formId: string, submissionId: string): Promise<boolean> {
-    const { rowCount } = await client.query(
-      `UPDATE consent_form_submissions SET local_synced_at = now() WHERE id = $1 AND form_id = $2`,
-      [submissionId, formId],
-    );
-    return (rowCount ?? 0) > 0;
-  }
 
   /** Every currently-active form's id — the worker-side sync sweep's outer
    *  loop (it has no HTTP request to key off; it just needs "every template
@@ -513,20 +524,6 @@ export class ConsentFormsRepository {
 
   // --- submissions export ---------------------------------------------------
 
-  /** Point this form's submissions spreadsheet at an authorized writable
-   *  location, or clear it (null). The SERVICE checks the root is this
-   *  tenant's, active, gateway-provider and therefore writable; the DB's own
-   *  trigger re-checks the tenant (a plain FK does not apply RLS). */
-  setExportStorageRoot(formId: string, storageRootId: string | null): Promise<ConsentFormRow | null> {
-    return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<ConsentFormRow>(
-        `UPDATE consent_forms SET export_storage_root_id = $2, updated_at = now()
-          WHERE id = $1 RETURNING *`,
-        [formId, storageRootId],
-      );
-      return rows[0] ?? null;
-    });
-  }
 
   /**
    * Records that an upload field produced a file. METADATA ONLY — label, the
@@ -572,6 +569,87 @@ export class ConsentFormsRepository {
         [formId],
       );
       return rows;
+    });
+  }
+
+  /** Is this consent_ref_id already taken in this tenant? (Generation retries on a clash.) */
+  consentRefExists(consentRefId: string): Promise<boolean> {
+    return this.db.withTenant(async (client) => {
+      const { rows } = await client.query('SELECT 1 FROM consent_form_submissions WHERE consent_ref_id = $1 LIMIT 1', [consentRefId]);
+      return rows.length > 0;
+    });
+  }
+
+  /** The business name and public portal slug, for the itemised notice. */
+  organisationForNotice(): Promise<{ name: string; portal_slug: string | null } | null> {
+    return this.db.withTenant(async (client) => {
+      const { rows } = await client.query<{ name: string; portal_slug: string | null }>(
+        'SELECT name, portal_slug FROM organisations WHERE id = app.current_tenant()',
+      );
+      return rows[0] ?? null;
+    });
+  }
+
+  // --- Customer Detail Lookup (Phase 3) ---------------------------------------
+
+  /** Does this person have any form submission (so the vault may hold records)? */
+  hasSubmissionsForSubject(subjectRef: string): Promise<boolean> {
+    return this.db.withTenant(async (client) => {
+      const { rows } = await client.query('SELECT 1 FROM consent_form_submissions WHERE subject_ref = $1 LIMIT 1', [subjectRef]);
+      return rows.length > 0;
+    });
+  }
+
+  /** The subject keys a consent reference or a local reference (folio / client
+   *  code) points at. A local reference can be reused, so several may match. */
+  subjectRefsFor(by: 'consent_ref' | 'local_reference', value: string): Promise<string[]> {
+    return this.db.withTenant(async (client) => {
+      const where = by === 'consent_ref' ? 'consent_ref_id = $1' : 'lower(local_reference) = lower($1)';
+      const { rows } = await client.query<{ subject_ref: string }>(
+        `SELECT subject_ref FROM consent_form_submissions WHERE ${where}
+          GROUP BY subject_ref ORDER BY max(submitted_at) DESC LIMIT 5`,
+        [value],
+      );
+      return rows.map((r) => r.subject_ref);
+    });
+  }
+
+  /** Every submission of one person, with each answer's purpose settings and
+   *  the file metadata recorded for it. Metadata only — no field values. */
+  listSubmissionsForSubject(subjectRef: string): Promise<SubjectSubmissionRow[]> {
+    return this.db.withTenant(async (client) => {
+      const { rows: submissions } = await client.query<FormSubmissionRow & { form_name: string }>(
+        `SELECT s.*, f.name AS form_name
+           FROM consent_form_submissions s JOIN consent_forms f ON f.id = s.form_id
+          WHERE s.subject_ref = $1 ORDER BY s.submitted_at DESC LIMIT 200`,
+        [subjectRef],
+      );
+      if (submissions.length === 0) return [];
+      const ids = submissions.map((s) => s.id);
+      const { rows: answers } = await client.query<SubjectAnswerRow>(
+        `SELECT a.submission_id, a.consent_purpose_id, a.granted, a.legal_basis,
+                cpv.purpose_name AS consent_purpose_name,
+                r.purpose_key, r.retention_months, r.statutory_hold_reason
+           FROM consent_form_submission_answers a
+           JOIN consent_form_submissions s ON s.id = a.submission_id
+           LEFT JOIN consent_form_rows r ON r.form_id = s.form_id AND r.consent_purpose_id = a.consent_purpose_id
+           LEFT JOIN LATERAL (
+             SELECT purpose_name FROM consent_purpose_versions
+              WHERE purpose_id = a.consent_purpose_id ORDER BY version_number DESC LIMIT 1
+           ) cpv ON true
+          WHERE a.submission_id = ANY($1::uuid[])`,
+        [ids],
+      );
+      const { rows: files } = await client.query<SubmissionFileRow>(
+        `SELECT id, submission_id, field_id, field_label, filename, byte_size, content_type, storage_root_id, created_at
+           FROM consent_form_submission_files WHERE submission_id = ANY($1::uuid[]) ORDER BY created_at`,
+        [ids],
+      );
+      return submissions.map((s) => ({
+        ...s,
+        answers: answers.filter((a) => a.submission_id === s.id),
+        files: files.filter((f) => f.submission_id === s.id),
+      }));
     });
   }
 }

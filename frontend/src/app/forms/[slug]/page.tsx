@@ -1,55 +1,61 @@
 import type { ConsentFormFileKind } from '@dpdp/shared';
 import { formPortalFetchServer } from '../../../lib/form-portal-api';
-import { FormIntake } from './FormIntake';
+import { FormIntake, type ItemisedNotice } from './FormIntake';
 import { FormTemporarilyUnavailable, FormUnavailable } from './FormUnavailable';
 
 interface PublicFormRow {
   consentPurposeId: string;
   label: string;
   noticeText: string;
+  /** CONSENT = optional tick-box (unticked); STATUTORY_OR_SERVICE = required, no tick-box. */
+  legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
 }
 interface PublicFormField {
   id: string;
   label: string;
   fieldType: 'text' | 'file' | 'pdf' | 'excel';
   required: boolean;
-  isIdentifier: boolean;
-  isCustomerName: boolean;
   description: string | null;
-  /** Upload configuration — what the respondent has to be told anyway. */
   allowedFileKinds: ConsentFormFileKind | null;
   maxFileBytes: number | null;
+  /** The purpose this field is collected for. */
+  purposeLabel: string | null;
 }
 interface PublicFormDefinition {
   formId: string;
   name: string;
   description: string | null;
-  /** Client-authored Notice/Terms & Conditions, shown once above the form's
-   *  consent items. Plain text the client wrote — never generated here. */
+  /** Client-authored Notice/Terms text, shown on the form step. */
   noticeText: string | null;
-  /** Configuration only, for the local Customer Information/retention.json
-   *  the browser writes on submit — never enforced/deleted here. */
   retentionMonths: number | null;
   rows: PublicFormRow[];
-  /** Field CONFIGURATION only (label/type/required/isIdentifier) — never a value. */
   fields: PublicFormField[];
+  /** The standalone itemised notice shown before any tick-box. */
+  notice: ItemisedNotice;
+}
+
+/** ?ch= on the share link -> how the consent was captured. */
+function captureChannelFor(ch: string | string[] | undefined): 'WEB_LINK' | 'QR_DESK' | 'CA_ONBOARDING' {
+  const v = Array.isArray(ch) ? ch[0] : ch;
+  if (v === 'qr') return 'QR_DESK';
+  if (v === 'ca') return 'CA_ONBOARDING';
+  return 'WEB_LINK';
 }
 
 /**
- * The hosted consent form link (for a client with no website of their own) —
- * same server-component-first shape as the request portal's page.tsx: the
- * title, description and real purpose/notice text are all in the initial
- * HTML, with no client round trip needed just to see what the form asks.
- *
- * A link that does not open is NOT one situation. `formPortalFetchServer`
- * hands back which of the four it is — the slug resolves to nothing, the form
- * is switched off, the form has no consent item yet, or our own API failed —
- * and each gets its own honest page. Collapsing them (as the old blanket not-found page on
- * every 404 did) told visitors their link was wrong when the form was simply
- * unfinished, or when the backend was down.
+ * The hosted consent form link. Server-rendered so the notice and purposes
+ * are in the initial HTML. A link that does not open gets an honest page for
+ * each reason (unknown link, form switched off, form unfinished, our API down).
  */
-export default async function FormPortalPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function FormPortalPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
+  const query = await searchParams;
   const lookup = await formPortalFetchServer<PublicFormDefinition>(`/forms/${encodeURIComponent(slug)}`);
   if (!lookup.ok) {
     return lookup.kind === 'unavailable' ? (
@@ -63,17 +69,16 @@ export default async function FormPortalPage({ params }: { params: Promise<{ slu
   return (
     <div className="portal-wrap">
       <div className="portal-card">
-        <div className="portal-kicker">Consent form</div>
+        <div className="portal-kicker">{def.notice.businessName ?? 'Consent form'}</div>
         <h1>{def.name}</h1>
         {def.description && <p className="muted">{def.description}</p>}
-        {def.noticeText && <p style={{ whiteSpace: 'pre-wrap' }}>{def.noticeText}</p>}
         <FormIntake
           slug={slug}
-          formId={def.formId}
-          templateName={def.name}
-          retentionMonths={def.retentionMonths}
           rows={def.rows}
           fields={def.fields}
+          notice={def.notice}
+          formNoticeText={def.noticeText}
+          captureChannel={captureChannelFor(query.ch)}
         />
       </div>
     </div>

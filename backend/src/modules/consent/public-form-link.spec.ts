@@ -42,6 +42,14 @@ function service(opts: { form: unknown; activeRows: number }) {
       }));
     },
     listCustomerFields: async () => [],
+    organisationForNotice: async () => ({ name: 'Sea View Hotel', portal_slug: 'sea-view' }),
+  };
+  const identity = {
+    resolveEscalationLadder: async () =>
+      new Map([
+        ['dpo', { userId: 'u1', email: 'dpo@seaview.example', fullName: 'Priya Rao' }],
+        ['grievance_officer', null],
+      ]),
   };
   return new ConsentFormsService(
     repo as never,
@@ -51,10 +59,9 @@ function service(opts: { form: unknown; activeRows: number }) {
     {} as never,
     {} as never,
     {} as never,
-    { hasActiveServerRoot: async () => false } as never,
-    {} as never,
     { getOrThrow: () => ({ tenantId: TENANT, userId: 'u' }) } as never,
     { annotate: jest.fn() } as never,
+    identity as never,
   );
 }
 
@@ -73,6 +80,17 @@ describe('publicFormForLink', () => {
     expect(def.formId).toBe(FORM);
     expect(def.name).toBe('Try form');
     expect(def.rows).toHaveLength(1);
+  });
+
+  it('carries the standalone itemised notice: business, purposes, published contact, withdrawal and Board text', async () => {
+    const def = await service({ form: liveForm, activeRows: 1 }).publicFormForLink(FORM);
+    expect(def.notice.businessName).toBe('Sea View Hotel');
+    expect(def.notice.purposes[0]).toMatchObject({ label: 'Marketing', description: 'We will email you offers.' });
+    expect(def.notice.contacts.dpo).toEqual({ fullName: 'Priya Rao', email: 'dpo@seaview.example' });
+    expect(def.notice.contacts.grievanceOfficer).toBeNull();
+    expect(def.notice.requestPortalPath).toBe('/portal/sea-view');
+    expect(def.notice.withdrawalText).toMatch(/withdraw/i);
+    expect(def.notice.boardComplaintText).toMatch(/Data Protection Board/);
   });
 
   it('refuses a form that is switched off, as FORM_NOT_LIVE', async () => {

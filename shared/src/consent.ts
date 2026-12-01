@@ -12,6 +12,29 @@ export type ConsentStatus = 'GRANTED' | 'WITHDRAWN' | 'EXPIRED';
 export type ConsentSource = 'web_sdk' | 'mobile_sdk' | 'api' | 'portal' | 'import' | 'internal';
 
 /**
+ * How a consent was captured, from the data principal's side (DPDP Rules:
+ * evidence of the manner of consent). WEB_LINK = the form's hosted link;
+ * QR_DESK = the same link opened from a QR code at a front desk; CA_ONBOARDING
+ * = a CA's client-onboarding link; WEB_WIDGET = the business's own website
+ * embed; API / PORTAL = platform-side actions.
+ */
+export const CONSENT_CAPTURE_CHANNELS = ['WEB_LINK', 'QR_DESK', 'CA_ONBOARDING', 'WEB_WIDGET', 'API', 'PORTAL'] as const;
+export type ConsentCaptureChannel = (typeof CONSENT_CAPTURE_CHANNELS)[number];
+
+/** The channels a hosted form link can be opened through (?ch=). */
+export const FORM_LINK_CHANNELS = ['WEB_LINK', 'QR_DESK', 'CA_ONBOARDING'] as const;
+export type FormLinkChannel = (typeof FORM_LINK_CHANNELS)[number];
+
+/**
+ * The legal basis of one form PURPOSE. CONSENT = an opt-in toggle, unchecked
+ * by default; STATUTORY_OR_SERVICE = needed for the service or required by
+ * law — shown as required information, no toggle, no consent event, and held
+ * (not erased) on withdrawal/erasure.
+ */
+export const PURPOSE_LEGAL_BASES = ['CONSENT', 'STATUTORY_OR_SERVICE'] as const;
+export type PurposeLegalBasis = (typeof PURPOSE_LEGAL_BASES)[number];
+
+/**
  * The consent event envelope — the most important schema in the system (§6).
  * Bitemporal (two timestamps) and append-only: a withdrawal is a NEW event,
  * never an update (FR-CON-05). `subjectRef` is HMAC'd per-tenant and opaque to
@@ -42,6 +65,12 @@ export interface ConsentEventEnvelope {
    */
   evidenceHashOrigin: ConsentEvidenceHashOrigin;
   idempotencyKey: string;
+  /** Language the notice was shown in. Optional: API callers may omit it. */
+  language?: string | null;
+  /** How the consent was captured. Optional for API callers. */
+  captureChannel?: ConsentCaptureChannel | null;
+  /** The submission's system reference (CR-…), when the event came from a form. */
+  consentRefId?: string | null;
 }
 
 export type ConsentEvidenceHashOrigin = 'client' | 'platform';
@@ -167,19 +196,11 @@ export interface ConsentFormCustomerField {
   label: string;
   fieldType: ConsentFormFieldType;
   required: boolean;
-  /** Whether THIS field's value is the raw identity hashed into subject_ref
-   *  (I2) and used to resolve/reuse the customer's Central DPDP Storage
-   *  folder — the platform never hardcodes Name/Email/Phone any more; the
-   *  client marks whichever of their own fields serves that role, or none
-   *  (each submission is then a new, unrelated customer). At most one true
-   *  per form, DB-enforced. */
-  isIdentifier: boolean;
-  /** Whether THIS field's submitted value should become the customer's
-   *  human-readable display name (data_principals.display_name) — used only
-   *  for filesystem folder naming, never for identity resolution (that
-   *  stays isIdentifier's job; the two may be the same field or different
-   *  ones). At most one true per form, DB-enforced. */
-  isCustomerName: boolean;
+  /** The form purpose this field is collected for; its value/upload goes into
+   *  that purpose's vault folder (03_purpose_records/<purposeKey>/). Identity
+   *  no longer comes from any form field: it is the fixed contact input
+   *  (subject_key) plus the system consent_ref_id. */
+  purposeRowId: string | null;
   displayOrder: number;
   /** Optional instructions shown under the label on the public form (e.g.
    *  "Both sides, in one PDF"). Plain text the client wrote. */

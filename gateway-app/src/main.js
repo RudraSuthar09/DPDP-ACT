@@ -25,6 +25,8 @@ const {
 } = require('./request-file');
 const { defaultConfigFilePath, resolveInstallLayout } = require('./paths');
 const { interpretStatus, parseServiceState } = require('./status-check');
+const { DEFAULT_VAULT_ROOT, buildExportArgs, validateVaultRoot } = require('./vault');
+const { runVaultCli: runVaultCliIn } = require('./vault-runner');
 
 const LAYOUT = resolveInstallLayout();
 const AGENT_HEALTH_URL = 'http://127.0.0.1:7071/health';
@@ -217,6 +219,51 @@ ipcMain.handle('gateway:authorize-folder', (_event, input) => {
   const checked = validateFolderApprovalPayload(input);
   if (!checked.ok) return { ok: false, error: checked.reason };
   return runElevatedHelper('authorize-folder', checked.payload);
+});
+
+// --- the local compliance vault ------------------------------------------------
+
+/** config.json's vaultRoot, or null. Readable without elevation. */
+function readVaultRoot() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(defaultConfigFilePath(), 'utf8').replace(/^﻿/, ''));
+    const checked = validateVaultRoot(parsed.vaultRoot);
+    return checked.ok ? checked.vaultRoot : null;
+  } catch {
+    return null;
+  }
+}
+
+/** vault-cli.js via the bundled node.exe (vault-runner.js), as this user. */
+function runVaultCli(args) {
+  return runVaultCliIn(LAYOUT.installed ? LAYOUT.installRoot : null, args);
+}
+
+ipcMain.handle('gateway:get-vault', async () => {
+  const vaultRoot = readVaultRoot();
+  if (!vaultRoot) return { vaultRoot: null, defaultRoot: DEFAULT_VAULT_ROOT };
+  const status = await runVaultCli(['status']);
+  return { vaultRoot, defaultRoot: DEFAULT_VAULT_ROOT, submissions: status && status.ok ? status.submissions : null };
+});
+
+ipcMain.handle('gateway:set-vault', (_event, input) => {
+  const checked = validateVaultRoot(input && input.vaultRoot);
+  if (!checked.ok) return { ok: false, error: checked.reason };
+  return runElevatedHelper('set-vault', { vaultRoot: checked.vaultRoot });
+});
+
+ipcMain.handle('gateway:vault-export', (_event, request) => {
+  const built = buildExportArgs(request);
+  if (!built.ok) return { ok: false, error: built.reason };
+  return runVaultCli(built.args);
+});
+
+// Opens ONLY the configured vault's 05_exports folder — never a path from the renderer.
+ipcMain.handle('gateway:open-exports', async () => {
+  const vaultRoot = readVaultRoot();
+  if (!vaultRoot) return { ok: false, error: 'No vault folder is set yet.' };
+  const err = await shell.openPath(path.join(vaultRoot, '05_exports'));
+  return err ? { ok: false, error: 'Could not open the exports folder.' } : { ok: true };
 });
 
 ipcMain.handle('gateway:remove', () => runElevatedHelper('remove', {}));

@@ -21,23 +21,24 @@ export interface SubmissionDeliveryRow {
   /** NULL = the Central DPDP Storage delivery; otherwise the Gateway-provider
    *  storage root this row is an Enterprise copy for. */
   target_storage_root_id: string | null;
+  payload_format: 'central' | 'vault';
   created_at: Date;
   updated_at: Date;
 }
 
 /** What the claiming device can perform (see DeliveryClaimInput). */
 export interface ClaimableFilter {
-  central: boolean;
-  storageRootIds: string[];
+  /** The device has a local compliance vault configured. */
+  vault: boolean;
 }
 
 const COLS =
   'id, tenant_id, submission_id, form_id, status, payload_ciphertext, payload_iv, payload_auth_tag, ' +
-  'claimed_by_device_id, attempt_count, claimed_at, delivered_at, failed_at, last_error, target_storage_root_id, created_at, updated_at';
+  'claimed_by_device_id, attempt_count, claimed_at, delivered_at, failed_at, last_error, target_storage_root_id, payload_format, created_at, updated_at';
 
-/** Rows the device can perform: Central ones only if it can write Central
- *  storage, Enterprise copies only for the roots it reports authorized. */
-const TARGET_WHERE = `((target_storage_root_id IS NULL AND $2::boolean) OR target_storage_root_id = ANY($3::uuid[]))`;
+/** Only vault rows are delivered. Rows from the retired Central/Enterprise
+ *  copy paths (payload_format central) are never offered again. */
+const TARGET_WHERE = `(payload_format = 'vault' AND $2::boolean)`;
 
 /** After this many attempts a delivery stops being retried automatically and
  *  is left in 'failed' — visible, not silently retried forever. */
@@ -69,14 +70,16 @@ export class SubmissionDeliveryRepository {
     authTag: Buffer;
     /** Omitted/null = the Central delivery (the only kind before this). */
     targetStorageRootId?: string | null;
+    /** 'vault' = a VaultSubmissionRecord for the Gateway's local vault. */
+    payloadFormat?: 'central' | 'vault';
   }): Promise<SubmissionDeliveryRow> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<SubmissionDeliveryRow>(
         `INSERT INTO consent_form_submission_deliveries
-           (submission_id, form_id, payload_ciphertext, payload_iv, payload_auth_tag, target_storage_root_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (submission_id, form_id, payload_ciphertext, payload_iv, payload_auth_tag, target_storage_root_id, payload_format)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${COLS}`,
-        [input.submissionId, input.formId, input.ciphertext, input.iv, input.authTag, input.targetStorageRootId ?? null],
+        [input.submissionId, input.formId, input.ciphertext, input.iv, input.authTag, input.targetStorageRootId ?? null, input.payloadFormat ?? 'central'],
       );
       return rows[0]!;
     });
@@ -90,7 +93,7 @@ export class SubmissionDeliveryRepository {
           WHERE ${CLAIMABLE_WHERE} AND ${TARGET_WHERE}
           ORDER BY created_at ASC
           LIMIT $1`,
-        [limit, filter.central, filter.storageRootIds],
+        [limit, filter.vault],
       );
       return rows;
     });
@@ -123,7 +126,7 @@ export class SubmissionDeliveryRepository {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query(
         `SELECT id, form_id, created_at, attempt_count FROM consent_form_submission_deliveries
-          WHERE ${CLAIMABLE_WHERE}
+          WHERE ${CLAIMABLE_WHERE} AND payload_format = 'vault'
           ORDER BY created_at ASC
           LIMIT $1`,
         [limit],

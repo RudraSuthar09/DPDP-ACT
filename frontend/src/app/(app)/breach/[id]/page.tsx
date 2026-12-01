@@ -337,6 +337,23 @@ export default function BreachIncidentPage() {
       <div className="portal-actions" style={{ marginBottom: 10 }}>
         <button
           type="button"
+          data-testid="template-initial"
+          disabled={busy !== null}
+          onClick={() =>
+            void act('tpl-initial', async () => {
+              setTemplate(
+                await apiFetch<BreachTemplate>(`/breach/incidents/${id}/templates/board_initial_intimation`, {
+                  method: 'POST',
+                }),
+              );
+              return 'Initial intimation to the Board generated.';
+            })
+          }
+        >
+          Generate initial intimation (Board, without delay)
+        </button>
+        <button
+          type="button"
           data-testid="template-dp"
           disabled={busy !== null}
           onClick={() =>
@@ -367,7 +384,7 @@ export default function BreachIncidentPage() {
             })
           }
         >
-          Generate regulator report
+          Generate 72-hour detailed report (Board)
         </button>
         <button
           type="button"

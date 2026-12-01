@@ -12,6 +12,10 @@
       authorize-folder  queue one folder the administrator approved (no secret)
       remove      ask the service to de-enrol and clear its credential
       restart     restart the service
+      set-vault   set the ONE local compliance vault folder: create it and its
+                  fixed sub-folders, grant the service account Modify, the
+                  local Users group Read (and Modify on 05_exports only, so
+                  exports can be made without elevation), then restart
 
     Security properties:
       - Self-locating: the install directory is derived from this script's
@@ -36,7 +40,7 @@
 #Requires -RunAsAdministrator
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('pair', 'add-source', 'authorize-folder', 'remove', 'restart')]
+  [ValidateSet('pair', 'add-source', 'authorize-folder', 'remove', 'restart', 'set-vault')]
   [string]$Action,
 
   [Parameter(Mandatory = $true)]
@@ -137,6 +141,19 @@ try {
     'authorize-folder' { Invoke-Cli 'authorize-folder' $requestText; Restart-Gateway }
     'remove'     { Invoke-Cli 'remove' $null; Restart-Gateway }
     'restart'    { Restart-Gateway }
+    'set-vault'  {
+      # cli-pair.js validates the path, creates the folders and saves
+      # config.json first; only a path it accepted reaches icacls.
+      Invoke-Cli 'set-vault' $requestText
+      $vaultRoot = [string](($requestText | ConvertFrom-Json).vaultRoot)
+      $vaultRoot = $vaultRoot.TrimEnd('\', '/')
+      if (-not (Test-Path -LiteralPath $vaultRoot -PathType Container)) { throw 'The vault folder could not be created.' }
+      & icacls.exe $vaultRoot /grant "NT SERVICE\${ServiceName}:(OI)(CI)M" '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw 'Could not give the Gateway service access to the vault folder.' }
+      & icacls.exe (Join-Path $vaultRoot '05_exports') /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw 'Could not allow exports in the vault folder.' }
+      Restart-Gateway
+    }
   }
 
   Write-Result $true $null

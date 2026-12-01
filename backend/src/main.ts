@@ -16,10 +16,9 @@ import { parseTrustProxy } from './config/env.validation';
 async function bootstrap(): Promise<void> {
   // bodyParser: false + explicit json()/urlencoded() below, so the limit can
   // be raised once, app-wide, from Express's 100kb default — needed for the
-  // hosted consent-form submit route, which base64-encodes a PDF/Excel field
-  // value into the JSON body for the synchronous Enterprise storage write
-  // (see EnterpriseStorageSyncService; each file is separately capped at 8MB
-  // decoded in consent-forms.dto.ts's parseLinkSubmission, well under this).
+  // hosted consent-form submit route, which base64-encodes an uploaded file
+  // into the JSON body for the vault record (each file is separately capped
+  // in consent-forms.dto.ts's parseLinkSubmission, well under this).
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   // Behind a load balancer every request arrives from the balancer, so the
   // per-IP rate limits (public forms, request portal) would see ONE client and

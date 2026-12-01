@@ -25,6 +25,8 @@ import { DataSourceModule } from './modules/datasource/data-source.module';
 import { GatewayModule } from './modules/gateway/gateway.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SubmissionDeliveryModule } from './modules/delivery/submission-delivery.module';
+import { VaultTasksModule } from './modules/vault-tasks/vault-tasks.module';
+import { CustomerLookupModule } from './modules/customer-lookup/customer-lookup.module';
 import { GatewayFolderModule } from './modules/gateway-folders/gateway-folder.module';
 import { LicensingModule } from './modules/licensing/licensing.module';
 import { CapabilityModule } from './modules/capability/capability.module';
@@ -87,6 +89,8 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
     // Deliberate, documented CLAUDE.md I1/R6 exception — see
     // submission-delivery.service.ts's header.
     SubmissionDeliveryModule,
+    VaultTasksModule,
+    CustomerLookupModule,
     GatewayFolderModule,
   ],
 })

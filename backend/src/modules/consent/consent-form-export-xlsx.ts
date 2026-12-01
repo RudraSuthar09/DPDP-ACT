@@ -78,10 +78,10 @@ export async function renderSubmissionsXlsx(input: {
   const headers = [
     'Submitted at',
     'Submitted through',
-    'Customer name',
+    'Consent ref',
     ...input.purposeNames.map((p) => `Consent: ${p}`),
     ...columnHeaders(input.fields),
-    'Storage',
+    'Vault',
   ];
   const lastCol = columnLetter(headers.length);
 

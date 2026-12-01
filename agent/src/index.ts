@@ -31,6 +31,7 @@ import { DataPlane } from './data-plane';
 import { StorageRegistry, loadStorageRootConfig, mergeStorageRoots, storageRootsFromSources, type GatewayStorageRootConfig } from './storage/registry';import { StorageSessionStore } from './storage/storage-session-store';
 import { StoragePlane } from './storage/storage-plane';
 import { startDeliveryPoller } from './delivery/poller';
+import { ensureVaultLayout } from './vault/vault-store';
 import { loadDeliveryConfig, type DeliveryConfig } from './delivery/delivery-config';
 import { acquireSingleInstanceLock, SingleInstanceError, type SingleInstanceLock } from './single-instance';
 import { createDpapiCredentialStore } from './credential-store-windows';
@@ -227,6 +228,7 @@ async function tryEnroll(
 async function main(): Promise<void> {
   let config: AgentConfig;
   let deliveryConfig: DeliveryConfig;
+  let vaultRoot: string | null = null;
   let configFilePath: string;
   let fileLogLevel: ReturnType<typeof resolveAgentConfig>['logLevel'];
   let fileProxy: FileProxyConfig | undefined;
@@ -239,6 +241,7 @@ async function main(): Promise<void> {
     fileProxy = resolved.fileConfig?.proxy;
     tlsTrust = resolved.tlsTrust;
     deliveryConfig = loadDeliveryConfig();
+    vaultRoot = resolved.fileConfig?.vaultRoot ?? null;
   } catch (err) {
     // Sanitized: print only the (secret-free) message, then exit non-zero.
     const message = err instanceof AgentConfigError ? err.message : 'Invalid agent configuration.';
@@ -473,14 +476,28 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Started after the storage plane, so it knows which write-authorized
-  // storage locations this Gateway can deliver Enterprise copies into.
+  // The local compliance vault: create its fixed folders now (as the service
+  // account) so a permission problem shows up in status at startup rather
+  // than only when the first submission arrives.
+  let vaultWritable: boolean | null = null;
+  if (vaultRoot) {
+    try {
+      await ensureVaultLayout(vaultRoot);
+      vaultWritable = true;
+      log('[Vault] Vault folder ready.');
+    } catch (err) {
+      vaultWritable = false;
+      log(`[Vault] The vault folder could not be prepared (${(err as NodeJS.ErrnoException).code ?? 'ERROR'}); choose it again in Gateway Setup.`);
+    }
+  }
+
+  // Started once the vault folder has been prepared (or found unusable).
   if (credential && client) {
     stopDeliveryPoller = startDeliveryPoller({
       client,
       deviceToken: credential.deviceToken,
       pollIntervalSeconds: deliveryConfig.pollIntervalSeconds,
-      storageRegistry,
+      vaultRoot: vaultWritable ? vaultRoot : null,
       log,
     });
   }
@@ -494,6 +511,7 @@ async function main(): Promise<void> {
     lastHeartbeatAt: heartbeatHandle?.getLastSuccessAt() ?? null,
     sourcesConfigured,
     storageRootsConfigured: storageRootsConfiguredCount,
+    vault: { configured: vaultRoot !== null, writable: vaultWritable },
     pendingFolderAuthorizations,
     sourceKinds,
     enrollmentError,

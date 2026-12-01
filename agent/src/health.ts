@@ -36,6 +36,9 @@ export interface GatewayStatusSummary {
   lastHeartbeatAt: string | null;
   sourcesConfigured: number;
   storageRootsConfigured: number;
+  /** The local compliance vault: whether one is configured, and whether the
+   *  service could create/write its folders at startup (null = not tried). */
+  vault: { configured: boolean; writable: boolean | null };
   /** Folders an administrator approved that are still waiting to be
    *  registered with DPDP (it was unreachable, or not paired yet). */
   pendingFolderAuthorizations: number;

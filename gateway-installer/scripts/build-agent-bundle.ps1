@@ -245,6 +245,9 @@ $required = @(
   # Automatic folder registration: the approval queue the elevated helper
   # writes and the service exchanges for DPDP record ids.
   'agent\dist\pending-authorizations.js', 'agent\dist\startup-tasks.js',
+  # The local compliance vault: writer, exports (Excel/CSV/PDF) and its CLI.
+  'agent\dist\vault\vault-store.js', 'agent\dist\vault\vault-export.js', 'agent\dist\vault\vault-cli.js', 'agent\dist\vault\vault-tasks.js',
+  'agent\node_modules\pdfkit\package.json', 'gateway-app\app\src\vault.js', 'gateway-app\app\src\vault-runner.js',
   'agent\node_modules\undici\package.json', 'runtime\node.exe', 'DPDPGatewayAgent.exe', 'DPDPGatewayAgent.xml',
   'gateway-app\app\src\main.js', 'gateway-app\app\src\request-file.js', 'gateway-app\app\src\index.html',
   'gateway-app\electron\electron.exe'
@@ -253,6 +256,8 @@ $required = @(
 # from a stale tree would otherwise produce a wizard that still asks for ids.
 $contentChecks = @(
   @{ Path = 'agent\dist\cli-pair.js'; Needle = 'authorize-folder'; What = 'the agent CLI accepts folder approvals' },
+  @{ Path = 'agent\dist\cli-pair.js'; Needle = 'set-vault'; What = 'the agent CLI sets the vault folder' },
+  @{ Path = 'gateway-app\app\src\index.html'; Needle = 'screen-vault'; What = 'the Vault & exports screen' },
   @{ Path = 'agent\dist\pending-authorizations.js'; Needle = 'pending-authorizations.json'; What = 'the approval queue' },
   @{ Path = 'agent\dist\enrollment.js'; Needle = '/gateway/folders'; What = 'the folder-registration control-plane call' },
   @{ Path = 'gateway-app\app\src\index.html'; Needle = 'btn-sources-approve'; What = 'the wizard''s "Allow this folder" action' },

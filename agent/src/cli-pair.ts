@@ -24,7 +24,8 @@
  * non-zero exit code on failure. Never echoes an input value.
  */
 import { resolveAgentConfig } from './config-resolve';
-import { writeConfigFile } from './config-file';
+import { isAbsoluteVaultPath, writeConfigFile } from './config-file';
+import { ensureVaultLayout } from './vault/vault-store';
 import { clearPendingEnrollment, writeDeenrollRequest, writePendingEnrollment } from './pending-enrollment';
 import { appendPendingSource } from './sources-file';
 import { appendPendingAuthorization, type PendingFolderAuthorization } from './pending-authorizations';
@@ -157,6 +158,38 @@ export function parseAuthorizeFolderInput(input: unknown): PendingFolderAuthoriz
   return { root, label, access };
 }
 
+/** Validates the vault hand-off: one absolute folder path. A trailing
+ *  separator is dropped (except a drive root, which the vault must not be). */
+export function parseSetVaultInput(input: unknown): { vaultRoot: string } {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw new CliInputError('Input must be a JSON object.');
+  }
+  const raw = (input as Record<string, unknown>).vaultRoot;
+  const root = normalizeFolderRoot(typeof raw === 'string' ? raw.trim() : '');
+  if (!isAbsoluteVaultPath(root)) throw new CliInputError('Choose a full folder path for the vault, e.g. C:\\DPDP_Vault.');
+  if (/^[a-zA-Z]:\\?$/.test(root)) throw new CliInputError('Choose a folder for the vault, not the root of a drive.');
+  return { vaultRoot: root };
+}
+
+/**
+ * Sets the ONE vault folder in config.json (merged, never replacing other
+ * settings) and creates its fixed sub-folders. Run by the elevated helper,
+ * which also grants the service account write access before restarting the
+ * service. Moving the vault does not move existing files: the old folder is
+ * left exactly as it is.
+ */
+export async function runSetVaultAction(
+  input: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<{ vaultRoot: string }> {
+  const { vaultRoot } = parseSetVaultInput(input);
+  const { configFilePath, fileConfig } = resolveAgentConfig(env, platform);
+  await ensureVaultLayout(vaultRoot);
+  writeConfigFile(configFilePath, { ...(fileConfig ?? {}), vaultRoot });
+  return { vaultRoot };
+}
+
 /** Asks the service to de-enrol (it alone can read the device token) and
  *  drops any not-yet-redeemed pairing code. */
 export function runRemoveAction(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): void {
@@ -214,13 +247,15 @@ async function main(): Promise<void> {
     switch (action) {
       case 'pair':
       case 'add-source':
-      case 'authorize-folder': {
+      case 'authorize-folder':
+      case 'set-vault': {
         if (!flags.includes('--stdin')) return fail(`"${action}" reads its input from stdin only; pass --stdin.`);
         const input = parseStdinJson(await readStdin());
         if (action === 'pair') {
           runPairAction(parsePairInput(input));
           return succeed();
         }
+        if (action === 'set-vault') return succeed(await runSetVaultAction(input));
         if (action === 'authorize-folder') return succeed(runAuthorizeFolderAction(input));
         return succeed(runAddSourceAction(input as GatewaySourceConfig));
       }
@@ -228,7 +263,7 @@ async function main(): Promise<void> {
         runRemoveAction();
         return succeed();
       default:
-        return fail(`Unknown action. Expected one of: pair, add-source, authorize-folder, remove.`);
+        return fail(`Unknown action. Expected one of: pair, add-source, authorize-folder, set-vault, remove.`);
     }
   } catch (err) {
     // Validation errors from this package never include input values (see

@@ -17,6 +17,7 @@ import { RequestPortalService } from '../request/request-portal.service';
 import type { SubmitRequestBody } from '../request/dto';
 import { DPRequestDetailsRepository } from './dprequest-details.repository';
 import { dprPolicySeeds } from './dprequest-deadlines';
+import { VaultTasksService } from '../vault-tasks/vault-tasks.service';
 
 export interface DprListItem extends RequestTicket {
   rightType: DprRightType | null;
@@ -56,6 +57,7 @@ export class DPRequestService {
     private readonly consent: ConsentService,
     private readonly tenantContext: TenantContextService,
     private readonly audit: AuditContextService,
+    private readonly vaultTasks: VaultTasksService,
   ) {}
 
   // --- public intake (FR-DPR-01/03) ----------------------------------------
@@ -206,6 +208,21 @@ export class DPRequestService {
       resolvedBy: ctx.userId,
     });
 
+    // Phase 3: an erasure request, once tied to a person, becomes a task for
+    // the business's Gateway — erase CONSENT records in the local vault, flag
+    // and hold records required for service / by law. ERASURE_REQUESTED stays
+    // in the vault log and this task; the consent register is not touched.
+    const vaultTask =
+      existing.right_type === 'erasure'
+        ? await this.vaultTasks.queueErasure({
+            subjectRef,
+            requestTicketId: ticketId,
+            requestReference: detail.ticket.referenceCode,
+            reason: `Erasure request ${detail.ticket.referenceCode}`,
+            createdBy: ctx.userId ?? null,
+          })
+        : null;
+
     this.audit.annotate({
       targetType: 'request_ticket',
       targetId: ticketId,
@@ -217,10 +234,25 @@ export class DPRequestService {
         subjectRef,
         subjectRefMatchCount: matches.length,
         referenceCode: detail.ticket.referenceCode,
+        ...(vaultTask ? { vaultErasureTaskId: vaultTask.id } : {}),
       },
     });
 
     return { ticketId, subjectRef, matchCount: matches.length };
+  }
+
+  /** A person's RESOLVED rights requests (Customer Detail Lookup). An
+   *  unresolved request is not known to be theirs, so it never appears. */
+  async requestsForSubject(subjectRef: string) {
+    const rows = await this.details.findBySubjectRef(subjectRef);
+    return rows.map((r) => ({
+      referenceCode: r.reference_code,
+      rightType: r.right_type,
+      status: r.status,
+      createdAt: r.created_at.toISOString(),
+      closedAt: r.closed_at?.toISOString() ?? null,
+      dueAt: r.sla_due_at?.toISOString() ?? null,
+    }));
   }
 
   // --- deadline policies (FR-DPR-03) ---------------------------------------

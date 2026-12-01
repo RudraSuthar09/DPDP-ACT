@@ -7,52 +7,26 @@ describe('parseSaveCustomerField — the simplified, Google-Forms-like field sav
       label: 'Aadhaar Number',
       fieldType: 'text',
       required: true,
-      isIdentifier: false,
-      isCustomerName: false,
+      purposeRowId: null,
       description: null,
       allowedFileKinds: null,
       maxFileBytes: null,
     });
   });
 
-  it('accepts isIdentifier: true — the field whose value is hashed into subject_ref', () => {
-    expect(parseSaveCustomerField({ label: 'Email', fieldType: 'text', required: true, isIdentifier: true })).toEqual({
-      label: 'Email',
-      fieldType: 'text',
-      required: true,
-      isIdentifier: true,
-      isCustomerName: false,
-      description: null,
-      allowedFileKinds: null,
-      maxFileBytes: null,
-    });
+  it('accepts the purpose a field belongs to (its vault folder)', () => {
+    const purposeRowId = '6f1c2a5e-8b3d-4c1a-9e2f-0a1b2c3d4e5f';
+    expect(parseSaveCustomerField({ label: 'ID proof', fieldType: 'text', purposeRowId }).purposeRowId).toBe(purposeRowId);
   });
 
-  it('defaults isIdentifier to false when omitted', () => {
-    expect(parseSaveCustomerField({ label: 'Aadhaar Number', fieldType: 'text' }).isIdentifier).toBe(false);
+  it('rejects a purposeRowId that is not a UUID', () => {
+    expect(() => parseSaveCustomerField({ label: 'X', fieldType: 'text', purposeRowId: 'stay_billing' })).toThrow(BadRequestException);
   });
 
-  it('accepts isCustomerName: true — the field whose value names the filesystem folder', () => {
-    expect(parseSaveCustomerField({ label: 'Customer Name', fieldType: 'text', isCustomerName: true })).toEqual({
-      label: 'Customer Name',
-      fieldType: 'text',
-      required: false,
-      isIdentifier: false,
-      isCustomerName: true,
-      description: null,
-      allowedFileKinds: null,
-      maxFileBytes: null,
-    });
-  });
-
-  it('defaults isCustomerName to false when omitted', () => {
-    expect(parseSaveCustomerField({ label: 'Aadhaar Number', fieldType: 'text' }).isCustomerName).toBe(false);
-  });
-
-  it('accepts a field that is BOTH isIdentifier and isCustomerName — the client may choose the same field for both roles', () => {
+  it('ignores the removed identifier / customer-name flags (any field as primary ID is no longer offered)', () => {
     const result = parseSaveCustomerField({ label: 'Email', fieldType: 'text', isIdentifier: true, isCustomerName: true });
-    expect(result.isIdentifier).toBe(true);
-    expect(result.isCustomerName).toBe(true);
+    expect(result).not.toHaveProperty('isIdentifier');
+    expect(result).not.toHaveProperty('isCustomerName');
   });
 
   it('accepts pdf and excel field types', () => {
@@ -87,8 +61,7 @@ describe('parseSaveCustomerField — the simplified, Google-Forms-like field sav
       label: 'Aadhaar Number',
       fieldType: 'text',
       required: true,
-      isIdentifier: false,
-      isCustomerName: false,
+      purposeRowId: null,
       description: null,
       allowedFileKinds: null,
       maxFileBytes: null,

@@ -11,6 +11,7 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { BREACH_TEMPLATE_KINDS, type BreachTemplateKind } from '@dpdp/shared';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import { AllowReadOnly, Roles } from '../identity/rbac/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
@@ -145,10 +146,10 @@ export class BreachController {
   @Audited('breach.template.generated')
   @HttpCode(HttpStatus.OK)
   async template(@Param('id') id: string, @Param('kind') kind: string) {
-    if (kind !== 'data_principal_notice' && kind !== 'regulator_report') {
-      throw new BadRequestException('kind must be data_principal_notice or regulator_report.');
+    if (!(BREACH_TEMPLATE_KINDS as readonly string[]).includes(kind)) {
+      throw new BadRequestException(`kind must be one of: ${BREACH_TEMPLATE_KINDS.join(', ')}.`);
     }
-    return this.breach.template(id, kind);
+    return this.breach.template(id, kind as BreachTemplateKind);
   }
 
   @Post('incidents/:id/closure-packet')

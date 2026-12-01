@@ -3,7 +3,7 @@
 // available; there is no Node `require` here at all.
 'use strict';
 
-const screens = ['welcome', 'connect', 'pair', 'verify', 'complete', 'status', 'sources'];
+const screens = ['welcome', 'connect', 'pair', 'verify', 'complete', 'status', 'sources', 'vault'];
 function showScreen(name) {
   for (const s of screens) {
     document.getElementById(`screen-${s}`).classList.toggle('active', s === name);
@@ -561,3 +561,87 @@ document.getElementById('btn-sources-add').addEventListener('click', async () =>
     startStatusPolling();
   }
 })();
+
+// --- Vault & exports ------------------------------------------------------------
+
+async function refreshVault() {
+  const v = await window.gateway.getVault();
+  document.getElementById('vault-root').textContent = v.vaultRoot || 'Not set yet';
+  document.getElementById('vault-count').textContent =
+    v.vaultRoot && typeof v.submissions === 'number' ? String(v.submissions) : '-';
+  const input = document.getElementById('vault-path');
+  if (!input.value) input.value = v.vaultRoot || v.defaultRoot;
+}
+
+document.getElementById('btn-status-vault').addEventListener('click', async () => {
+  setError('vault-error', null);
+  setNotice('vault-notice', null);
+  showScreen('vault');
+  await refreshVault();
+});
+
+document.getElementById('btn-vault-back').addEventListener('click', () => showScreen('status'));
+
+document.getElementById('btn-vault-pick').addEventListener('click', async () => {
+  const result = await window.gateway.pickFolder();
+  if (result && result.ok && !result.canceled && result.path) {
+    document.getElementById('vault-path').value = result.path;
+  }
+});
+
+document.getElementById('btn-vault-save').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-vault-save');
+  setError('vault-error', null);
+  setNotice('vault-notice', null);
+  setBusy(btn, true, 'Setting up...', 'Use this folder');
+  try {
+    const result = await window.gateway.setVault(document.getElementById('vault-path').value);
+    if (!result.ok) {
+      setError('vault-error', result.cancelled ? 'Permission was not granted.' : result.error || 'Could not set the vault folder.');
+      return;
+    }
+    setNotice('vault-notice', 'Vault folder ready. New consent records will be saved here.');
+    await refreshVault();
+  } finally {
+    setBusy(btn, false, '', 'Use this folder');
+  }
+});
+
+async function runExport(request, btn, idleLabel) {
+  setError('vault-error', null);
+  setNotice('vault-notice', null);
+  setBusy(btn, true, 'Exporting...', idleLabel);
+  try {
+    const result = await window.gateway.exportVault(request);
+    if (!result.ok) {
+      setError('vault-error', result.error || 'The export failed.');
+      return;
+    }
+    setNotice('vault-notice', `Saved: ${result.path || result.folder}`);
+  } finally {
+    setBusy(btn, false, '', idleLabel);
+  }
+}
+
+for (const btn of document.querySelectorAll('[data-export-format]')) {
+  const label = btn.textContent;
+  btn.addEventListener('click', () => runExport({ kind: 'register', format: btn.getAttribute('data-export-format') }, btn, label));
+}
+
+document.getElementById('btn-vault-person').addEventListener('click', () => {
+  const btn = document.getElementById('btn-vault-person');
+  runExport(
+    {
+      kind: 'person',
+      by: document.getElementById('vault-person-by').value,
+      value: document.getElementById('vault-person-value').value,
+    },
+    btn,
+    'Export',
+  );
+});
+
+document.getElementById('btn-vault-open').addEventListener('click', async () => {
+  const result = await window.gateway.openExports();
+  if (!result.ok) setError('vault-error', result.error || 'Could not open the exports folder.');
+});

@@ -41,7 +41,7 @@ export class PostgresEventSink implements EventSink {
         deduplicated: boolean;
       }>(
         `SELECT event_id, event_recorded_at, deduplicated
-           FROM app.consent_append($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+           FROM app.consent_append($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           event.subjectRef,
           event.purposeId,
@@ -52,6 +52,9 @@ export class PostgresEventSink implements EventSink {
           event.evidenceHash,
           event.evidenceHashOrigin,
           event.idempotencyKey,
+          event.language ?? null,
+          event.captureChannel ?? null,
+          event.consentRefId ?? null,
         ],
       );
 

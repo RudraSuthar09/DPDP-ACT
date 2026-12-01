@@ -2,10 +2,8 @@ import { Module } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module';
 import { NotifyModule } from '../notify/notify.module';
 import { InventoryModule } from '../inventory/inventory.module';
-import { DataPrincipalModule } from '../data-principal/data-principal.module';
-import { StorageModule } from '../storage/storage.module';
-import { EnterpriseStorageSyncModule } from '../storage-sync/enterprise-storage-sync.module';
 import { SubmissionDeliveryModule } from '../delivery/submission-delivery.module';
+import { VaultTasksModule } from '../vault-tasks/vault-tasks.module';
 import { TenantConsentSecretsRepository } from './tenant-consent-secrets.repository';
 import { ConsentController } from './consent.controller';
 import { ConsentService } from './consent.service';
@@ -30,6 +28,7 @@ import { ConsentFormsRepository } from './consent-forms.repository';
 import { ConsentInventoryLinkRepository } from './consent-inventory-link.repository';
 import { RetentionController } from './retention.controller';
 import { RetentionService } from './retention.service';
+import { CustomerRecordsService } from './customer-records.service';
 import { RetentionRepository } from './retention.repository';
 
 /**
@@ -65,24 +64,15 @@ import { RetentionRepository } from './retention.repository';
   // row directly to a Data Inventory element and needs that element's purpose
   // ids (through a service, never the table — R2). Inventory does not import
   // Consent, so this is not circular.
-  // DataPrincipalModule for DataPrincipalService — ConsentFormsService.submit()
-  // resolves the customer/data-principal UUID identity here (never invents one
-  // inline), the same registry Grievance/DSR/Breach/Data Inventory will later
-  // import too (R2 — one identity mechanism, not one per module).
-  // EnterpriseStorageSyncModule for EnterpriseStorageSyncService — the
-  // synchronous, submission-time Enterprise filesystem write. Central DPDP
-  // Storage automatic sync (Enterprise half); see that module's header.
-  // StorageModule for the submissions export's destination validation
-  // (StorageService — a writable Gateway folder, re-checked every time), via
-  // the existing service, never its repository or table (R2).
+  // SubmissionDeliveryModule — submit() stages each submission for the
+  // business's local vault (delivered by its Gateway).
   imports: [
     IdentityModule,
     NotifyModule,
     InventoryModule,
-    DataPrincipalModule,
-    EnterpriseStorageSyncModule,
     SubmissionDeliveryModule,
-    StorageModule,
+    // VaultTasksModule — a withdrawal queues a vault erasure task (Phase 3).
+    VaultTasksModule,
   ],
   controllers: [
     ConsentController,
@@ -105,6 +95,7 @@ import { RetentionRepository } from './retention.repository';
   ],
   providers: [
     ConsentService,
+    CustomerRecordsService,
     ConsentRepository,
     SubjectRefHasher,
     TenantConsentSecretsRepository,
@@ -131,6 +122,6 @@ import { RetentionRepository } from './retention.repository';
   // RetentionService is exported too, so the Dashboard module can read the
   // "approaching / past retention" counters (FR-DSH) through a service, never the
   // retention table (R2).
-  exports: [ConsentService, RetentionService],
+  exports: [ConsentService, RetentionService, CustomerRecordsService],
 })
 export class ConsentModule {}

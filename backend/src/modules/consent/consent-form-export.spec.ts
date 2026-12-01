@@ -1,8 +1,7 @@
 import ExcelJS from 'exceljs';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { ConsentFormExportService, exportFilename } from './consent-form-export.service';
 import { VALUE_HELD_ON_GATEWAY, renderSubmissionsXlsx } from './consent-form-export-xlsx';
-import { parseExportDestination } from './consent-forms.dto';
 
 /**
  * The submissions spreadsheet.
@@ -10,14 +9,11 @@ import { parseExportDestination } from './consent-forms.dto';
  * Two things these tests exist to hold in place. First, what the sheet may
  * contain: this platform has never held a submitted field value, so the
  * export says so in the cell rather than leaving it blank, and it carries no
- * internal id of any kind. Second, where it may be saved: only into a
- * location an administrator granted WRITE on, revalidated at the moment of
- * use rather than trusted from the request.
+ * internal id of any kind. The spreadsheet is a download only; the
+ * business's own copies are made by the Gateway into the vault's 05_exports.
  */
 
 const FORM = '11111111-1111-4111-8111-111111111111';
-const ROOT = '22222222-2222-4222-8222-222222222222';
-const OTHER_ROOT = '33333333-3333-4333-8333-333333333333';
 
 async function readSheet(buffer: Buffer): Promise<string[][]> {
   const wb = new ExcelJS.Workbook();
@@ -65,7 +61,7 @@ describe('rendering the spreadsheet', () => {
     const rows = await readSheet(await renderSubmissionsXlsx(base));
     const header = rows[3]!;
     expect(header[0]).toBe('Submitted at');
-    expect(header).toContain('Customer name');
+    expect(header).toContain('Consent ref');
     expect(header).toContain('Consent: Marketing emails');
     expect(header).toContain('Full name');
     expect(header).toContain('Passport photo — file');
@@ -97,7 +93,6 @@ describe('rendering the spreadsheet', () => {
     const rows = await readSheet(await renderSubmissionsXlsx(base));
     const all = rows.flat().join(' ');
     expect(all).not.toContain(FORM);
-    expect(all).not.toContain(ROOT);
     // The generated FILENAME legitimately contains the submission id (that is
     // what makes a file unique on disk) — but no id appears as a column.
     expect(all).not.toMatch(/subject_ref|subjectRef/);
@@ -187,125 +182,29 @@ describe('the download filename', () => {
   });
 });
 
-describe('choosing where the spreadsheet is saved', () => {
-  function service(opts: { roots?: Array<Record<string, unknown>>; form?: Record<string, unknown> | null } = {}) {
-    const saved: Array<string | null> = [];
-    const annotations: Array<Record<string, unknown>> = [];
-    const roots = opts.roots ?? [{ id: ROOT, name: 'Guest records', provider: 'gateway', status: 'active' }];
+describe('ConsentFormExportService.renderXlsx', () => {
+  function service(form: Record<string, unknown> | null = { id: FORM, name: 'Guest check-in' }) {
     const repo = {
-      getForm: async () =>
-        opts.form === undefined
-          ? { id: FORM, name: 'Guest check-in', export_storage_root_id: null }
-          : opts.form,
-      setExportStorageRoot: async (_id: string, rootId: string | null) => {
-        saved.push(rootId);
-        return { id: FORM, name: 'Guest check-in', export_storage_root_id: rootId };
-      },
+      getForm: async () => form,
       listRows: async () => [],
       listCustomerFields: async () => [],
       listSubmissions: async () => [],
       listSubmissionFiles: async () => [],
     };
-    const storage = {
-      listRoots: async () => roots,
-      getRoot: async (id: string) => {
-        const root = roots.find((r) => r.id === id);
-        // Tenant scoping is RLS's job: another tenant's id is simply absent.
-        if (!root) throw new NotFoundException('Storage root not found.');
-        return root;
-      },
-    };
-    const svc = new ConsentFormExportService(
+    return new ConsentFormExportService(
       repo as never,
-      storage as never,
-      { latestStatuses: async () => new Map(), hasCentralDestination: async () => true } as never,
-      { displayNamesFor: async () => new Map() } as never,
-      { annotate: (a: Record<string, unknown>) => annotations.push(a) } as never,
+      { latestStatuses: async () => new Map() } as never,
+      { annotate: () => undefined } as never,
     );
-    return { svc, saved, annotations };
   }
 
-  it('accepts an authorized writable Gateway folder', async () => {
-    const { svc, saved } = service();
-    await expect(svc.setExportDestination(FORM, ROOT)).resolves.toMatchObject({ destinationName: 'Guest records' });
-    expect(saved).toEqual([ROOT]);
-  });
-
-  it('REFUSES a read-only location: a non-gateway root is never a destination', async () => {
-    // A read grant is a data_sources row, a different registry entirely — so
-    // the only way to attempt one here is an id of a non-gateway root.
-    const { svc, saved } = service({
-      roots: [{ id: ROOT, name: 'Server mount', provider: 'server', status: 'active' }],
-    });
-    await expect(svc.setExportDestination(FORM, ROOT)).rejects.toThrow(BadRequestException);
-    expect(saved).toEqual([]);
-  });
-
-  it('refuses a folder the organisation has removed', async () => {
-    const { svc } = service({
-      roots: [{ id: ROOT, name: 'Guest records', provider: 'gateway', status: 'tombstoned' }],
-    });
-    await expect(svc.setExportDestination(FORM, ROOT)).rejects.toThrow(ConflictException);
-  });
-
-  it('refuses an id that is not this tenant\'s — indistinguishable from one that does not exist', async () => {
-    const { svc } = service();
-    await expect(svc.setExportDestination(FORM, OTHER_ROOT)).rejects.toThrow(NotFoundException);
-  });
-
-  it('clears the destination with null, leaving download-only', async () => {
-    const { svc, saved } = service();
-    await expect(svc.setExportDestination(FORM, null)).resolves.toMatchObject({ destinationName: null });
-    expect(saved).toEqual([null]);
-  });
-
-  it('reports a destination that has since been removed as UNAVAILABLE, not as download-only', async () => {
-    const { svc } = service({
-      form: { id: FORM, name: 'Guest check-in', export_storage_root_id: ROOT },
-      roots: [{ id: ROOT, name: 'Guest records', provider: 'gateway', status: 'tombstoned' }],
-    });
-    await expect(svc.exportDestination(FORM)).resolves.toEqual({
-      storageRootId: ROOT,
-      destinationName: 'Guest records',
-      available: false,
-    });
-  });
-
   it('a form that does not exist is a 404, never a silent success', async () => {
-    const { svc } = service({ form: null });
-    await expect(svc.setExportDestination(FORM, ROOT)).rejects.toThrow(NotFoundException);
-    await expect(svc.renderXlsx(FORM)).rejects.toThrow(NotFoundException);
-  });
-
-  it('audits the change with the folder NAME, never its id', async () => {
-    const { svc, annotations } = service();
-    await svc.setExportDestination(FORM, ROOT);
-    const reason = String(annotations.at(-1)!['reason']);
-    expect(reason).toContain('Guest records');
-    expect(reason).not.toContain(ROOT);
+    await expect(service(null).renderXlsx(FORM)).rejects.toThrow(NotFoundException);
   });
 
   it('generating an export writes nothing to the submissions it reads', async () => {
-    const { svc } = service();
-    // The repository stub exposes no write method at all beyond the
-    // destination setter; a render that tried to mutate anything would throw.
-    await expect(svc.renderXlsx(FORM)).resolves.toMatchObject({ filename: expect.stringContaining('.xlsx') });
-  });
-});
-
-describe('the destination request body', () => {
-  it('takes a UUID, or null to clear', () => {
-    expect(parseExportDestination({ storageRootId: ROOT })).toEqual({ storageRootId: ROOT });
-    expect(parseExportDestination({ storageRootId: null })).toEqual({ storageRootId: null });
-    expect(parseExportDestination({})).toEqual({ storageRootId: null });
-  });
-
-  it('refuses anything that is not a UUID, and reads nothing else from the body', () => {
-    expect(() => parseExportDestination({ storageRootId: 'Guest records' })).toThrow(BadRequestException);
-    expect(() => parseExportDestination({ storageRootId: '../../etc' })).toThrow(BadRequestException);
-    expect(() => parseExportDestination('nope')).toThrow(BadRequestException);
-    expect(parseExportDestination({ storageRootId: ROOT, tenantId: 'other', path: 'C:\\x' })).toEqual({
-      storageRootId: ROOT,
-    });
+    // The repository stub exposes no write method at all; a render that tried
+    // to mutate anything would throw.
+    await expect(service().renderXlsx(FORM)).resolves.toMatchObject({ filename: expect.stringContaining('.xlsx') });
   });
 });

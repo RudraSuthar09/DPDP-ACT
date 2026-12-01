@@ -50,4 +50,20 @@ contextBridge.exposeInMainWorld('gateway', {
    *  passes a URL this app itself derived (the validated workspace origin,
    *  or a fixed docs link) -- never raw, unvalidated user input. */
   openExternal: (url) => ipcRenderer.invoke('gateway:open-external', url),
+
+  /** The local compliance vault: { vaultRoot:string|null, defaultRoot:string,
+   *  submissions?:number } — read from config.json and the vault itself. */
+  getVault: () => ipcRenderer.invoke('gateway:get-vault'),
+
+  /** Sets the ONE vault folder. Triggers ONE UAC prompt (creates the folder,
+   *  grants the service access, restarts the service). */
+  setVault: (vaultRoot) => ipcRenderer.invoke('gateway:set-vault', { vaultRoot }),
+
+  /** Writes an export into the vault's 05_exports folder (no UAC).
+   *  kind 'register' + format xlsx|csv|pdf, or kind 'person' + by
+   *  ref|contact|local + value. { ok, path?|folder?, error? } */
+  exportVault: (request) => ipcRenderer.invoke('gateway:vault-export', request),
+
+  /** Opens the vault's 05_exports folder in File Explorer. */
+  openExports: () => ipcRenderer.invoke('gateway:open-exports'),
 });

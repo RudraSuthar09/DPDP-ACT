@@ -85,6 +85,8 @@ describe('Phase 3B — the Local Agent HTTP boundary', () => {
       lastHeartbeatAt: null,
       sourcesConfigured: 0,
       storageRootsConfigured: 0,
+
+      vault: { configured: false, writable: null },
       pendingFolderAuthorizations: 0,
       sourceKinds: {},
       enrollmentError: null,
@@ -118,6 +120,8 @@ describe('Phase 3B — the Local Agent HTTP boundary', () => {
       'sourcesConfigured',
       'sourcesError',
       'storageRootsConfigured',
+      // { configured, writable } only — never the vault folder path.
+      'vault',
     ].sort());
     // and no forbidden token appears anywhere in the raw body
     for (const forbidden of ['token', 'secret', 'password', 'allowedOrigins', 'controlPlane', 'privateKey', 'env', 'aadhaar']) {
@@ -210,6 +214,8 @@ describe('(Phase 2) GET /health — live gateway status provider wiring', () => 
           lastHeartbeatAt: calls === 1 ? null : '2026-01-01T00:00:00.000Z',
           sourcesConfigured: 2,
           storageRootsConfigured: 1,
+
+          vault: { configured: false, writable: null },
       pendingFolderAuthorizations: 0,
           sourceKinds: { postgresql: 1, csv: 1 },
           enrollmentError: null,
@@ -244,6 +250,8 @@ describe('(Phase 3) adversarial requests against the local listener', () => {
     lastHeartbeatAt: null,
     sourcesConfigured: 1,
     storageRootsConfigured: 0,
+
+    vault: { configured: false, writable: null },
       pendingFolderAuthorizations: 0,
     sourceKinds: { postgresql: 1 },
     enrollmentError: null,

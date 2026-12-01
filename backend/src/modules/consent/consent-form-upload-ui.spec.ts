@@ -94,7 +94,7 @@ describe('the submissions export in the management page', () => {
 
   it('offers the download, and says plainly where typed answers actually are', () => {
     expect(page).toContain('Download as Excel');
-    expect(page).toMatch(/kept in your own folder, not in DPDP/);
+    expect(page).toMatch(/kept in your local vault, not in DPDP/);
   });
 
   it('is gated on the manage roles, like every other change on this page', () => {
@@ -105,47 +105,8 @@ describe('the submissions export in the management page', () => {
     expect(page).toMatch(/submissions\/export`[\s\S]{0,120}method: 'POST'/);
   });
 
-  it('offers only writable locations as a destination, and never asks for an id', () => {
-    // gwRoots is active gateway-provider roots only — a read grant is a
-    // data_sources row and cannot appear here.
-    expect(page).toContain('{gwRoots.map((r) => (');
-    expect(page).toContain('<option value="">Download only</option>');
-    expect(page).not.toMatch(/placeholder="[^"]*(root|source) ?id/i);
-  });
-
-  it('NEVER overwrites an existing spreadsheet in the folder', () => {
-    // writeStorageFile defaults overwrite to false, and this caller does not
-    // pass it — so the Gateway refuses rather than replacing a file.
-    expect(page).toContain('writeStorageFile(session, {');
-    expect(page).not.toMatch(/overwrite:\s*true/);
-  });
-
-  it('reports an unreachable Gateway as a failure, never as a save', () => {
-    // The session is opened BEFORE anything claims success, and the failure
-    // from opening it is what the customer is shown.
-    expect(page).toMatch(/openGatewayStorageSession\(rootId\)[\s\S]{0,400}setExportNotice/);
-    expect(page).toContain('GatewayStorageSessionError');
-    expect(page).toMatch(/setExportError\([\s\S]{0,200}Could not save the spreadsheet to that folder/);
-  });
-
-  it('generates the export FRESH for the folder copy, never reusing a cached blob', () => {
-    expect(page).toMatch(/fetchBlob\(`\/consent\/forms\/\$\{id\}\/submissions\/export`\)/);
-  });
-
-  it('shows a removed destination as unavailable rather than silently downgrading', () => {
-    expect(page).toContain('exportDestination.available');
-    expect(page).toContain('no longer available');
-  });
-});
-
-describe('the Gateway write helper', () => {
-  const lib = read('lib', 'gateway-storage-session.ts');
-
-  it('defaults to NOT overwriting — a caller has to ask for it explicitly', () => {
-    expect(lib).toContain("overwrite: input.overwrite === true");
-  });
-
-  it('goes through the existing session-bound storage plane, not a new route', () => {
-    expect(lib).toContain("storagePost(session, '/storage/write'");
+  it('has no folder-copy of the spreadsheet any more (vault exports are made by the Gateway)', () => {
+    expect(page).not.toContain('writeStorageFile');
+    expect(page).not.toContain('export-destination');
   });
 });

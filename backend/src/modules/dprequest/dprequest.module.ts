@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { RequestModule } from '../request/request.module';
 import { ConsentModule } from '../consent/consent.module';
+import { VaultTasksModule } from '../vault-tasks/vault-tasks.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { IdentityModule } from '../identity/identity.module';
 import { NotifyModule } from '../notify/notify.module';
@@ -40,6 +41,8 @@ import { DprRegisterService } from './dpr-register.service';
   imports: [
     RequestModule,
     ConsentModule,
+    // Phase 3: a resolved erasure request queues a Gateway vault task.
+    VaultTasksModule,
     // FR-DPR-04 Tier 1: the register's current state, through RopaService — a
     // service call, never RopaRepository and never an inventory table (R2).
     InventoryModule,
@@ -63,5 +66,7 @@ import { DprRegisterService } from './dpr-register.service';
     FulfilmentRepository,
     DprRegisterService,
   ],
+  // Customer Detail Lookup lists a person's rights requests through this.
+  exports: [DPRequestService],
 })
 export class DPRequestModule {}

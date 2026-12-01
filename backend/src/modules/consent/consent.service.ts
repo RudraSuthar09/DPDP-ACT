@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
+  ConsentCaptureChannel,
   ConsentEventEnvelope,
   ConsentEvidenceHashOrigin,
   ConsentReceipt,
@@ -24,6 +25,8 @@ import { SubjectRefHasher } from './subject-ref';
 import type { RecordConsentBody, SubjectHistoryQuery } from './dto';
 import { WebhookDeliveryService } from '../notify/webhook-delivery.service';
 import { RetentionService } from './retention.service';
+import { ConsentFormsRepository } from './consent-forms.repository';
+import { VaultTasksService } from '../vault-tasks/vault-tasks.service';
 
 /**
  * Consent Register operations (FR-CON-01..08).
@@ -44,6 +47,8 @@ export class ConsentService {
     @Inject(EVENT_SINK) private readonly sink: EventSink,
     private readonly webhooks: WebhookDeliveryService,
     private readonly retention: RetentionService,
+    private readonly formsRepo: ConsentFormsRepository,
+    private readonly vaultTasks: VaultTasksService,
   ) {}
 
   // --- purposes (FR-CON-01) --------------------------------------------------
@@ -144,6 +149,9 @@ export class ConsentService {
       source: body.source,
       evidenceHash: body.evidenceHash,
       idempotencyKey: body.idempotencyKey,
+      language: body.language ?? null,
+      captureChannel: body.captureChannel ?? (body.source === 'api' ? 'API' : null),
+      consentRefId: body.consentRefId ?? null,
     });
 
     // A GRANT starts a retention clock for any inventory purpose this consent
@@ -196,6 +204,7 @@ export class ConsentService {
       occurredAt: new Date().toISOString(),
       source: 'internal',
       operatorReason: reason,
+      captureChannel: 'PORTAL',
     });
 
     return { receipt, purposeName, wasAlreadyWithdrawn: prior.status === 'WITHDRAWN' };
@@ -222,6 +231,9 @@ export class ConsentService {
       /** A human-supplied reason folded into the audit entry, e.g. why an
        *  operator withdrew this on the subject's behalf. */
       operatorReason?: string | null;
+      language?: string | null;
+      captureChannel?: ConsentCaptureChannel | null;
+      consentRefId?: string | null;
     },
   ): Promise<{ receipt: ConsentReceipt; purposeName: string }> {
     const ctx = this.tenantContext.getOrThrow();
@@ -287,6 +299,9 @@ export class ConsentService {
       evidenceHash,
       evidenceHashOrigin,
       idempotencyKey,
+      language: input.language ?? null,
+      captureChannel: input.captureChannel ?? null,
+      consentRefId: input.consentRefId ?? null,
     };
 
     const receipt = await this.sink.append(envelope);
@@ -326,6 +341,23 @@ export class ConsentService {
       evidenceHash,
       evidenceHashOrigin,
     });
+
+    // Phase 3: a withdrawal tells the business's Gateway to erase that
+    // purpose's records from the local vault. Only when the person has a form
+    // submission (otherwise the vault holds nothing of theirs), and once per
+    // withdrawal event — a deduplicated replay queues nothing new.
+    if (
+      input.status === 'WITHDRAWN' &&
+      !receipt.deduplicated &&
+      (await this.formsRepo.hasSubmissionsForSubject(subjectRef))
+    ) {
+      await this.vaultTasks.queueWithdrawal({
+        subjectRef,
+        purposeId: input.purposeId,
+        consentEventId: receipt.eventId,
+        createdBy: ctx.userId ?? null,
+      });
+    }
 
     return { receipt, purposeName: targets.purposeName };
   }

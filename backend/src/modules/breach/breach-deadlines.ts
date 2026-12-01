@@ -81,17 +81,21 @@ const SEED_SECONDS: Record<(typeof BREACH_GATES)[number], { secs: number; note: 
     secs: 6 * HOUR,
     note: 'Internal: an incident must be owned within 6 hours of discovery. Not statutory — this is what makes the 72-hour clock survivable.',
   },
+  initial_intimation: {
+    secs: 6 * HOUR,
+    note: 'DPDP Rule 7(2)(a) — a brief intimation to the Board WITHOUT DELAY on becoming aware of the breach (nature, extent, timing, likely impact). 6 hours is a working figure for "without delay"; set your own with counsel.',
+  },
   assess: {
     secs: 24 * HOUR,
     note: 'Internal: scope, categories and severity assessed within 24 hours, so the notification decision rests on findings rather than guesswork.',
   },
   notify_data_principals: {
-    secs: 72 * HOUR,
-    note: 'DPDP §8(6) — each affected Data Principal must be informed of a personal data breach. 72 hours from discovery.',
+    secs: 24 * HOUR,
+    note: 'DPDP §8(6), Rule 7(1) — each affected Data Principal must be informed WITHOUT DELAY. 24 hours from discovery is a working figure; set your own with counsel.',
   },
   notify_board: {
     secs: 72 * HOUR,
-    note: 'DPDP §8(6) — the Data Protection Board must be notified of a personal data breach. 72 hours from discovery.',
+    note: 'DPDP §8(6), Rule 7(2)(b) — the detailed report to the Board within 72 hours of becoming aware of the breach.',
   },
   remediate: {
     secs: 30 * DAY,
@@ -112,4 +116,6 @@ export const BREACH_POLICY_SEEDS = BREACH_GATES.map((gate) => ({
   slaSeconds: SEED_SECONDS[gate].secs,
   ladder: FALLBACK_LADDER.map((s) => ({ ...s })),
   note: SEED_SECONDS[gate].note,
+  // v1 gave Data Principals 72 hours; "without delay" replaces an untouched seed.
+  supersedesSeconds: gate === 'notify_data_principals' ? [72 * HOUR] : [],
 }));

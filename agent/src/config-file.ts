@@ -47,6 +47,16 @@ export interface AgentFileConfig {
    *  fields above, this one takes precedence over environment variables. */
   proxy?: FileProxyConfig;
   tls?: FileTlsConfig;
+  /** The ONE local compliance vault folder (e.g. C:\DPDP_Vault). Chosen in
+   *  Gateway Setup; the elevated helper creates it and grants the service
+   *  account write access. Absent = no vault yet (vault records wait in the
+   *  encrypted queue until one is configured). */
+  vaultRoot?: string;
+}
+
+/** An absolute local or UNC path (Windows drive letter, \\server\share, or POSIX). */
+export function isAbsoluteVaultPath(p: string): boolean {
+  return /^([a-zA-Z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/.test(p) && !p.includes('\0') && p.length <= 240;
 }
 
 const MAX_CA_FILE_BYTES = 1024 * 1024;
@@ -151,6 +161,12 @@ function validateObject(obj: Record<string, unknown>, filePath: string): AgentFi
   }
   if (obj.stateDir !== undefined) result.stateDir = requireString(obj, 'stateDir', filePath);
   if (obj.displayName !== undefined) result.displayName = requireString(obj, 'displayName', filePath);
+  if (obj.vaultRoot !== undefined) {
+    result.vaultRoot = requireString(obj, 'vaultRoot', filePath);
+    if (!isAbsoluteVaultPath(result.vaultRoot)) {
+      throw new AgentConfigError(`"vaultRoot" in ${filePath} must be an absolute folder path, e.g. C:\\DPDP_Vault.`);
+    }
+  }
   if (obj.bindHost !== undefined) {
     result.bindHost = requireString(obj, 'bindHost', filePath);
     if (!isValidBindHost(result.bindHost)) {

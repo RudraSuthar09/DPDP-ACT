@@ -30,7 +30,7 @@
 import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import path from 'node:path';
-import type { GatewayAgentPlatform } from '@dpdp/shared';
+import type { GatewayAgentPlatform, VaultSubmissionRecord, VaultTask, VaultTaskResult } from '@dpdp/shared';
 import { fetch } from 'undici';
 import { classifyTransportError, TransportError, type Transport } from './transport';
 
@@ -227,49 +227,34 @@ export interface GatewayControlPlaneClient {
   ackSubmission(deviceToken: string, deliveryId: string): Promise<{ ok: boolean }>;
 
   failSubmission(deviceToken: string, deliveryId: string, error: string): Promise<{ ok: boolean }>;
+
+  /** Withdrawal & erasure task loop: claim the oldest open vault task. */
+  claimVaultTask(deviceToken: string): Promise<{ ready: false } | { ready: true; task: VaultTask }>;
+
+  completeVaultTask(deviceToken: string, taskId: string, result: VaultTaskResult): Promise<{ ok: boolean }>;
+
+  failVaultTask(deviceToken: string, taskId: string, error: string): Promise<{ ok: boolean }>;
 }
 
 export interface HeartbeatReply {
   dashboardOrigins?: unknown;
 }
 
-/** What this Gateway can deliver, sent with every claim so DPDP only hands
- *  it work it can perform: Central DPDP Storage writes (a local Central root
- *  is configured here) and/or Enterprise copies into these write-authorized
- *  storage locations. An empty body (older agents) means Central only. */
+/** What this Gateway can deliver, sent with every claim: DPDP hands it a
+ *  vault record only when a vault folder is configured here. */
 export interface DeliveryCapabilities {
-  central: boolean;
-  storageRootIds: string[];
+  vault: boolean;
 }
 
-/** The existing Central DPDP Storage delivery. `target` is absent from older
- *  backends, which only ever sent this kind. */
-export interface ClaimedCentralSubmission {
+/** One submission for the local vault (see @dpdp/shared vault.ts). */
+export interface ClaimedVaultSubmission {
   ready: true;
-  target?: 'central';
+  target: 'vault';
   deliveryId: string;
-  folderName: string;
-  customerId: string;
-  subjectRef: string;
-  displayName: string | null;
-  templateName: string;
-  retentionMonths: number | null;
-  fields: Array<{ label: string; textValue?: string; file?: { filename: string; contentBase64: string } }>;
+  record: VaultSubmissionRecord;
 }
 
-/** An Enterprise copy of mapped fields, into ONE write-authorized storage
- *  location. `path` is folder NAMES under that location (never an OS path);
- *  `filename` is fixed per submission + field, so a retry targets the same
- *  file and a new submission never targets an earlier one's. */
-export interface ClaimedGatewayCopy {
-  ready: true;
-  target: 'gateway';
-  deliveryId: string;
-  storageRootId: string;
-  files: Array<{ path: string[]; filename: string; contentBase64: string }>;
-}
-
-export type ClaimedSubmission = { ready: false; reason: 'NOTHING_PENDING' | 'NOT_CONFIGURED' } | ClaimedCentralSubmission | ClaimedGatewayCopy;
+export type ClaimedSubmission = { ready: false; reason: 'NOTHING_PENDING' | 'NOT_CONFIGURED' } | ClaimedVaultSubmission;
 
 // The ONE outbound HTTP call site for the whole control-plane client (see
 // data-plane.spec.ts's boundary guard) — postJson/getJson are both thin
@@ -422,6 +407,25 @@ export function createControlPlaneClient(controlPlaneUrl: string, transport: Tra
     async failSubmission(deviceToken, deliveryId, error) {
       return (await postJson(
         `${controlPlaneUrl}/gateway/submissions/${encodeURIComponent(deliveryId)}/fail`,
+        { 'x-gateway-device-token': deviceToken },
+        { error },
+      )) as { ok: boolean };
+    },
+    async claimVaultTask(deviceToken) {
+      return (await postJson(`${controlPlaneUrl}/gateway/vault-tasks/claim`, { 'x-gateway-device-token': deviceToken }, {})) as
+        | { ready: false }
+        | { ready: true; task: VaultTask };
+    },
+    async completeVaultTask(deviceToken, taskId, result) {
+      return (await postJson(
+        `${controlPlaneUrl}/gateway/vault-tasks/${encodeURIComponent(taskId)}/complete`,
+        { 'x-gateway-device-token': deviceToken },
+        result,
+      )) as { ok: boolean };
+    },
+    async failVaultTask(deviceToken, taskId, error) {
+      return (await postJson(
+        `${controlPlaneUrl}/gateway/vault-tasks/${encodeURIComponent(taskId)}/fail`,
         { 'x-gateway-device-token': deviceToken },
         { error },
       )) as { ok: boolean };

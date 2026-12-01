@@ -5,13 +5,13 @@ import { SubmissionDeliveryRepository } from '../../src/modules/delivery/submiss
 import type { TenantDatabaseService } from '../../src/database/database.service';
 
 /**
- * Enterprise per-field consent copies (1737005400000_submission-delivery-
- * enterprise-target.sql) against a REAL PostgreSQL, through the REAL
- * repository SQL (not a copy of it): routing by target_storage_root_id, the
- * per-destination status query, RLS, and the migration's tenant-binding
- * trigger (a plain FK skips RLS, so the trigger is the actual guard).
+ * Vault delivery (1737005900000_vault-delivery.sql) against a REAL
+ * PostgreSQL, through the REAL repository SQL: only payload_format 'vault'
+ * rows are offered, and only to a device that reports a vault; RLS; and the
+ * older target_storage_root_id tenant-binding trigger, which still guards the
+ * column on rows left from the retired Enterprise-copy path.
  */
-describe('consent_form_submission_deliveries.target_storage_root_id — routing, status, isolation', () => {
+describe('consent_form_submission_deliveries — vault routing, status, isolation', () => {
   let pool: Pool;
   const A: TenantFixture = makeFixture(A_MARKER);
   const B: TenantFixture = makeFixture(B_MARKER);
@@ -60,62 +60,44 @@ describe('consent_form_submission_deliveries.target_storage_root_id — routing,
     await pool?.end();
   });
 
-  it('existing-style rows (no target) are Central; Enterprise rows carry their root', async () => {
-    const { formId, submissionId } = await submission(A.id);
-    const central = await repoFor(A.id).create({ submissionId, formId, ...payload });
-    const copy = await repoFor(A.id).create({ submissionId, formId, ...payload, targetStorageRootId: rootA });
-    expect(central.target_storage_root_id).toBeNull();
-    expect(copy.target_storage_root_id).toBe(rootA);
-  });
-
   it('a row can never target ANOTHER tenant\'s storage root (trigger, not just the service)', async () => {
     const { formId, submissionId } = await submission(A.id);
     await expect(repoFor(A.id).create({ submissionId, formId, ...payload, targetStorageRootId: rootB })).rejects.toThrow(/does not belong to this tenant/);
   });
 
-  it('claim selection only offers what the device can perform', async () => {
+  it('claim selection offers only vault rows, and only to a device that reports a vault', async () => {
     const tenant = makeFixture(A_MARKER);
     await seedTenant(pool, tenant);
-    const root = await gatewayRoot(tenant.id);
     const repo = repoFor(tenant.id);
     const { formId, submissionId } = await submission(tenant.id);
-    const central = await repo.create({ submissionId, formId, ...payload });
-    const copy = await repo.create({ submissionId, formId, ...payload, targetStorageRootId: root });
+    await repo.create({ submissionId, formId, ...payload }); // a retired 'central' row
+    const vault = await repo.create({ submissionId, formId, ...payload, payloadFormat: 'vault' });
 
-    const ids = async (f: { central: boolean; storageRootIds: string[] }) => (await repo.listClaimableFor(10, f)).map((r) => r.id).sort();
-    expect(await ids({ central: true, storageRootIds: [] })).toEqual([central.id]); // an older agent: Central only
-    expect(await ids({ central: false, storageRootIds: [root] })).toEqual([copy.id]); // a Windows Gateway with a write grant
-    expect(await ids({ central: false, storageRootIds: [] })).toEqual([]);
-    expect(await ids({ central: true, storageRootIds: [root] })).toEqual([central.id, copy.id].sort());
-    expect(await ids({ central: false, storageRootIds: [rootB] })).toEqual([]); // another tenant's root id: nothing
+    const ids = async (v: boolean) => (await repo.listClaimableFor(10, { vault: v })).map((r) => r.id);
+    expect(await ids(true)).toEqual([vault.id]);
+    expect(await ids(false)).toEqual([]);
+    expect((await repo.listClaimable(10)).map((r) => r.id)).toEqual([vault.id]);
   });
 
-  it('claim -> ack nulls the payload; per-destination status reports each destination separately', async () => {
+  it('claim -> ack nulls the payload; status reports it delivered', async () => {
     const tenant = makeFixture(A_MARKER);
     await seedTenant(pool, tenant);
     const root = await gatewayRoot(tenant.id);
     const repo = repoFor(tenant.id);
     const { formId, submissionId } = await submission(tenant.id);
-    await repo.create({ submissionId, formId, ...payload });
-    const copy = await repo.create({ submissionId, formId, ...payload, targetStorageRootId: root });
+    const row = await repo.create({ submissionId, formId, ...payload, payloadFormat: 'vault' });
     const device = (await asTenant(pool, tenant.id, (c) => c.query<{ id: string }>('SELECT gateway_device_id AS id FROM storage_roots WHERE id = $1', [root]))).rows[0]!.id;
 
-    expect(await repo.claim(copy.id, device)).toMatchObject({ status: 'delivering', attempt_count: 1 });
-    expect(await repo.markDelivered(copy.id)).toMatchObject({ status: 'delivered', payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
-
+    expect(await repo.claim(row.id, device)).toMatchObject({ status: 'delivering', attempt_count: 1 });
+    expect(await repo.markDelivered(row.id)).toMatchObject({ status: 'delivered', payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
     const statuses = await repo.latestStatusForSubmissions([submissionId]);
-    expect(statuses.map((s) => [s.target_storage_root_id, s.status]).sort()).toEqual(
-      [
-        [null, 'pending'],
-        [root, 'delivered'],
-      ].sort(),
-    );
+    expect(statuses.map((st) => st.status)).toEqual(['delivered']);
   });
 
-  it('tenant B can neither see nor be offered tenant A\'s Enterprise copies (RLS)', async () => {
+  it('tenant B can neither see nor be offered tenant A\'s vault records (RLS)', async () => {
     const { formId, submissionId } = await submission(A.id);
-    await repoFor(A.id).create({ submissionId, formId, ...payload, targetStorageRootId: rootA });
-    expect(await repoFor(B.id).listClaimableFor(50, { central: true, storageRootIds: [rootA] })).toEqual([]);
+    await repoFor(A.id).create({ submissionId, formId, ...payload, payloadFormat: 'vault' });
+    expect(await repoFor(B.id).listClaimableFor(50, { vault: true })).toEqual([]);
     expect(await repoFor(B.id).latestStatusForSubmissions([submissionId])).toEqual([]);
   });
 });

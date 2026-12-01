@@ -24,9 +24,9 @@ import {
  *     72-hour complaint, which is what lets one substrate serve both modules
  *     without either one's timings leaking into the other's.
  *
- * NOTE ON THE NUMBERS. 30 days for both is a placeholder that is honest about
- * being one: the DPDP Rules set the operative periods and they are not final at
- * the time of writing. It is a default, it is overridable per tenant, and it is
+ * NOTE ON THE NUMBERS. 90 days for both: the DPDP Rules, 2025 require
+ * grievances (and rights requests handled through the grievance mechanism) to
+ * be responded to within a period not exceeding 90 days. It is a default, it is overridable per tenant, and it is
  * recorded on each ticket as a snapshot — so no ticket is ever silently
  * re-judged against a timeline that did not exist when it was filed.
  */
@@ -36,7 +36,7 @@ export interface SlaPolicyValue {
   ladder: EscalationLadderStep[];
 }
 
-const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60;
+const NINETY_DAYS_SECONDS = 90 * 24 * 60 * 60;
 
 /**
  * The standard three-rung ladder: warn the Grievance Officer at the halfway
@@ -51,8 +51,8 @@ const STANDARD_LADDER: EscalationLadderStep[] = [
 ];
 
 export const DEFAULT_SLA_POLICIES: Readonly<Record<RequestType, SlaPolicyValue>> = {
-  grievance: { slaSeconds: THIRTY_DAYS_SECONDS, ladder: STANDARD_LADDER },
-  dprequest: { slaSeconds: THIRTY_DAYS_SECONDS, ladder: STANDARD_LADDER },
+  grievance: { slaSeconds: NINETY_DAYS_SECONDS, ladder: STANDARD_LADDER },
+  dprequest: { slaSeconds: NINETY_DAYS_SECONDS, ladder: STANDARD_LADDER },
 };
 
 export function defaultPolicyFor(requestType: RequestType): SlaPolicyValue {

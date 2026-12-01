@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { AuditContextService } from '../audit/audit-context.service';
 import { EntryPurposesService } from '../inventory/entry-purposes.service';
@@ -8,12 +7,12 @@ import { ConsentNoticesService } from './consent-notices.service';
 import { SubjectRefHasher } from './subject-ref';
 import { ConsentFormsRepository, type CustomerFieldRow, type FormRow } from './consent-forms.repository';
 import { ConsentInventoryLinkRepository } from './consent-inventory-link.repository';
-import { DataPrincipalService } from '../data-principal/data-principal.service';
-import { EnterpriseStorageSyncService, type FieldValueToWrite } from '../storage-sync/enterprise-storage-sync.service';
-import { SubmissionDeliveryService, type StageDeliveryFieldInput } from '../delivery/submission-delivery.service';
+import { SubmissionDeliveryService } from '../delivery/submission-delivery.service';
 import { deriveDeliveryState } from './consent-delivery-state';
 import { acceptUpload, isTypeCheckedUpload, uploadRulesFor, type AcceptedUpload } from './consent-form-uploads';
 import { enterpriseCopyFilename } from '../delivery/submission-delivery.service';
+import { IdentityService } from '../identity/identity.service';
+import { normaliseContact, purposeKeyFromLabel } from './consent-forms.dto';
 import type {
   AddRowInput,
   LinkSubmissionFieldValueInput,
@@ -23,6 +22,8 @@ import type {
   UpdateRowInput,
   WidgetSubmissionInput,
 } from './consent-forms.dto';
+import { FORM_PRESETS, findPreset, goLiveProblems, newConsentRefId, type ReadinessContacts } from './consent-form-purposes';
+import type { ConsentCaptureChannel, VaultFieldValue, VaultPurposeEntry, VaultSubmissionRecord } from '@dpdp/shared';
 
 const EN = 'en';
 
@@ -49,12 +50,90 @@ export class ConsentFormsService {
     private readonly subjectRef: SubjectRefHasher,
     private readonly entryPurposes: EntryPurposesService,
     private readonly inventoryLinks: ConsentInventoryLinkRepository,
-    private readonly dataPrincipals: DataPrincipalService,
-    private readonly enterpriseSync: EnterpriseStorageSyncService,
     private readonly delivery: SubmissionDeliveryService,
     private readonly tenantContext: TenantContextService,
     private readonly audit: AuditContextService,
+    private readonly identity: IdentityService,
   ) {}
+
+  // --- published contacts (DPDP Rule 9) and go-live readiness -----------------
+
+  /** The DPO and Grievance Officer currently designated (active users only),
+   *  as published on the itemised notice. Identity's own contract (R2). */
+  private async publishedContacts(): Promise<ReadinessContacts> {
+    const ladder = await this.identity.resolveEscalationLadder(['dpo', 'grievance_officer']);
+    const pick = (k: 'dpo' | 'grievance_officer') => {
+      const v = ladder.get(k);
+      return v ? { fullName: v.fullName, email: v.email } : null;
+    };
+    return { dpo: pick('dpo'), grievanceOfficer: pick('grievance_officer') };
+  }
+
+  /** Every reason this form cannot go live yet (empty = ready). */
+  async readiness(formId: string): Promise<string[]> {
+    const rows = await this.repo.listRows(formId, true);
+    const fields = await this.repo.listCustomerFields(formId);
+    return goLiveProblems(
+      rows.map((r) => ({
+        id: r.id,
+        label: r.label,
+        noticeText: r.notice_text,
+        legalBasis: r.legal_basis,
+        purposeKey: r.purpose_key,
+        statutoryHoldReason: r.statutory_hold_reason,
+        retentionMonths: r.retention_months,
+      })),
+      fields.map((f) => ({ label: f.label, purposeRowId: f.purpose_row_id })),
+      await this.publishedContacts(),
+    );
+  }
+
+  // --- starter presets (Hotel / CA) ---------------------------------------------
+
+  listPresets() {
+    return FORM_PRESETS.map((p) => ({ key: p.key, title: p.title, description: p.description }));
+  }
+
+  /** Creates a NEW, inactive form from a preset: its purposes (with legal
+   *  basis, vault folder, hold reason, retention) and its fields, each
+   *  assigned to its purpose. The owner reviews it before going live. */
+  async createFromPreset(key: string) {
+    const preset = findPreset(key);
+    if (!preset) throw new NotFoundException('Unknown preset.');
+    const created = await this.createForm({ name: preset.name, description: preset.description, noticeText: null, retentionMonths: null });
+    const formId = created.id;
+    for (const p of preset.purposes) {
+      await this.addRow(formId, {
+        label: p.label,
+        noticeText: p.noticeText,
+        inventoryEntryId: null,
+        legalBasis: p.legalBasis,
+        purposeKey: p.purposeKey,
+        statutoryHoldReason: p.statutoryHoldReason,
+        retentionMonths: p.retentionMonths,
+      });
+    }
+    const rows = await this.repo.listRows(formId, false);
+    const rowByKey = new Map(rows.map((r) => [r.purpose_key, r.id]));
+    for (const f of preset.fields) {
+      await this.addCustomerField(formId, {
+        label: f.label,
+        fieldType: f.fieldType,
+        required: f.required,
+        purposeRowId: rowByKey.get(f.purposeKey) ?? null,
+        description: f.description,
+        allowedFileKinds: f.allowedFileKinds,
+        maxFileBytes: f.allowedFileKinds ? 10 * 1024 * 1024 : null,
+      });
+    }
+    this.audit.annotate({
+      targetType: 'consent_form',
+      targetId: formId,
+      reason: `Consent form "${preset.name}" created from the ${preset.title} preset (inactive until reviewed).`,
+      afterState: { preset: preset.key },
+    });
+    return this.getForm(formId);
+  }
 
   // --- staff: forms ----------------------------------------------------------
 
@@ -93,6 +172,17 @@ export class ConsentFormsService {
   }
 
   async setActive(formId: string, isActive: boolean) {
+    // Going live is blocked until the itemised notice can be complete: every
+    // purpose has notice text, a legal basis and a vault folder; statutory
+    // purposes state why records are held and for how long; every field
+    // belongs to a purpose; and a DPO or Grievance Officer is published.
+    if (isActive) {
+      if (!(await this.repo.getForm(formId))) throw new NotFoundException('Consent form not found.');
+      const problems = await this.readiness(formId);
+      if (problems.length > 0) {
+        throw new BadRequestException({ message: `This form cannot go live yet: ${problems.join(' ')}`, problems });
+      }
+    }
     const form = await this.repo.setFormActive(formId, isActive);
     if (!form) throw new NotFoundException('Consent form not found.');
     this.audit.annotate({
@@ -139,6 +229,8 @@ export class ConsentFormsService {
       retentionMonths: form.retention_months,
       rows: rows.map(toRowResponse),
       customerFields: customerFields.map(toCustomerFieldResponse),
+      /** Why this form cannot go live yet (empty = ready). */
+      goLiveProblems: await this.readiness(formId),
     };
   }
 
@@ -153,6 +245,7 @@ export class ConsentFormsService {
   async addCustomerField(formId: string, input: SaveCustomerFieldDtoInput) {
     const form = await this.repo.getForm(formId);
     if (!form) throw new NotFoundException('Consent form not found.');
+    await this.assertPurposeOfForm(formId, input.purposeRowId);
     const displayOrder = await this.repo.nextCustomerFieldDisplayOrder(formId);
     let field;
     try {
@@ -163,13 +256,23 @@ export class ConsentFormsService {
     this.audit.annotate({
       targetType: 'consent_form_customer_field',
       targetId: field.id,
-      reason: `Field "${input.label}" added (type: ${input.fieldType}${input.isIdentifier ? ', identifier' : ''}${input.isCustomerName ? ', customer name' : ''}).`,
-      afterState: { label: input.label, fieldType: input.fieldType, required: input.required, isIdentifier: input.isIdentifier, isCustomerName: input.isCustomerName },
+      reason: `Field "${input.label}" added (type: ${input.fieldType}).`,
+      afterState: { label: input.label, fieldType: input.fieldType, required: input.required, purposeRowId: input.purposeRowId },
     });
     return this.getForm(formId);
   }
 
+  /** A field may only be assigned to an active purpose of the SAME form. */
+  private async assertPurposeOfForm(formId: string, purposeRowId: string | null): Promise<void> {
+    if (!purposeRowId) return;
+    const rows = await this.repo.listRows(formId, false);
+    if (!rows.some((r) => r.id === purposeRowId)) {
+      throw new BadRequestException('purposeRowId is not a purpose of this form.');
+    }
+  }
+
   async updateCustomerField(formId: string, fieldId: string, input: SaveCustomerFieldDtoInput) {
+    await this.assertPurposeOfForm(formId, input.purposeRowId);
     let field;
     try {
       field = await this.repo.updateCustomerField(fieldId, input);
@@ -180,8 +283,8 @@ export class ConsentFormsService {
     this.audit.annotate({
       targetType: 'consent_form_customer_field',
       targetId: fieldId,
-      reason: `Field "${input.label}" edited (type: ${input.fieldType}${input.isIdentifier ? ', identifier' : ''}${input.isCustomerName ? ', customer name' : ''}).`,
-      afterState: { label: input.label, fieldType: input.fieldType, required: input.required, isIdentifier: input.isIdentifier, isCustomerName: input.isCustomerName },
+      reason: `Field "${input.label}" edited (type: ${input.fieldType}).`,
+      afterState: { label: input.label, fieldType: input.fieldType, required: input.required, purposeRowId: input.purposeRowId },
     });
     return this.getForm(formId);
   }
@@ -217,12 +320,13 @@ export class ConsentFormsService {
         noticeText: input.noticeText,
         inventoryEntryId: input.inventoryEntryId,
         displayOrder,
+        legalBasis: input.legalBasis,
+        purposeKey: input.purposeKey ?? purposeKeyFromLabel(input.label),
+        statutoryHoldReason: input.statutoryHoldReason,
+        retentionMonths: input.retentionMonths,
       });
     } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new BadRequestException('This form already has a row for that purpose.');
-      }
-      throw err;
+      throw toRowConflictError(err);
     }
 
     if (input.inventoryEntryId) {
@@ -236,20 +340,29 @@ export class ConsentFormsService {
     this.audit.annotate({
       targetType: 'consent_form_row',
       targetId: row.id,
-      reason: `Consent row "${input.label}" added to a form${input.inventoryEntryId ? ' and linked to a Data Inventory element' : ''}.`,
-      afterState: { formId, consentPurposeId, inventoryEntryId: input.inventoryEntryId },
+      reason: `Purpose "${input.label}" (${input.legalBasis}) added to a form${input.inventoryEntryId ? ' and linked to a Data Inventory element' : ''}.`,
+      afterState: { formId, consentPurposeId, inventoryEntryId: input.inventoryEntryId, legalBasis: input.legalBasis, purposeKey: row.purpose_key },
     });
     return this.getForm(formId);
   }
 
   async updateRow(formId: string, rowId: string, input: UpdateRowInput) {
     const { consentPurposeId, noticeVersionId } = await this.resolvePurposeAndNotice(input.label, input.noticeText);
-    const row = await this.repo.updateRow(rowId, {
-      label: input.label,
-      noticeText: input.noticeText,
-      noticeVersionId,
-      inventoryEntryId: input.inventoryEntryId,
-    });
+    let row: FormRow | null;
+    try {
+      row = await this.repo.updateRow(rowId, {
+        label: input.label,
+        noticeText: input.noticeText,
+        noticeVersionId,
+        inventoryEntryId: input.inventoryEntryId,
+        legalBasis: input.legalBasis,
+        purposeKey: input.purposeKey ?? purposeKeyFromLabel(input.label),
+        statutoryHoldReason: input.statutoryHoldReason,
+        retentionMonths: input.retentionMonths,
+      });
+    } catch (err) {
+      throw toRowConflictError(err);
+    }
     if (!row) throw new NotFoundException('Consent row not found.');
     if (input.inventoryEntryId) {
       await this.linkInventory(consentPurposeId, input.inventoryEntryId);
@@ -257,8 +370,8 @@ export class ConsentFormsService {
     this.audit.annotate({
       targetType: 'consent_form_row',
       targetId: rowId,
-      reason: `Consent row "${input.label}" edited.`,
-      afterState: { noticeVersionId, inventoryEntryId: input.inventoryEntryId },
+      reason: `Purpose "${input.label}" edited.`,
+      afterState: { noticeVersionId, inventoryEntryId: input.inventoryEntryId, legalBasis: input.legalBasis, purposeKey: row.purpose_key },
     });
     return this.getForm(formId);
   }
@@ -294,73 +407,28 @@ export class ConsentFormsService {
     // Delivery lifecycle comes from the delivery module's own service (R2 —
     // never a join into its table from here). Metadata only.
     const deliveries = await this.delivery.latestStatuses(submissions.map((s) => s.id));
-    const centralConfigured = submissions.length > 0 ? await this.delivery.hasCentralDestination() : true;
     return submissions.map((s) => {
-      const derived = deriveDeliveryState({ localSyncedAt: s.local_synced_at, deliveries: deliveries.get(s.id) ?? [], centralConfigured });
+      // Whether the Gateway has written this submission into the vault yet.
+      const derived = deriveDeliveryState({ localSyncedAt: null, deliveries: deliveries.get(s.id) ?? [], centralConfigured: true });
       return {
         id: s.id,
+        consentRefId: s.consent_ref_id,
         channel: s.channel,
+        captureChannel: s.capture_channel,
+        localReference: s.local_reference,
         submittedAt: s.submitted_at,
         subjectRef: s.subject_ref,
         answers: s.answers.map((a) => ({
           consentPurposeId: a.consent_purpose_id,
           purposeName: a.consent_purpose_name,
           granted: a.granted,
+          legalBasis: a.legal_basis,
         })),
+        /** Vault delivery: pending (waiting for the Gateway), delivered, or failed. */
         deliveryState: derived.state,
-        // Attempts so far on whatever is still being retried (0 = none) —
-        // lets the view say "retrying" without exposing any error text.
         deliveryAttempts: derived.retryAttempts,
-        // Per destination, counts/outcomes only — never a path or name.
-        centralDelivery: derived.central,
-        enterpriseCopies: derived.enterpriseCopies,
       };
     });
-  }
-
-  /** Submissions this template's consent data has not yet been written into
-   *  the client's local storage for — the Storage page's sync routine reads
-   *  this, writes the file(s) itself (browser-side, this service never
-   *  touches a filesystem), then calls markSubmissionSynced. Never a raw
-   *  customer name/id — subjectRef only, exactly like listSubmissions (I2). */
-  async listPendingLocalSync(formId: string) {
-    const form = await this.repo.getForm(formId);
-    if (!form) throw new NotFoundException('Consent form not found.');
-    const submissions = await this.repo.listPendingLocalSync(formId);
-    return Promise.all(
-      submissions.map(async (s) => {
-        // Resolves (never re-creates — every one of these was already
-        // resolved once at submit time) the same internal customer UUID +
-        // display name the Storage page's deferred sync needs for
-        // resolveCustomerFolder's folder-naming.
-        const { customerId, displayName } = await this.dataPrincipals.resolve(s.subject_ref);
-        return {
-          id: s.id,
-          channel: s.channel,
-          submittedAt: s.submitted_at,
-          subjectRef: s.subject_ref,
-          customerId,
-          displayName,
-          answers: s.answers.map((a) => ({
-            consentPurposeId: a.consent_purpose_id,
-            purposeName: a.consent_purpose_name,
-            granted: a.granted,
-          })),
-        };
-      }),
-    );
-  }
-
-  async markSubmissionSynced(formId: string, submissionId: string) {
-    const ok = await this.repo.markSubmissionSynced(formId, submissionId);
-    if (!ok) throw new NotFoundException('Consent form submission not found.');
-    this.audit.annotate({
-      targetType: 'consent_form_submission',
-      targetId: submissionId,
-      reason: 'Consent submission written into local storage.',
-      afterState: { locallySynced: true },
-    });
-    return { synced: true };
   }
 
   // --- public: the tenant-wide embed + the per-form hosted link --------------
@@ -395,51 +463,211 @@ export class ConsentFormsService {
       throw new NotFoundException({ message: 'This form has no active consent items yet.', reason: 'FORM_NOT_READY' });
     }
     const customerFields = await this.repo.listCustomerFields(formId);
+    const rowById = new Map(rows.map((r) => [r.id, r]));
     return {
       formId: form.id,
       name: form.name,
       description: form.description,
       noticeText: form.notice_text,
-      // Configuration only, for the local Customer Information/retention.json
-      // the browser writes on submit — never enforced/deleted here.
       retentionMonths: form.retention_months,
       rows: rows.map(toPublicRow),
-      // Field CONFIGURATION only (id/label/type/required/isIdentifier) —
-      // never a value. The public page renders one input per field; the
-      // browser writes whatever the visitor types/uploads straight to local
-      // storage on submit, never through this backend (I1) — UNLESS
-      // hasServerStorage below is true, in which case the frontend also
-      // sends field VALUES on submit, for the synchronous Enterprise write
-      // (see EnterpriseStorageSyncService). Absent/false for every tenant
-      // without a 'server' storage root — I1 unchanged for them.
-      fields: customerFields.map(toCustomerFieldResponse),
-      hasServerStorage: await this.enterpriseSync.hasActiveServerRoot(),
+      // Field CONFIGURATION only — never a value. Each field names the
+      // purpose it is collected for.
+      fields: customerFields.map((f) => ({
+        ...toCustomerFieldResponse(f),
+        purposeLabel: f.purpose_row_id ? (rowById.get(f.purpose_row_id)?.label ?? null) : null,
+      })),
+      /** The standalone itemised notice shown BEFORE any toggle (DPDP §5,
+       *  Rule 3): what is collected for which purpose, how to withdraw or
+       *  complain, and the published contact (Rule 9). */
+      notice: await this.itemisedNotice(rows, customerFields),
+    };
+  }
+
+  /** Builds the itemised notice from the form's own purposes and fields plus
+   *  the business's published contacts — nothing invented, nothing hidden. */
+  private async itemisedNotice(rows: FormRow[], fields: CustomerFieldRow[]) {
+    const org = await this.repo.organisationForNotice();
+    const contacts = await this.publishedContacts();
+    return {
+      businessName: org?.name ?? null,
+      purposes: rows.map((r) => ({
+        purposeId: r.consent_purpose_id,
+        label: r.label,
+        legalBasis: r.legal_basis,
+        description: r.notice_text,
+        dataItems: fields.filter((f) => f.purpose_row_id === r.id).map((f) => f.label),
+        retentionMonths: r.retention_months,
+      })),
+      // Always collected, for every purpose: identifies the person so they
+      // can withdraw or exercise their rights later. Never stored centrally.
+      contactItem: 'Mobile number or email (to identify you for withdrawal and your rights requests)',
+      contacts: {
+        dpo: contacts.dpo,
+        grievanceOfficer: contacts.grievanceOfficer,
+      },
+      // Where the person withdraws consent or raises a request/complaint.
+      requestPortalPath: org?.portal_slug ? `/portal/${org.portal_slug}` : null,
+      withdrawalText:
+        'You can withdraw any optional consent at any time, as easily as you gave it, using the request portal or by contacting us. Withdrawal does not affect processing already done, or records we must keep by law.',
+      boardComplaintText:
+        'If you are not satisfied with how we handle your grievance, you may complain to the Data Protection Board of India.',
     };
   }
 
   async submitWidget(formId: string, input: WidgetSubmissionInput) {
-    return this.submit(formId, 'widget', input.customerId, null, input.answers, []);
+    // The website embed: the business's own site supplies its customer id.
+    return this.submit(formId, {
+      channel: 'widget',
+      customerId: input.customerId,
+      // The widget's id is the business's own customer id, not a contact.
+      contact: null,
+      answers: input.answers,
+      fieldValues: [],
+      captureChannel: 'WEB_WIDGET',
+      language: input.language,
+      localReference: null,
+    });
   }
 
   async submitLink(formId: string, input: LinkSubmissionInput) {
-    // No hardcoded Name/Email/Phone any more — the client marks ONE of their
-    // own configured fields "Use as Customer Identifier" (is_identifier) and
-    // its value rides here as identityValue. No identifier field configured
-    // (or the visitor left it blank) is legitimate, not an error: a fresh,
-    // never-repeating id means this submission simply won't be recognised as
-    // a repeat customer later — correct, not a failure.
-    const customerId = input.identityValue?.trim() || randomUUID();
-    return this.submit(formId, 'link', customerId, input.customerNameValue, input.answers, input.fieldValues);
+    // Identity comes from the form's fixed contact input (mobile or email),
+    // normalised so the same person is recognised on a repeat visit, then
+    // HMAC'd into the subject_key. No arbitrary form field is ever used as
+    // the identifier any more.
+    const contact = normaliseContact(input.contact);
+    return this.submit(formId, {
+      channel: 'link',
+      customerId: contact,
+      contact,
+      answers: input.answers,
+      fieldValues: input.fieldValues,
+      captureChannel: input.captureChannel,
+      language: input.language,
+      localReference: input.localReference,
+    });
+  }
+
+  /**
+   * Builds the VaultSubmissionRecord and stages it for the Gateway. Field
+   * values are grouped under the purpose they belong to; a field with no
+   * purpose (an older form) goes under "general". Upload content types are the
+   * ones PROVED from the bytes (acceptUpload), not what the browser claimed.
+   */
+  private async stageVaultRecord(input: {
+    formId: string;
+    formName: string;
+    submissionId: string;
+    consentRefId: string;
+    subjectRef: string;
+    contact: string | null;
+    localReference: string | null;
+    captureChannel: ConsentCaptureChannel;
+    language: string;
+    submittedAt: string;
+    rows: FormRow[];
+    recorded: Array<{ consentPurposeId: string; granted: boolean; consentEventId: string | null; legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE' }>;
+    fieldValues: LinkSubmissionFieldValueInput[];
+    accepted: AcceptedUpload[];
+  }): Promise<boolean> {
+    try {
+      const fields = await this.repo.listCustomerFields(input.formId);
+      const fieldById = new Map(fields.map((f) => [f.id, f]));
+      const provedType = new Map(input.accepted.map((a) => [a.fieldId, a.contentType]));
+      const valuesByRow = new Map<string, VaultFieldValue[]>();
+      for (const v of input.fieldValues) {
+        const field = fieldById.get(v.fieldId);
+        if (!field) continue;
+        const key = field.purpose_row_id ?? 'general';
+        const list = valuesByRow.get(key) ?? [];
+        if (v.file) {
+          list.push({ fieldId: field.id, label: field.label, file: { filename: v.file.filename, contentBase64: v.file.contentBase64, contentType: provedType.get(field.id) ?? null } });
+        } else if (typeof v.textValue === 'string' && v.textValue.trim()) {
+          list.push({ fieldId: field.id, label: field.label, textValue: v.textValue });
+        }
+        valuesByRow.set(key, list);
+      }
+      const answer = new Map(input.recorded.map((r) => [r.consentPurposeId, r]));
+      const purposes: VaultPurposeEntry[] = input.rows.map((row) => {
+        const a = answer.get(row.consent_purpose_id);
+        const statutory = row.legal_basis !== 'CONSENT';
+        return {
+          purposeId: row.consent_purpose_id,
+          purposeKey: row.purpose_key ?? purposeKeyFromLabel(row.label),
+          label: row.label,
+          legalBasis: row.legal_basis,
+          granted: statutory ? null : a?.granted === true,
+          consentEventId: a?.consentEventId ?? null,
+          noticeVersionId: row.notice_version_id,
+          noticeText: row.notice_text,
+          retentionMonths: row.retention_months,
+          statutoryHoldReason: row.statutory_hold_reason,
+          fields: valuesByRow.get(row.id) ?? [],
+        };
+      });
+      const general = valuesByRow.get('general');
+      if (general && general.length > 0) {
+        purposes.push({
+          purposeId: 'general',
+          purposeKey: 'general',
+          label: 'General (no purpose assigned)',
+          legalBasis: 'STATUTORY_OR_SERVICE',
+          granted: null,
+          consentEventId: null,
+          noticeVersionId: input.rows[0]!.notice_version_id,
+          noticeText: '',
+          retentionMonths: null,
+          statutoryHoldReason: null,
+          fields: general,
+        });
+      }
+      const org = await this.repo.organisationForNotice();
+      const record: VaultSubmissionRecord = {
+        format: 'dpdp-vault-submission',
+        version: 1,
+        consentRefId: input.consentRefId,
+        subjectKey: input.subjectRef,
+        contact: input.contact,
+        localReference: input.localReference,
+        captureChannel: input.captureChannel,
+        language: input.language,
+        submittedAt: input.submittedAt,
+        form: { id: input.formId, name: input.formName },
+        businessName: org?.name ?? null,
+        contacts: await this.publishedContacts(),
+        purposes,
+      };
+      return await this.delivery.stageVaultRecord(input.submissionId, input.formId, record);
+    } catch (err) {
+      this.logger.error(`Could not build the vault record (form=${input.formId}): ${err instanceof Error ? err.name : 'error'}`);
+      return false;
+    }
+  }
+
+  /** A fresh, unused consent_ref_id (retries on the rare clash). */
+  private async mintConsentRef(): Promise<string> {
+    for (let i = 0; i < 5; i += 1) {
+      const ref = newConsentRefId();
+      if (!(await this.repo.consentRefExists(ref))) return ref;
+    }
+    throw new Error('Could not allocate a unique consent reference.');
   }
 
   private async submit(
     formId: string,
-    channel: 'widget' | 'link',
-    customerId: string,
-    customerNameValue: string | null,
-    answers: Array<{ consentPurposeId: string; granted: boolean }>,
-    fieldValues: LinkSubmissionFieldValueInput[],
+    input: {
+      channel: 'widget' | 'link';
+      customerId: string;
+      /** The normalised contact (hosted link) — goes ONLY to the local vault. */
+      contact: string | null;
+      answers: Array<{ consentPurposeId: string; granted: boolean }>;
+      fieldValues: LinkSubmissionFieldValueInput[];
+      captureChannel: ConsentCaptureChannel;
+      language: string;
+      localReference: string | null;
+    },
   ) {
+    const { channel, customerId, answers, fieldValues } = input;
     const form = await this.repo.getForm(formId);
     if (!form || !form.is_active) {
       throw new NotFoundException('This form is not currently available.');
@@ -447,10 +675,15 @@ export class ConsentFormsService {
     const rows = await this.repo.listRows(formId, true);
     const byPurpose = new Map(rows.map((r) => [r.consent_purpose_id, r]));
     for (const a of answers) {
-      if (!byPurpose.has(a.consentPurposeId)) {
+      const row = byPurpose.get(a.consentPurposeId);
+      if (!row) {
         throw new BadRequestException('An answer refers to a row that is not active on this form.');
       }
     }
+    // A statutory/service purpose is not a consent choice. An "answer" for one
+    // (e.g. from a website widget bundle published before legal bases existed,
+    // which still renders every row as a tick-box) is ignored: the purpose is
+    // recorded as applying, and no consent event is written for it.
 
     // UPLOADS ARE VALIDATED FIRST, before a single consent event is written.
     // The file's real type, size and extension are re-derived from the bytes
@@ -462,14 +695,42 @@ export class ConsentFormsService {
     const accepted = this.validateUploads(await this.repo.listCustomerFields(formId), fieldValues);
 
     const ctx = this.tenantContext.getOrThrow();
+    // subject_key: the per-tenant HMAC of the normalised contact (I2) — links
+    // repeat interactions without the platform ever holding the contact.
     const subjectRef = await this.subjectRef.hash(ctx.tenantId, customerId);
+    const consentRefId = await this.mintConsentRef();
     const occurredAt = new Date().toISOString();
-    const recorded: Array<{ consentPurposeId: string; granted: boolean; consentEventId: string | null; noticeVersionId: string }> = [];
+    const recorded: Array<{
+      consentPurposeId: string;
+      granted: boolean;
+      consentEventId: string | null;
+      noticeVersionId: string;
+      legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+    }> = [];
+    const answered = new Map(answers.map((a) => [a.consentPurposeId, a.granted]));
 
-    for (const a of answers) {
-      const row = byPurpose.get(a.consentPurposeId)!;
-      if (!a.granted) {
-        recorded.push({ consentPurposeId: a.consentPurposeId, granted: false, consentEventId: null, noticeVersionId: row.notice_version_id });
+    for (const row of rows) {
+      // Statutory/service purposes apply by their nature: recorded as applying
+      // to this submission, with no consent event (it was not a consent).
+      if (row.legal_basis !== 'CONSENT') {
+        recorded.push({
+          consentPurposeId: row.consent_purpose_id,
+          granted: false,
+          consentEventId: null,
+          noticeVersionId: row.notice_version_id,
+          legalBasis: 'STATUTORY_OR_SERVICE',
+        });
+        continue;
+      }
+      // An opt-in left untouched is NOT a grant (unchecked by default).
+      if (answered.get(row.consent_purpose_id) !== true) {
+        recorded.push({
+          consentPurposeId: row.consent_purpose_id,
+          granted: false,
+          consentEventId: null,
+          noticeVersionId: row.notice_version_id,
+          legalBasis: 'CONSENT',
+        });
         continue;
       }
       const { receipt } = await this.consent.recordConsent({
@@ -479,17 +740,31 @@ export class ConsentFormsService {
         noticeVersionId: row.notice_version_id,
         occurredAt,
         source: channel === 'widget' ? 'web_sdk' : 'portal',
-        idempotencyKey: `consent-form:${formId}:${subjectRef}:${row.consent_purpose_id}:${row.notice_version_id}`,
+        // Per submission: re-consenting after a withdrawal is a new event.
+        idempotencyKey: `consent-form:${consentRefId}:${row.consent_purpose_id}`,
+        language: input.language,
+        captureChannel: input.captureChannel,
+        consentRefId,
       });
       recorded.push({
-        consentPurposeId: a.consentPurposeId,
+        consentPurposeId: row.consent_purpose_id,
         granted: true,
         consentEventId: receipt.eventId,
         noticeVersionId: row.notice_version_id,
+        legalBasis: 'CONSENT',
       });
     }
 
-    const submission = await this.repo.createSubmission({ formId, subjectRef, channel, answers: recorded });
+    const submission = await this.repo.createSubmission({
+      formId,
+      subjectRef,
+      channel,
+      consentRefId,
+      captureChannel: input.captureChannel,
+      language: input.language,
+      localReference: input.localReference,
+      answers: recorded,
+    });
 
     // The internal customer UUID — never subject_ref itself, and never the
     // raw `customerId` parameter above (that's the pre-hash identity value,
@@ -499,50 +774,25 @@ export class ConsentFormsService {
     // storage_mappings.entity_id (moduleKey 'data_principal') uses ONLY
     // this value, never the 64-character subject_ref hash.
     //
-    // displayName is the customer's human-readable name — from whichever
-    // field the client marked "Use as Customer Name" (may be a DIFFERENT
-    // field than the identifier, or the same one, or none). Used ONLY for
-    // filesystem folder naming (never identity); COALESCEd server-side so a
-    // submission with no name doesn't blank out one a prior submission set.
-    const { customerId: internalCustomerId, displayName } = await this.dataPrincipals.resolve(
+    // The business's local vault: one encrypted record per submission, relayed
+    // to their Gateway, which writes 01_consent_records / 02_notices /
+    // 03_purpose_records. Best-effort: never fails the recorded consent.
+    const vaultQueued = await this.stageVaultRecord({
+      formId,
+      formName: form.name,
+      submissionId: submission.id,
+      consentRefId,
       subjectRef,
-      customerNameValue?.trim() || null,
-    );
-
-    // Enterprise Central DPDP Storage automatic sync: SYNCHRONOUS, best-
-    // effort, never fails the submission itself. No-ops instantly (synced:
-    // false) for every tenant without a 'server' storage root configured —
-    // see EnterpriseStorageSyncService's header for why this cannot be
-    // deferred/retried with the real field bytes later (CLAUDE.md R6).
-    //
-    // Computed BEFORE the one audit.annotate() call below (not a second,
-    // later call) — AuditContextService.annotate() does a shallow
-    // Object.assign per request, so a second call would silently overwrite
-    // this one's reason/afterState instead of adding to them.
-    const syncResult =
-      fieldValues.length > 0
-        ? await this.writeEnterpriseFieldsNow(formId, submission.id, internalCustomerId, subjectRef, displayName, fieldValues)
-        : null;
-
-    // Cloud relay staging: ONLY when the synchronous Enterprise-server write
-    // did not already deliver these values (either no 'server' root is
-    // configured at all — the SaaS/Electron-local case this exists for — or
-    // it was configured but unreachable right now). Never a second, redundant
-    // delivery path for a tenant whose synchronous write just succeeded. See
-    // SubmissionDeliveryService's header for why this table exists at all
-    // (a deliberate, documented CLAUDE.md I1/R6 exception) and why staging
-    // here is additive, not a replacement for the untouched Enterprise sync
-    // call above.
-    if (fieldValues.length > 0 && !syncResult?.synced) {
-      await this.stageFieldsForDelivery(formId, submission.id, internalCustomerId, subjectRef, displayName, fieldValues);
-    }
-
-    // Enterprise COPIES (additional to everything above, which is unchanged):
-    // fields whose Additional Storage mapping points at a Gateway-authorized
-    // folder are queued for the Gateway, independently of whether the Central
-    // write above succeeded. The destination is resolved from the tenant's
-    // own mappings, never from this request.
-    const enterpriseCopies = fieldValues.length > 0 ? await this.stageEnterpriseCopies(formId, submission.id, fieldValues, accepted) : 0;
+      contact: input.contact,
+      localReference: input.localReference,
+      captureChannel: input.captureChannel,
+      language: input.language,
+      submittedAt: occurredAt,
+      rows,
+      recorded,
+      fieldValues,
+      accepted,
+    });
 
     // Durable METADATA about each file collected — label, the filename this
     // server generated, size, the proved content type. The delivery payload
@@ -580,122 +830,27 @@ export class ConsentFormsService {
       actorLabel: channel === 'widget' ? 'consent_form:widget' : 'consent_form:link',
       targetType: 'consent_form_submission',
       targetId: submission.id,
-      reason:
-        `Consent form submitted (${channel}) — ${recorded.filter((r) => r.granted).length}/${recorded.length} granted.` +
-        (syncResult?.synced ? ' Written into Enterprise Central DPDP Storage.' : ''),
+      reason: `Consent form submitted (${channel}) — ${recorded.filter((r) => r.granted).length}/${recorded.length} granted.`,
       afterState: {
         formId,
         channel,
-        ...(syncResult ? { enterpriseSynced: syncResult.synced } : {}),
-        ...(enterpriseCopies > 0 ? { enterpriseCopiesQueued: enterpriseCopies } : {}),
+        consentRefId,
+        vaultQueued,
       },
     });
 
     return {
       submissionId: submission.id,
+      /** The receipt reference shown to the data principal. */
+      consentRefId,
+      /** The pseudonymous subject_key (HMAC; not reversible by the platform). */
       subjectRef,
-      customerId: internalCustomerId,
-      displayName,
-      answers: recorded.map((r) => ({ consentPurposeId: r.consentPurposeId, granted: r.granted })),
+      captureChannel: input.captureChannel,
+      language: input.language,
+      answers: recorded.map((r) => ({ consentPurposeId: r.consentPurposeId, granted: r.granted, legalBasis: r.legalBasis })),
     };
   }
 
-  /** Returns `{ synced: false }` (never throws) whenever there is nothing to
-   *  write or the write failed — the caller folds this into the SAME single
-   *  audit.annotate() call as the submission itself, never a second one. */
-  private async writeEnterpriseFieldsNow(
-    formId: string,
-    submissionId: string,
-    customerId: string,
-    subjectRef: string,
-    displayName: string | null,
-    fieldValues: LinkSubmissionFieldValueInput[],
-  ): Promise<{ synced: boolean }> {
-    const form = await this.repo.getForm(formId);
-    const customerFields = await this.repo.listCustomerFields(formId);
-    const byId = new Map(customerFields.map((f) => [f.id, f]));
-
-    const fields: FieldValueToWrite[] = [];
-    for (const v of fieldValues) {
-      const field = byId.get(v.fieldId);
-      if (!field) continue; // an unknown/removed field id — ignore rather than fail the submission
-      if (v.file) {
-        fields.push({ label: field.label, file: { filename: v.file.filename, bytes: Buffer.from(v.file.contentBase64, 'base64') } });
-      } else if (v.textValue !== undefined) {
-        fields.push({ label: field.label, textValue: v.textValue });
-      }
-    }
-    if (fields.length === 0) return { synced: false };
-
-    // The resolved Customer Name (data_principals.display_name) — never the
-    // identifier's raw value (an email is not a folder name). Falls back to
-    // a UUID-derived label only when no "Customer Name" field is configured.
-    const displayNameHint = displayName?.trim() || `customer-${customerId.slice(0, 8)}`;
-
-    const { success } = await this.enterpriseSync.writeSubmissionFieldsNow({
-      customerId,
-      subjectRef,
-      displayNameHint,
-      templateName: form!.name,
-      retentionMonths: form!.retention_months,
-      fields,
-    });
-
-    if (success) {
-      await this.repo.markSubmissionSynced(formId, submissionId);
-    }
-    // On failure: local_synced_at stays NULL. The worker's periodic sweep can
-    // later recover Customer Information, but NOT these field values — they
-    // existed only in this request's memory (R6). Logged inside
-    // EnterpriseStorageSyncService; the consent GRANT itself is unaffected.
-    return { synced: success };
-  }
-
-  /** Stages field values for the cloud delivery queue — see the call site's
-   *  comment and SubmissionDeliveryService's header. Reuses the exact same
-   *  field-id -> label resolution as writeEnterpriseFieldsNow above (never a
-   *  second, divergent copy of that lookup). Never throws: staging is
-   *  best-effort, exactly like the synchronous Enterprise write it backs up. */
-  private async stageFieldsForDelivery(
-    formId: string,
-    submissionId: string,
-    customerId: string,
-    subjectRef: string,
-    displayName: string | null,
-    fieldValues: LinkSubmissionFieldValueInput[],
-  ): Promise<void> {
-    const form = await this.repo.getForm(formId);
-    const customerFields = await this.repo.listCustomerFields(formId);
-    const byId = new Map(customerFields.map((f) => [f.id, f]));
-
-    const fields: StageDeliveryFieldInput[] = [];
-    for (const v of fieldValues) {
-      const field = byId.get(v.fieldId);
-      if (!field) continue;
-      if (v.file) {
-        fields.push({ label: field.label, file: { filename: v.file.filename, contentBase64: v.file.contentBase64 } });
-      } else if (v.textValue !== undefined && v.textValue.trim().length > 0) {
-        fields.push({ label: field.label, textValue: v.textValue });
-      }
-    }
-    if (fields.length === 0) return;
-
-    await this.delivery.stage({
-      submissionId,
-      formId,
-      customerId,
-      subjectRef,
-      displayName,
-      templateName: form!.name,
-      retentionMonths: form!.retention_months,
-      fields,
-    });
-  }
-
-  /** Same field-id -> label resolution as stageFieldsForDelivery above (only
-   *  fields that are still on this form), handed to the delivery module,
-   *  which owns the mapping lookup and the encrypted staging. Returns how
-   *  many destinations were queued. Never throws. */
   /**
    * Checks every submitted file against ITS OWN field's configuration and
    * returns what was accepted. Throws on the first refusal.
@@ -731,35 +886,6 @@ export class ConsentFormsService {
       out.push(acceptUpload(uploadRulesFor(field), v.file.contentBase64));
     }
     return out;
-  }
-
-  private async stageEnterpriseCopies(
-    formId: string,
-    submissionId: string,
-    fieldValues: LinkSubmissionFieldValueInput[],
-    accepted: AcceptedUpload[] = [],
-  ): Promise<number> {
-    const customerFields = await this.repo.listCustomerFields(formId);
-    const byId = new Map(customerFields.map((f) => [f.id, f]));
-    // The extension PROVED from each file's bytes, so the name written into
-    // the client's folder reflects what the file actually is rather than what
-    // the respondent called it.
-    const provedExtension = new Map(accepted.map((a) => [a.fieldId, a.extension]));
-    const fields = fieldValues.flatMap((v) => {
-      const field = byId.get(v.fieldId);
-      if (!field) return [];
-      return [
-        {
-          fieldId: field.id,
-          label: field.label,
-          ...(v.file
-            ? { file: { ...v.file, extension: provedExtension.get(field.id) ?? null } }
-            : { textValue: v.textValue }),
-        },
-      ];
-    });
-    if (fields.length === 0) return 0;
-    return this.delivery.stageEnterpriseCopies({ submissionId, formId, fields });
   }
 
   // --- the "behind the scenes" resolution ------------------------------------
@@ -807,6 +933,10 @@ function toRowResponse(r: FormRow) {
     inventoryEntryCategory: r.inventory_entry_category,
     active: r.active,
     displayOrder: r.display_order,
+    legalBasis: r.legal_basis,
+    purposeKey: r.purpose_key,
+    statutoryHoldReason: r.statutory_hold_reason,
+    retentionMonths: r.retention_months,
   };
 }
 
@@ -817,8 +947,7 @@ function toCustomerFieldResponse(f: CustomerFieldRow) {
     label: f.label,
     fieldType: f.field_type,
     required: f.required,
-    isIdentifier: f.is_identifier,
-    isCustomerName: f.is_customer_name,
+    purposeRowId: f.purpose_row_id,
     displayOrder: f.display_order,
     description: f.description,
     // Upload configuration. Safe to send to the PUBLIC form: it is what the
@@ -837,6 +966,10 @@ function toPublicRow(r: FormRow) {
     label: r.label,
     noticeText: r.notice_text,
     noticeVersionId: r.notice_version_id,
+    // CONSENT rows render as an unchecked opt-in; STATUTORY_OR_SERVICE rows
+    // render as required information with no toggle.
+    legalBasis: r.legal_basis,
+    purposeKey: r.purpose_key,
   };
 }
 
@@ -844,14 +977,18 @@ function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
 }
 
-/** Distinguishes WHICH one-per-form rule a customer-field save tripped
- *  (identifier vs customer-name) via the violated constraint's name, so the
- *  client gets an accurate message instead of always blaming the identifier. */
 function toFieldConflictError(err: unknown): Error {
   if (!isUniqueViolation(err)) return err as Error;
+  return new BadRequestException('That field conflicts with an existing field on this form.');
+}
+
+/** Which uniqueness rule a purpose save tripped: the same purpose twice, or
+ *  two purposes sharing one vault folder name. */
+function toRowConflictError(err: unknown): Error {
+  if (!isUniqueViolation(err)) return err as Error;
   const constraint = (err as { constraint?: string }).constraint ?? '';
-  if (constraint.includes('customer_name')) {
-    return new BadRequestException('This form already has a Customer Name field — uncheck it there first.');
+  if (constraint.includes('purpose_key')) {
+    return new BadRequestException('Another purpose on this form already uses that vault folder name.');
   }
-  return new BadRequestException('This form already has a Customer Identifier field — uncheck it there first.');
+  return new BadRequestException('This form already has a row for that purpose.');
 }

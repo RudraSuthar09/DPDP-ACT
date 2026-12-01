@@ -23,7 +23,6 @@ import {
   parseAddRowInput,
   parseSaveCustomerField,
   parseSaveFormInput,
-  parseExportDestination,
   parseUpdateRowInput,
 } from './consent-forms.dto';
 
@@ -46,6 +45,21 @@ export class ConsentFormsController {
   @Get()
   async list() {
     return { forms: await this.forms.list() };
+  }
+
+  /** Hotel / CA starter presets (declared before ':id' so it is not read as an id). */
+  @Get('presets')
+  async presets() {
+    return { presets: this.forms.listPresets() };
+  }
+
+  /** Create a new, inactive form from a preset; the owner reviews it before going live. */
+  @Post('presets/:key')
+  @Roles(...MANAGE)
+  @Audited('consent.form.created')
+  @HttpCode(HttpStatus.CREATED)
+  async createFromPreset(@Param('key') key: string) {
+    return this.forms.createFromPreset(key);
   }
 
   @Get(':id')
@@ -137,22 +151,6 @@ export class ConsentFormsController {
     return { submissions: await this.forms.listSubmissions(id) };
   }
 
-  /** Central DPDP Storage simplification: submissions not yet written to the
-   *  client's local storage — the Storage page's sync routine reads this. */
-  @Get(':id/submissions/pending-local-sync')
-  @Roles(...MANAGE)
-  async pendingLocalSync(@Param('id') id: string) {
-    return { submissions: await this.forms.listPendingLocalSync(id) };
-  }
-
-  @Post(':id/submissions/:submissionId/mark-synced')
-  @Roles(...MANAGE)
-  @Audited('consent.form.submission_local_synced')
-  @HttpCode(HttpStatus.OK)
-  async markSubmissionSynced(@Param('id') id: string, @Param('submissionId') submissionId: string) {
-    return this.forms.markSubmissionSynced(id, submissionId);
-  }
-
   // --- submissions export ----------------------------------------------------
   //
   // POST, not GET, for the download: it is @Audited, and this codebase's audit
@@ -173,20 +171,5 @@ export class ConsentFormsController {
       // reach this header unescaped.
       disposition: `attachment; filename="${filename}"`,
     });
-  }
-
-  /** Where this form's spreadsheet is saved, as a NAME plus whether it can be
-   *  written right now. Never an id the customer has to handle. */
-  @Get(':id/submissions/export-destination')
-  @Roles(...MANAGE)
-  async exportDestination(@Param('id', ParseUUIDPipe) id: string) {
-    return this.exports.exportDestination(id);
-  }
-
-  @Put(':id/submissions/export-destination')
-  @Roles(...MANAGE)
-  @Audited('consent.form.export_destination_set')
-  async setExportDestination(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    return this.exports.setExportDestination(id, parseExportDestination(body).storageRootId);
   }
 }

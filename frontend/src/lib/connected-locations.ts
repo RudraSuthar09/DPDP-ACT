@@ -204,8 +204,3 @@ export function viaLabel(v: ConnectedLocation['via']): string {
   return 'This computer';
 }
 
-/* A consent-form field's destination list is NOT built here: the field
- * picker (components/DestinationPicker.tsx) offers Central DPDP Storage plus
- * the writable Gateway locations from gateway-destinations.ts's
- * gatewayStorageRoots, and browses them live through the Gateway's own
- * storage plane. */

@@ -240,67 +240,123 @@ describeBuilt('customer journey, end to end (real agent + CLI processes; SIMULAT
     });
   });
 
-  describe('(Enterprise consent copy) the real service writes into a folder authorized for WRITE only', () => {
-    const STORAGE_ROOT = '0b6a6b9e-1d3c-4a71-9c6f-1f0e0d0c0b0a';
-    const SUBMISSION = '7c1e2d3f-4a5b-4c6d-8e7f-90a1b2c3d4e5';
+  describe('(vault) the real service writes a claimed submission into the local vault', () => {
+    const NOTICE = '11111111-1111-4111-8111-111111111111';
     let backend: MockBackend;
     let install: Install;
     let service: Service | undefined;
-    let writeFolder: string;
-    let readFolder: string;
+    let vault: string;
 
     beforeAll(async () => {
-      writeFolder = mkdtempSync(path.join(tmpdir(), 'dpdp-write-grant-'));
-      readFolder = mkdtempSync(path.join(tmpdir(), 'dpdp-read-grant-'));
+      vault = path.join(mkdtempSync(path.join(tmpdir(), 'dpdp-vault-')), 'DPDP_Vault');
       backend = await startMockBackend({
         tls: null,
         claimReplies: [
           {
             ready: true,
-            target: 'gateway',
+            target: 'vault',
             deliveryId: 'delivery-e2e',
-            storageRootId: STORAGE_ROOT,
-            files: [{ path: ['Consent copies'], filename: `Email - ${SUBMISSION} - f1.txt`, contentBase64: Buffer.from('asha@example.com').toString('base64') }],
+            record: {
+              format: 'dpdp-vault-submission',
+              version: 1,
+              consentRefId: 'CR-ABCD2345',
+              subjectKey: 'a'.repeat(64),
+              contact: 'asha@example.com',
+              localReference: null,
+              captureChannel: 'WEB_LINK',
+              language: 'en',
+              submittedAt: '2026-12-01T10:00:00.000Z',
+              form: { id: 'form-1', name: 'Check-in' },
+              businessName: 'Hill Inn',
+              contacts: { dpo: null, grievanceOfficer: null },
+              purposes: [
+                {
+                  purposeId: 'p1',
+                  purposeKey: 'stay_billing',
+                  label: 'Stay',
+                  legalBasis: 'STATUTORY_OR_SERVICE',
+                  granted: null,
+                  consentEventId: null,
+                  noticeVersionId: NOTICE,
+                  noticeText: 'Guest register.',
+                  retentionMonths: 72,
+                  statutoryHoldReason: 'Required by law.',
+                  fields: [{ fieldId: 'f1', label: 'Email', textValue: 'asha@example.com' }],
+                },
+              ],
+            },
+          },
+        ],
+        // After the delivery: an erasure for the same person. Its only purpose
+        // is statutory, so it is held, not erased.
+        taskReplies: [
+          {
+            ready: true,
+            task: {
+              id: '9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b',
+              kind: 'ERASURE',
+              subjectKey: 'a'.repeat(64),
+              purposeId: null,
+              consentEventId: null,
+              requestReference: 'DPR-TEST1',
+              requestedAt: '2026-12-02T10:00:00.000Z',
+            },
           },
         ],
       });
       install = newInstall();
       expect(await pair(install, `http://127.0.0.1:${backend.port}`)).toBe(0);
-      service = await startService(install, {
-        GATEWAY_SOURCES: JSON.stringify([
-          { sourceId: 'finance', kind: 'filesystem', roots: [readFolder] }, // existing-style entry: read only
-          { sourceId: STORAGE_ROOT, kind: 'filesystem', roots: [writeFolder], access: 'write', storageRootId: STORAGE_ROOT },
-        ]),
-      });
+      const setVault = spawn(process.execPath, [CLI, 'set-vault', '--stdin'], { env: install.env });
+      setVault.stdin.end(JSON.stringify({ vaultRoot: vault }));
+      expect(await new Promise((r) => setVault.once('exit', r))).toBe(0);
+      service = await startService(install);
       await waitFor(async () => (backend.requests.some((q) => q.path === '/gateway/submissions/delivery-e2e/ack') ? true : undefined), 60_000, 'ack');
-    }, 90_000);
+      await waitFor(async () => (backend.requests.some((q) => q.path.endsWith('/complete')) ? true : undefined), 60_000, 'task complete');
+    }, 120_000);
     afterAll(async () => {
       await service?.stop();
       await backend?.close();
       rmSync(install.root, { recursive: true, force: true });
-      rmSync(writeFolder, { recursive: true, force: true });
-      rmSync(readFolder, { recursive: true, force: true });
+      rmSync(path.dirname(vault), { recursive: true, force: true });
     });
 
-    it('claims advertising ONLY the write-authorized location (no local Central root on this Gateway)', () => {
+    it('applies the erasure task AFTER the delivery: the statutory record is held, not deleted', () => {
+      const done = backend.requests.find((q) => q.path === '/gateway/vault-tasks/9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b/complete')!;
+      expect(JSON.parse(done.body)).toEqual({
+        status: 'HELD_BY_STATUTORY_LAW',
+        holdReason: 'Required by law.',
+        retainUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        recordsMatched: 1,
+        purposesErased: 0,
+        purposesHeld: 1,
+        filesRemoved: 0,
+      });
+      const record = JSON.parse(readFileSync(path.join(vault, '03_purpose_records', 'stay_billing', 'CR-ABCD2345', 'record.json'), 'utf8'));
+      expect(record.status).toBe('HELD');
+      expect(existsSync(path.join(vault, '04_requests_and_breaches', 'tasks', '9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b.json'))).toBe(true);
+      expect(readFileSync(path.join(vault, '01_consent_records', 'consent_events.jsonl'), 'utf8')).toContain('"type":"ERASURE_REQUESTED"');
+    });
+
+    it('claims advertising the vault', () => {
       const claim = backend.requests.find((q) => q.path === '/gateway/submissions/claim')!;
-      expect(JSON.parse(claim.body)).toEqual({ central: false, storageRootIds: [STORAGE_ROOT] });
+      expect(JSON.parse(claim.body)).toEqual({ vault: true });
     });
 
-    it('writes the copy into the authorized folder (creating the mapped sub-folder) and acknowledges it', () => {
-      expect(readFileSync(path.join(writeFolder, 'Consent copies', `Email - ${SUBMISSION} - f1.txt`), 'utf8')).toBe('asha@example.com');
+    it('writes the receipt, the notice snapshot and the purpose record, then acknowledges', () => {
+      expect(existsSync(path.join(vault, '01_consent_records', 'receipts', 'CR-ABCD2345.json'))).toBe(true);
+      expect(existsSync(path.join(vault, '02_notices', `${NOTICE}.json`))).toBe(true);
+      expect(existsSync(path.join(vault, '03_purpose_records', 'stay_billing', 'CR-ABCD2345', 'record.json'))).toBe(true);
     });
 
-    it('the read-only folder is untouched, and its data plane does not expose the write-only folder', async () => {
-      expect(readdirSync(readFolder)).toEqual([]);
-      expect((await status(service!.port)).sourcesConfigured).toBe(1);
+    it('status reports the vault configured and writable', async () => {
+      expect((await status(service!.port)).vault).toEqual({ configured: true, writable: true });
     });
 
     it('logs carry no value and no path', () => {
       const logs = service!.logs();
-      expect(logs).toContain('Delivered Enterprise copy delivery=delivery-e2e written=1');
+      expect(logs).toContain('[Vault] Stored delivery=delivery-e2e ref=CR-ABCD2345');
       expect(logs).not.toContain('asha@example.com');
-      expect(logs).not.toContain(writeFolder);
+      expect(logs).not.toContain(vault);
     });
   });
 

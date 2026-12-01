@@ -202,4 +202,14 @@ check('main.js builds PowerShell commands only via elevated-command.js', () => {
   assert.match(main, /buildElevatedCommand\(LAYOUT\.helperPath, action, files\.requestPath\)/);
 });
 
+check('vault exports run only the bundled node.exe with vault-cli.js — never PowerShell, never a shell', () => {
+  const runner = fs.readFileSync(path.join(__dirname, 'vault-runner.js'), 'utf8');
+  assert.strictEqual((runner.match(/spawn\(/g) || []).length, 1);
+  assert.match(runner, /path\.join\(installRoot, 'runtime', 'node\.exe'\)/);
+  assert.match(runner, /path\.join\(installRoot, 'agent', 'dist', 'vault', 'vault-cli\.js'\)/);
+  assert.match(runner, /shell: false/);
+  const runnerCode = runner.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/powershell/i.test(runnerCode));
+});
+
 console.log(`\n${passed} passed`);

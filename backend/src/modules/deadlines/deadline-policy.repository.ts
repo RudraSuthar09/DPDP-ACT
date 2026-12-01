@@ -12,6 +12,8 @@ export interface DeadlinePolicyVersionRow {
   ladder: EscalationLadderStep[];
   effective_from: Date;
   note: string | null;
+  /** NULL = seeded by the platform, not set by a person. */
+  created_by?: string | null;
   created_at: Date;
 }
 
@@ -50,7 +52,7 @@ export class DeadlinePolicyRepository {
   ): Promise<DeadlinePolicyVersionRow | null> {
     const { rows } = await client.query<DeadlinePolicyVersionRow>(
       `SELECT id, policy_domain, policy_key, version, sla_seconds, ladder,
-              effective_from, note, created_at
+              effective_from, note, created_by, created_at
          FROM deadline_policy_versions
         WHERE policy_domain = $1 AND policy_key = $2 AND effective_from <= now()
         ORDER BY effective_from DESC, version DESC
@@ -90,7 +92,11 @@ export class DeadlinePolicyRepository {
       policyKey: string;
       slaSeconds: number;
       ladder: EscalationLadderStep[];
-      effectiveFrom: Date;
+      /** null = the database's now() — the same clock findEffective compares
+       *  against, so a seed written inside a transaction is in force within
+       *  that same transaction (a JS Date can be a few ms LATER than the
+       *  transaction's now(), and then the seed is not yet effective). */
+      effectiveFrom: Date | null;
       note: string | null;
       createdBy: string | null;
     },
@@ -98,7 +104,7 @@ export class DeadlinePolicyRepository {
     const { rows } = await client.query<DeadlinePolicyVersionRow>(
       `INSERT INTO deadline_policy_versions
          (policy_domain, policy_key, version, sla_seconds, ladder, effective_from, note, created_by)
-       SELECT $1, $2, COALESCE(max(version), 0) + 1, $3, $4::jsonb, $5, $6, $7
+       SELECT $1, $2, COALESCE(max(version), 0) + 1, $3, $4::jsonb, COALESCE($5::timestamptz, now()), $6, $7
          FROM deadline_policy_versions
         WHERE policy_domain = $1 AND policy_key = $2
        RETURNING id, policy_domain, policy_key, version, sla_seconds, ladder,
@@ -108,7 +114,7 @@ export class DeadlinePolicyRepository {
         input.policyKey,
         input.slaSeconds,
         JSON.stringify(input.ladder),
-        input.effectiveFrom.toISOString(),
+        input.effectiveFrom ? input.effectiveFrom.toISOString() : null,
         input.note,
         input.createdBy,
       ],

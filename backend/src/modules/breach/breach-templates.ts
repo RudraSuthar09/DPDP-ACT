@@ -7,7 +7,9 @@ import type {
 } from '@dpdp/shared';
 
 /**
- * FR-BRC-06 — the two notification texts, auto-populated from the incident's
+ * FR-BRC-06 — the three notification texts (the immediate initial intimation
+ * to the Board, the notice to affected Data Principals, and the 72-hour
+ * detailed report), auto-populated from the incident's
  * REAL data: its own narrative, the Data Inventory entries it references (with
  * their live purposes and legal bases), the assessment recorded at the `assess`
  * gate, and the remediation recorded at `remediate`.
@@ -40,6 +42,10 @@ export function renderTemplate(
 ): BreachTemplate {
   const gaps: string[] = [];
   const noteFor = (gate: string) => input.gateEvents.find((g) => g.gate === gate)?.notes ?? null;
+
+  if (kind === 'board_initial_intimation') {
+    return initialIntimation(input);
+  }
 
   const assessment = noteFor('assess');
   if (!assessment) gaps.push('The assessment gate has not been completed — scope and impact are unstated.');
@@ -141,6 +147,54 @@ export function renderTemplate(
       '',
       '9. NOTIFICATION OF DATA PRINCIPALS',
       noteFor('notify_data_principals') ?? '[Data Principals have not yet been notified.]',
+    ].join('\n'),
+  };
+}
+
+/**
+ * The immediate intimation (DPDP Rule 7(2)(a)): sent WITHOUT DELAY, before the
+ * assessment is finished, so it asks only for what is known now — and says
+ * plainly that the detailed report follows within 72 hours.
+ */
+function initialIntimation(input: {
+  organisationName: string;
+  incident: BreachIncident;
+  categories: BreachDataCategory[];
+}): BreachTemplate {
+  const gaps: string[] = [];
+  if (input.categories.length === 0) gaps.push('No Data Inventory categories are linked yet — describe the data likely involved.');
+  if (input.incident.estimatedAffectedCount === null) gaps.push('The likely number of affected Data Principals is not estimated yet.');
+  const due = new Date(new Date(input.incident.discoveredAt).getTime() + 72 * 3600 * 1000).toISOString();
+  return {
+    kind: 'board_initial_intimation',
+    title: `Initial intimation of a personal data breach — ${input.incident.referenceCode}`,
+    gaps,
+    body: [
+      'INTIMATION OF A PERSONAL DATA BREACH (INITIAL)',
+      `Data Fiduciary: ${input.organisationName}`,
+      `Reference:      ${input.incident.referenceCode}`,
+      'Given under section 8(6) of the Digital Personal Data Protection Act, 2023 and rule 7(2)(a) of the',
+      'Digital Personal Data Protection Rules, 2025, without delay on becoming aware of the breach.',
+      '',
+      '1. DESCRIPTION (nature and extent, as known now)',
+      input.incident.whatHappened,
+      '',
+      '2. TIMING AND LOCATION',
+      `Became aware: ${fmt(input.incident.discoveredAt)}`,
+      `Occurred:     ${input.incident.occurredAt ? fmt(input.incident.occurredAt) : '[not yet established]'}`,
+      `Systems:      ${input.incident.systemsAffected.length ? input.incident.systemsAffected.join(', ') : '[not yet established]'}`,
+      '',
+      '3. LIKELY IMPACT',
+      `Data Principals possibly affected: ${input.incident.estimatedAffectedCount !== null ? `approximately ${input.incident.estimatedAffectedCount}` : '[not yet estimated]'}.`,
+      input.categories.length
+        ? 'Data likely involved: ' + input.categories.map((c) => c.category).join(', ') + '.'
+        : 'Data likely involved: [to be described].',
+      '',
+      '4. NEXT STEPS',
+      'Our assessment is under way. A detailed report (facts, circumstances, mitigation, findings and',
+      `notification of affected persons) will follow within 72 hours, i.e. by ${fmt(due)}.`,
+      '',
+      `Contact: the Data Protection Officer of ${input.organisationName}.`,
     ].join('\n'),
   };
 }

@@ -17,6 +17,11 @@
  * only be passed once every gate before it has been, so the array index IS the
  * precedence rule and there is no second copy of it to drift.
  *
+ * `initial_intimation` comes straight after `acknowledge`: DPDP Rule 7(2)
+ * requires a brief intimation to the Board WITHOUT DELAY on becoming aware of
+ * a breach, before the detailed report (`notify_board`, 72 hours). It needs
+ * only what is known at that moment — nature, timing, likely impact.
+ *
  * `notify_data_principals` before `notify_board` is deliberate but not a legal
  * ordering — §8(6) requires both and does not rank them. It reflects the
  * practical sequence (you tell the people affected, then file the report that
@@ -26,6 +31,7 @@
  */
 export const BREACH_GATES = [
   'acknowledge',
+  'initial_intimation',
   'assess',
   'notify_data_principals',
   'notify_board',
@@ -37,9 +43,10 @@ export type BreachGate = (typeof BREACH_GATES)[number];
 
 export const BREACH_GATE_LABELS: Record<BreachGate, string> = {
   acknowledge: 'Acknowledge',
+  initial_intimation: 'Initial intimation to the Board (without delay)',
   assess: 'Assess scope and severity',
-  notify_data_principals: 'Notify Data Principals',
-  notify_board: 'Notify the Data Protection Board',
+  notify_data_principals: 'Notify affected Data Principals (without delay)',
+  notify_board: 'Detailed report to the Board (within 72 hours)',
   remediate: 'Remediate',
   rca: 'Root-cause analysis',
   closure: 'Closure and sign-off',
@@ -142,10 +149,13 @@ export interface BreachIncidentDetail {
   }[];
 }
 
-/** The two notification templates (FR-BRC-06), generated from the incident's
+/** The three notification templates (FR-BRC-06): the immediate initial
+ *  intimation to the Board, the notice to affected Data Principals, and the
+ *  72-hour detailed report, generated from the incident's
  *  real data. Text only — the platform holds no recipient list to send them to;
  *  addressing them is the client's job, from the client's own records (I1). */
-export type BreachTemplateKind = 'data_principal_notice' | 'regulator_report';
+export const BREACH_TEMPLATE_KINDS = ['board_initial_intimation', 'data_principal_notice', 'regulator_report'] as const;
+export type BreachTemplateKind = (typeof BREACH_TEMPLATE_KINDS)[number];
 
 export interface BreachTemplate {
   kind: BreachTemplateKind;

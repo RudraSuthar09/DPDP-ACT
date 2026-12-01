@@ -118,6 +118,9 @@ export async function startMockBackend(
     /** Replies to POST /gateway/submissions/claim, consumed in order; then
      *  "nothing pending". */
     claimReplies?: unknown[];
+    /** Replies to POST /gateway/vault-tasks/claim, consumed in order; then
+     *  "nothing pending". */
+    taskReplies?: unknown[];
   } = {},
 ): Promise<MockBackend> {
   const requests: RecordedRequest[] = [];
@@ -149,6 +152,11 @@ export async function startMockBackend(
         const next = opts.claimReplies?.shift();
         res.end(JSON.stringify(next ?? { ready: false, reason: 'NOTHING_PENDING' }));
       } else if (req.url?.startsWith('/gateway/submissions/') && req.url.endsWith('/ack')) {
+        res.end('{"ok":true}');
+      } else if (req.url === '/gateway/vault-tasks/claim') {
+        const next = opts.taskReplies?.shift();
+        res.end(JSON.stringify(next ?? { ready: false }));
+      } else if (req.url?.startsWith('/gateway/vault-tasks/') && req.url.endsWith('/complete')) {
         res.end('{"ok":true}');
       } else if (req.url === '/gateway/heartbeat' && opts.heartbeatReply !== undefined) {
         res.end(JSON.stringify(opts.heartbeatReply));

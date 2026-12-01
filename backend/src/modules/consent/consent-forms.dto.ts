@@ -3,6 +3,11 @@ import {
   CONSENT_FORM_FIELD_TYPES,
   CONSENT_FORM_FILE_KINDS,
   DEFAULT_UPLOAD_MAX_BYTES,
+  FORM_LINK_CHANNELS,
+  NOTICE_LANGUAGE_CODES,
+  PURPOSE_LEGAL_BASES,
+  type FormLinkChannel,
+  type PurposeLegalBasis,
   UPLOAD_MAX_BYTES_CEILING,
   UPLOAD_MIN_BYTES,
   type ConsentFormFileKind,
@@ -22,14 +27,25 @@ export interface SaveFormInput {
   retentionMonths: number | null;
 }
 
-export interface AddRowInput {
+/** The settings every form purpose carries (migration 1737005800000): its
+ *  legal basis, its vault folder key, and for a statutory/service purpose why
+ *  its records are held and for how long. */
+export interface PurposeSettingsInput {
+  legalBasis: PurposeLegalBasis;
+  /** Vault folder (03_purpose_records/<purposeKey>/). Null = derived from the label. */
+  purposeKey: string | null;
+  statutoryHoldReason: string | null;
+  retentionMonths: number | null;
+}
+
+export interface AddRowInput extends PurposeSettingsInput {
   label: string;
   noticeText: string;
   active?: boolean;
   inventoryEntryId: string | null;
 }
 
-export interface UpdateRowInput {
+export interface UpdateRowInput extends PurposeSettingsInput {
   label: string;
   noticeText: string;
   inventoryEntryId: string | null;
@@ -43,6 +59,7 @@ export interface FormAnswerInput {
 export interface WidgetSubmissionInput {
   customerId: string;
   answers: FormAnswerInput[];
+  language: string;
 }
 
 export interface LinkSubmissionFieldValueInput {
@@ -55,26 +72,25 @@ export interface LinkSubmissionFieldValueInput {
 }
 
 export interface LinkSubmissionInput {
-  /** The value the customer typed/uploaded into the field marked
-   *  `isIdentifier`, or null if this form has no identifier field (or the
-   *  visitor left it blank) — a submission with no identity is legitimate,
-   *  not an error; it simply cannot be recognised as a repeat customer. */
-  identityValue: string | null;
-  /** The value the customer typed into the field marked `isCustomerName`,
-   *  or null if this form has no customer-name field (or the visitor left
-   *  it blank). Separate from identityValue on purpose: the field that names
-   *  a customer on disk and the field that resolves their identity may be
-   *  the same field or two different ones — see data_principals.display_name. */
-  customerNameValue: string | null;
+  /** The data principal's mobile number or email, from the form's fixed
+   *  contact input. Normalised and HMAC'd into the subject_key (I2) so a
+   *  repeat visitor is linked; never stored by this backend. Replaces the old
+   *  "pick any field as Customer Identifier" option. */
+  contact: string;
+  /** Optional business reference (hotel folio / CA client code). */
+  localReference: string | null;
+  /** How the link was opened (?ch=): WEB_LINK, QR_DESK or CA_ONBOARDING. */
+  captureChannel: FormLinkChannel;
+  /** Language the itemised notice was shown in. */
+  language: string;
+  /** True once the visitor was shown the standalone itemised notice. A
+   *  submission without it is refused (DPDP §5: notice before consent). */
+  noticeAcknowledged: boolean;
   answers: FormAnswerInput[];
-  /** OPTIONAL. Present only when the hosted-link frontend's own check
-   *  (publicFormForLink's `hasServerStorage`) says this tenant has an
-   *  Enterprise 'server' storage root configured — never sent otherwise, so
-   *  a SaaS-only tenant's field values still never reach this backend at all
-   *  (I1 unchanged for every tenant without Enterprise server storage).
-   *  Used ONLY to write these values synchronously to the configured
-   *  filesystem path within THIS request; never stored in Postgres, never
-   *  queued (CLAUDE.md R6) — see EnterpriseStorageSyncService. */
+  /** The form's field values/files. Never stored in a Postgres column: they
+   *  travel only inside the encrypted vault record staged for the business's
+   *  own Gateway (SubmissionDeliveryService — the documented I1/R6 carve-out)
+   *  and are nulled once the Gateway confirms the vault write. */
   fieldValues: LinkSubmissionFieldValueInput[];
 }
 
@@ -113,6 +129,7 @@ export function parseAddRowInput(body: unknown): AddRowInput {
     noticeText: requireString(obj, 'noticeText', { min: 1, max: 2000 }),
     active: active === undefined ? undefined : Boolean(active),
     inventoryEntryId: optionalUuidOrNull(obj, 'inventoryEntryId'),
+    ...parsePurposeSettings(obj),
   };
 }
 
@@ -122,6 +139,39 @@ export function parseUpdateRowInput(body: unknown): UpdateRowInput {
     label: requireString(obj, 'label', { min: 1, max: 200 }),
     noticeText: requireString(obj, 'noticeText', { min: 1, max: 2000 }),
     inventoryEntryId: optionalUuidOrNull(obj, 'inventoryEntryId'),
+    ...parsePurposeSettings(obj),
+  };
+}
+
+/** Vault folder key: lowercase letters, digits and underscore, 2..40 chars,
+ *  starting with a letter or digit (same rule as the DB CHECK). */
+export const PURPOSE_KEY_PATTERN = /^[a-z0-9][a-z0-9_]{1,39}$/;
+
+/** Derive a purpose key from a label: "Check-in & billing" -> "check_in_billing". */
+export function purposeKeyFromLabel(label: string): string {
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  return PURPOSE_KEY_PATTERN.test(slug) ? slug : `purpose_${slug || 'item'}`.slice(0, 40);
+}
+
+function parsePurposeSettings(obj: Record<string, unknown>): PurposeSettingsInput {
+  const basisRaw = obj['legalBasis'] ?? 'CONSENT';
+  if (typeof basisRaw !== 'string' || !(PURPOSE_LEGAL_BASES as readonly string[]).includes(basisRaw)) {
+    throw new BadRequestException(`legalBasis must be one of: ${PURPOSE_LEGAL_BASES.join(', ')}.`);
+  }
+  const keyRaw = optionalStringOrNull(obj, 'purposeKey', { max: 40 });
+  if (keyRaw !== null && !PURPOSE_KEY_PATTERN.test(keyRaw)) {
+    throw new BadRequestException('purposeKey must be 2-40 lowercase letters, digits or underscores (e.g. stay_billing).');
+  }
+  return {
+    legalBasis: basisRaw as PurposeLegalBasis,
+    purposeKey: keyRaw,
+    statutoryHoldReason: optionalStringOrNull(obj, 'statutoryHoldReason', { max: 500 }),
+    retentionMonths: optionalPositiveIntOrNull(obj, 'retentionMonths'),
   };
 }
 
@@ -135,17 +185,62 @@ export function parseActiveFlag(body: unknown, field = 'active'): boolean {
 
 export function parseWidgetSubmission(body: unknown): WidgetSubmissionInput {
   const obj = asObject(body);
-  return { customerId: requireString(obj, 'customerId', { min: 1, max: 256 }), answers: parseAnswers(obj) };
+  return {
+    customerId: requireString(obj, 'customerId', { min: 1, max: 256 }),
+    answers: parseAnswers(obj),
+    language: parseLanguage(obj),
+  };
 }
 
 export function parseLinkSubmission(body: unknown): LinkSubmissionInput {
   const obj = asObject(body);
+  const channelRaw = obj['captureChannel'] ?? 'WEB_LINK';
+  if (typeof channelRaw !== 'string' || !(FORM_LINK_CHANNELS as readonly string[]).includes(channelRaw)) {
+    throw new BadRequestException(`captureChannel must be one of: ${FORM_LINK_CHANNELS.join(', ')}.`);
+  }
+  if (obj['noticeAcknowledged'] !== true) {
+    throw new BadRequestException('The itemised notice must be shown and acknowledged before submitting.');
+  }
   return {
-    identityValue: optionalStringOrNull(obj, 'identityValue', { max: 500 }),
-    customerNameValue: optionalStringOrNull(obj, 'customerNameValue', { max: 500 }),
-    answers: parseAnswers(obj),
+    contact: requireString(obj, 'contact', { min: 3, max: 254 }),
+    localReference: optionalStringOrNull(obj, 'localReference', { max: 100 }),
+    captureChannel: channelRaw as FormLinkChannel,
+    language: parseLanguage(obj),
+    noticeAcknowledged: true,
+    answers: parseAnswers(obj, true),
     fieldValues: parseFieldValues(obj),
   };
+}
+
+function parseLanguage(obj: Record<string, unknown>): string {
+  const raw = obj['language'] ?? 'en';
+  if (typeof raw !== 'string' || !(NOTICE_LANGUAGE_CODES as readonly string[]).includes(raw)) {
+    throw new BadRequestException(`language must be one of: ${NOTICE_LANGUAGE_CODES.join(', ')}.`);
+  }
+  return raw;
+}
+
+/**
+ * Normalises the data principal's contact (mobile number or email) before it
+ * is HMAC'd into the subject_key, so "98765 43210", "+91 9876543210" and
+ * "09876543210" are the same person. Throws 400 on anything that is neither.
+ */
+export function normaliseContact(raw: string): string {
+  const value = raw.trim();
+  if (value.includes('@')) {
+    const email = value.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+      throw new BadRequestException('Enter a valid mobile number or email address.');
+    }
+    return email;
+  }
+  let digits = value.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  if (!/^[6-9]\d{9}$/.test(digits)) {
+    throw new BadRequestException('Enter a valid 10-digit Indian mobile number or an email address.');
+  }
+  return digits;
 }
 
 function parseFieldValues(obj: Record<string, unknown>): LinkSubmissionFieldValueInput[] {
@@ -194,9 +289,9 @@ function base64DecodedLength(base64: string): number | null {
   return (base64.length / 4) * 3 - padding;
 }
 
-function parseAnswers(obj: Record<string, unknown>): FormAnswerInput[] {
-  const raw = obj['answers'];
-  if (!Array.isArray(raw) || raw.length === 0) {
+function parseAnswers(obj: Record<string, unknown>, allowEmpty = false): FormAnswerInput[] {
+  const raw = obj['answers'] ?? (allowEmpty ? [] : undefined);
+  if (!Array.isArray(raw) || (!allowEmpty && raw.length === 0)) {
     throw new BadRequestException('answers must be a non-empty array.');
   }
   const seen = new Set<string>();
@@ -220,13 +315,9 @@ export interface SaveCustomerFieldDtoInput {
   label: string;
   fieldType: string;
   required: boolean;
-  /** Whether this field's value is the raw identity hashed into subject_ref
-   *  (I2) — at most one per form (DB-enforced, see the migration header). */
-  isIdentifier: boolean;
-  /** Whether this field's value becomes the customer's filesystem display
-   *  name (data_principals.display_name) — at most one per form, and
-   *  independent of isIdentifier (may be the same field or a different one). */
-  isCustomerName: boolean;
+  /** The form purpose this field is collected for (its value is written into
+   *  that purpose's vault folder). Required to go live; null while drafting. */
+  purposeRowId: string | null;
   /** Optional instructions for the respondent. */
   description: string | null;
   /** `file` fields only; null for every other type. */
@@ -234,8 +325,8 @@ export interface SaveCustomerFieldDtoInput {
   maxFileBytes: number | null;
 }
 
-/** Parses a field save: label + type + required + isIdentifier +
- *  isCustomerName + optional instructions, plus the upload configuration a
+/** Parses a field save: label + type + required + the purpose it belongs to
+ *  + optional instructions, plus the upload configuration a
  *  `file` field needs. `fieldType` must be one of CONSENT_FORM_FIELD_TYPES —
  *  enforced here, not just hidden in the UI, so it cannot be bypassed by a
  *  direct API call. The one-per-form rules are enforced by the DB's partial
@@ -287,8 +378,7 @@ export function parseSaveCustomerField(body: unknown): SaveCustomerFieldDtoInput
     label: requireString(obj, 'label', { min: 1, max: 200 }),
     fieldType,
     required: Boolean(obj['required']),
-    isIdentifier: Boolean(obj['isIdentifier']),
-    isCustomerName: Boolean(obj['isCustomerName']),
+    purposeRowId: optionalUuidOrNull(obj, 'purposeRowId'),
     description,
     allowedFileKinds,
     maxFileBytes,
@@ -350,23 +440,3 @@ function requireUuid(obj: Record<string, unknown>, field: string): string {
   }
   return value;
 }
-
-/**
- * The export-destination body: a storage root id, or null to clear it.
- *
- * The id is the ONLY thing read, and it is not trusted beyond being a UUID:
- * the service re-checks that the root is this tenant's, active and
- * gateway-provider (therefore writable), and the database re-checks the
- * tenant with its own trigger. No path, no folder name, no device.
- */
-export function parseExportDestination(body: unknown): { storageRootId: string | null } {
-  const obj = asObject(body);
-  const raw = obj['storageRootId'];
-  if (raw === null || raw === undefined) return { storageRootId: null };
-  if (typeof raw !== 'string' || !UUID_PATTERN.test(raw)) {
-    throw new BadRequestException('storageRootId must be a UUID, or null to save no spreadsheet.');
-  }
-  return { storageRootId: raw };
-}
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

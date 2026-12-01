@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 const PRIMARY = [
   { href: '/consent/forms', label: 'Forms' },
   { href: '/consent/subjects', label: 'History' },
+  { href: '/consent/lookup', label: 'Customer lookup' },
   { href: '/consent/integration', label: 'Integration' },
 ];
 

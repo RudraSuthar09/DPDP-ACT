@@ -1,16 +1,14 @@
-import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { VaultSubmissionRecord } from '@dpdp/shared';
 import type { ClaimedSubmission, GatewayControlPlaneClient } from '../enrollment';
+import { ensureVaultLayout } from '../vault/vault-store';
 import { startDeliveryPoller } from './poller';
 
-function freshRoot(): string {
-  return mkdtempSync(path.join(tmpdir(), 'dpdp-delivery-test-'));
-}
-
-/** Polls a real condition with real timers — used only by the one test that
- *  exercises real fs/promises I/O, which fake timers cannot advance. */
-async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+/** Polls a real condition with real timers — for the tests that do real
+ *  fs/promises I/O, which fake timers cannot advance. */
+async function waitUntil(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) throw new Error('waitUntil: condition never became true');
@@ -18,17 +16,41 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<vo
   }
 }
 
-const READY: Extract<ClaimedSubmission, { ready: true }> = {
-  ready: true,
-  deliveryId: 'delivery-1',
-  folderName: 'Acme Customer',
-  customerId: 'cust-1',
-  subjectRef: 'subject-1',
-  displayName: 'Acme Customer',
-  templateName: 'Marketing Consent',
-  retentionMonths: 12,
-  fields: [{ label: 'Email', textValue: 'test@example.com' }],
-};
+const NOTICE = '11111111-1111-4111-8111-111111111111';
+
+function record(ref = 'CR-ABCD2345'): VaultSubmissionRecord {
+  return {
+    format: 'dpdp-vault-submission',
+    version: 1,
+    consentRefId: ref,
+    subjectKey: 'a'.repeat(64),
+    contact: 'test@example.com',
+    localReference: null,
+    captureChannel: 'WEB_LINK',
+    language: 'en',
+    submittedAt: '2026-12-01T10:00:00.000Z',
+    form: { id: 'form-1', name: 'Check-in' },
+    businessName: 'Hill Inn',
+    contacts: { dpo: null, grievanceOfficer: null },
+    purposes: [
+      {
+        purposeId: 'p1',
+        purposeKey: 'stay_billing',
+        label: 'Stay',
+        legalBasis: 'STATUTORY_OR_SERVICE',
+        granted: null,
+        consentEventId: null,
+        noticeVersionId: NOTICE,
+        noticeText: 'Guest register.',
+        retentionMonths: 72,
+        statutoryHoldReason: 'Required by law.',
+        fields: [{ fieldId: 'f1', label: 'Email', textValue: 'test@example.com' }],
+      },
+    ],
+  } as VaultSubmissionRecord;
+}
+
+const READY = (r = record()): Extract<ClaimedSubmission, { ready: true }> => ({ ready: true, target: 'vault', deliveryId: 'delivery-1', record: r });
 
 function fakeClient(overrides: Partial<GatewayControlPlaneClient> = {}): GatewayControlPlaneClient {
   return {
@@ -42,117 +64,85 @@ function fakeClient(overrides: Partial<GatewayControlPlaneClient> = {}): Gateway
     claimSubmission: jest.fn().mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     ackSubmission: jest.fn().mockResolvedValue({ ok: true }),
     failSubmission: jest.fn().mockResolvedValue({ ok: true }),
+    claimVaultTask: jest.fn().mockResolvedValue({ ready: false }),
+    completeVaultTask: jest.fn().mockResolvedValue({ ok: true }),
+    failVaultTask: jest.fn().mockResolvedValue({ ok: true }),
     ...overrides,
   } as GatewayControlPlaneClient;
 }
 
-describe('delivery poller — overlap safety and lifecycle (Phase 1)', () => {
+describe('delivery poller — vault delivery, overlap safety and lifecycle', () => {
   let root: string;
   beforeEach(() => {
-    root = freshRoot();
-    jest.useFakeTimers();
+    root = mkdtempSync(path.join(tmpdir(), 'dpdp-delivery-test-'));
   });
   afterEach(() => {
     jest.useRealTimers();
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('claims, writes to the local filesystem, and acks on success — runs once immediately', async () => {
-    // Real timers for this one: the write path goes through real fs/promises
-    // I/O, which fake timers don't advance (they only control setTimeout/
-    // setInterval, not the libuv I/O the real file writes complete on).
-    jest.useRealTimers();
+  it('claims (reporting a vault), writes into the vault, and acks — runs once immediately', async () => {
+    await ensureVaultLayout(root);
     const client = fakeClient({
-      claimSubmission: jest
-        .fn()
-        .mockResolvedValueOnce(READY)
-        .mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
+      claimSubmission: jest.fn().mockResolvedValueOnce(READY()).mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     });
-    const profilePath = path.join(root, 'Customers', 'Acme Customer', 'Customer Information', 'profile.json');
-    const stop = startDeliveryPoller({
-      client,
-      deviceToken: 'device-token',
-      pollIntervalSeconds: 60,
-      localRootConfig: { electronConfigPath: null, fallbackRoot: root },
-      log: () => {},
-    });
-
+    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 60, vaultRoot: root, log: () => {} });
     await waitUntil(() => (client.ackSubmission as jest.Mock).mock.calls.length > 0);
-
+    expect(client.claimSubmission).toHaveBeenCalledWith('device-token', { vault: true });
     expect(client.ackSubmission).toHaveBeenCalledWith('device-token', 'delivery-1');
-    expect(existsSync(profilePath)).toBe(true);
-    const written = readFileSync(profilePath, 'utf8');
-    expect(JSON.parse(written)).toMatchObject({ customerId: 'cust-1', subjectRef: 'subject-1' });
+    const receipt = path.join(root, '01_consent_records', 'receipts', 'CR-ABCD2345.json');
+    expect(existsSync(receipt)).toBe(true);
+    expect(JSON.parse(readFileSync(receipt, 'utf8'))).toMatchObject({ consentRefId: 'CR-ABCD2345' });
     stop();
-    jest.useFakeTimers();
   });
 
-  it('never overlaps: a slow claim/write cycle is not joined by a second concurrent tick', async () => {
-    let resolveClaim: ((v: ClaimedSubmission) => void) | undefined;
-    const claimSubmission = jest.fn(
-      () =>
-        new Promise<ClaimedSubmission>((resolve) => {
-          resolveClaim = resolve;
-        }),
-    );
-    const client = fakeClient({ claimSubmission });
-    const stop = startDeliveryPoller({
-      client,
-      deviceToken: 'device-token',
-      pollIntervalSeconds: 5,
-      localRootConfig: { electronConfigPath: null, fallbackRoot: root },
-      log: () => {},
-    });
+  it('no vault folder set: claims nothing at all', async () => {
+    jest.useFakeTimers();
+    const client = fakeClient();
+    const logs: string[] = [];
+    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 5, vaultRoot: null, log: (l) => logs.push(l) });
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(client.claimSubmission).not.toHaveBeenCalled();
+    expect(logs.filter((l) => l.includes('No vault folder'))).toHaveLength(1); // warned once, not every tick
+    stop();
+  });
 
+  it('never overlaps: a slow claim is not joined by a second concurrent tick', async () => {
+    jest.useFakeTimers();
+    let resolveClaim: ((v: ClaimedSubmission) => void) | undefined;
+    const claimSubmission = jest.fn(() => new Promise<ClaimedSubmission>((resolve) => { resolveClaim = resolve; }));
+    const client = fakeClient({ claimSubmission });
+    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 5, vaultRoot: root, log: () => {} });
     await jest.advanceTimersByTimeAsync(0);
     expect(claimSubmission).toHaveBeenCalledTimes(1);
-
-    // Multiple poll intervals elapse while the first claim is still
-    // unresolved — no second concurrent claim is made.
     await jest.advanceTimersByTimeAsync(20_000);
     expect(claimSubmission).toHaveBeenCalledTimes(1);
-
     resolveClaim?.({ ready: false, reason: 'NOTHING_PENDING' });
     await jest.advanceTimersByTimeAsync(5_000);
     expect(claimSubmission).toHaveBeenCalledTimes(2);
     stop();
   });
 
-  it('reports a write failure via failSubmission with a sanitized reason, never a field value', async () => {
-    const badRoot = path.join(root, 'does-not-exist-and-unwritable-\0');
+  it('a record the vault refuses is failed with a fixed code — never a field value or a path', async () => {
+    await ensureVaultLayout(root);
+    const bad = { ...record(), consentRefId: '../escape' } as VaultSubmissionRecord;
     const client = fakeClient({
-      claimSubmission: jest
-        .fn()
-        .mockResolvedValueOnce(READY)
-        .mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
+      claimSubmission: jest.fn().mockResolvedValueOnce(READY(bad)).mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     });
-    const stop = startDeliveryPoller({
-      client,
-      deviceToken: 'device-token',
-      pollIntervalSeconds: 60,
-      localRootConfig: { electronConfigPath: null, fallbackRoot: badRoot },
-      log: () => {},
-    });
-    await jest.advanceTimersByTimeAsync(0);
-
-    expect(client.failSubmission).toHaveBeenCalledTimes(1);
+    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 60, vaultRoot: root, log: () => {} });
+    await waitUntil(() => (client.failSubmission as jest.Mock).mock.calls.length > 0);
     const [deviceToken, deliveryId, reason] = (client.failSubmission as jest.Mock).mock.calls[0];
     expect(deviceToken).toBe('device-token');
     expect(deliveryId).toBe('delivery-1');
-    expect(reason).not.toContain('test@example.com'); // the field value must never leak into the reason
+    expect(reason).toBe('VAULT_RECORD_REF');
     expect(client.ackSubmission).not.toHaveBeenCalled();
     stop();
   });
 
   it('stop() prevents any further ticks', async () => {
+    jest.useFakeTimers();
     const client = fakeClient();
-    const stop = startDeliveryPoller({
-      client,
-      deviceToken: 'device-token',
-      pollIntervalSeconds: 5,
-      localRootConfig: { electronConfigPath: null, fallbackRoot: root },
-      log: () => {},
-    });
+    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 5, vaultRoot: root, log: () => {} });
     await jest.advanceTimersByTimeAsync(0);
     const callsBeforeStop = (client.claimSubmission as jest.Mock).mock.calls.length;
     stop();

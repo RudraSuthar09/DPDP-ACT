@@ -110,10 +110,7 @@ describe('connected locations — one view over the two existing registries', ()
     expect(out.map((l) => `${l.name}:${l.capability}:${l.via}`)).toEqual(['CRM:read:gateway', 'Laptop:write:local', 'Server share:write:server']);
   });
 
-  it('the per-field root naming is shared with central-storage.ts, not copied', () => {
-    const central = readFileSync(join(FRONTEND, 'lib', 'central-storage.ts'), 'utf8');
-    expect(central).toContain('ADDITIONAL_STORAGE_ROOT_PREFIX');
-    expect(central).not.toContain("'Additional storage — '");
+  it('the per-field root naming helper still recognises old per-field roots', () => {
     expect(lib.isPerFieldAdditionalRoot({ name: `${lib.ADDITIONAL_STORAGE_ROOT_PREFIX}x` })).toBe(true);
   });
 });
@@ -152,69 +149,6 @@ describe('the unified Sources list reports type and current availability', () =>
     expect(out.map((l) => l.capability).sort()).toEqual(['read', 'write']);
     expect(new Set(out.map((l) => l.name))).toEqual(new Set(['Shared drive']));
     expect(new Set(out.map((l) => l.availability))).toEqual(new Set(['available']));
-  });
-});
-
-describe('the destination picker — one browse experience over the EXISTING storage plane', () => {
-  const picker = readFileSync(join(FRONTEND, 'components', 'DestinationPicker.tsx'), 'utf8');
-  const sessionLib = readFileSync(join(FRONTEND, 'lib', 'gateway-storage-session.ts'), 'utf8');
-
-  it('browses live through the Gateway storage plane — no new endpoint, no second registry', () => {
-    expect(sessionLib).toContain('/storage/roots/${storageRootId}/gateway-pairings');
-    expect(sessionLib).toContain('/storage/session/establish');
-    expect(sessionLib).toContain("'/storage/browse'");
-    expect(sessionLib).toContain("'/storage/folder/create'");
-    // The storage plane is folders-only; the picker must not try to list files.
-    expect(picker).not.toContain('/source/browse');
-    expect(picker).not.toContain('/storage/write');
-  });
-
-  it('offers ONLY writable locations: it is handed storage roots, never data sources', () => {
-    // `locations` is typed StorageRoot[] and the page passes gwRoots
-    // (gatewayStorageRoots). A DataSource can never reach this component.
-    expect(picker).toMatch(/locations:\s*StorageRoot\[\]/);
-    expect(picker).not.toContain('DataSource');
-    const form = readFileSync(join(FRONTEND, 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx'), 'utf8');
-    expect(form).toMatch(/locations=\{gwRoots\}/);
-    expect(form).toContain('gatewayStorageRoots(allRoots)');
-  });
-
-  it('labels an offline Gateway instead of silently offering it, and explains how to authorize one', () => {
-    expect(picker).toContain('Gateway offline');
-    expect(picker).toContain('DPDP Gateway Setup');
-    expect(picker).toMatch(/grant it <strong>Write<\/strong>/);
-  });
-
-  it('never asks for an internal ID or a filesystem path, and refuses the location root itself', () => {
-    for (const banned of ['storageRootId"', 'Paste the', 'D:\\\\', 'full path']) {
-      expect({ banned, present: picker.includes(banned) }).toEqual({ banned, present: false });
-    }
-    expect(picker).toContain('does not write to its top level');
-  });
-
-  it('maps the browsed path to the EXISTING models: storage_folders chain + consent_form_field mapping', () => {
-    expect(picker).toContain("'/storage/folders'"); // the central folder record
-    expect(picker).toContain('parentFolderId'); // the full parent chain, so nesting resolves
-    const form = readFileSync(join(FRONTEND, 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx'), 'utf8');
-    expect(form).toContain("'/storage/mappings'");
-    expect(form).toContain("moduleKey: 'consent_form_field'");
-  });
-
-  it('creates the real folder on the Gateway BEFORE recording it centrally (never a phantom folder)', () => {
-    const create = picker.slice(picker.indexOf('async function onCreateFolder'), picker.indexOf('async function confirmFolder'));
-    expect(create).toContain('createStorageFolder');
-    expect(create).not.toContain("'/storage/folders'");
-  });
-
-  it('a Gateway refusal is reported as an action, never as a path or a raw error', () => {
-    expect(sessionLib).toContain('STORAGE_ROOT_NOT_AUTHORIZED');
-    expect(sessionLib).toContain('PERMISSION_DENIED');
-    expect(sessionLib).toMatch(/pick "Write"/);
-  });
-
-  it('read and write stay independent: the storage session is bound to a storage root, not a source', () => {
-    expect(sessionLib).toContain('storageRootId');
-    expect(sessionLib).not.toContain('sourceId');
   });
 });
 
@@ -274,20 +208,22 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     expect(customer).not.toMatch(/method: '(PUT|PATCH)'/);
   });
 
-  it('Storage keeps Central, Gateway locations, Enterprise Server Storage, browsing and manual sync', () => {
+  it('Storage explains the local vault and keeps the Gateway locations; Central storage is gone', () => {
     const storage = page(['app', '(app)', 'storage', 'page.tsx']);
-    for (const kept of ['Main storage folder', 'GatewayStorageLocations', 'Enterprise Server Storage', 'Browse storage', 'Sync pending consent submissions']) {
+    for (const kept of ['Local vault', 'VAULT_FOLDERS', 'GatewayStorageLocations']) {
       expect({ kept, present: storage.includes(kept) }).toEqual({ kept, present: true });
+    }
+    for (const gone of ['Main storage folder', 'Enterprise Server Storage', 'Sync pending consent submissions']) {
+      expect({ gone, present: storage.includes(gone) }).toEqual({ gone, present: false });
     }
   });
 
-  it('the field row has ONE destination action, opening the shared picker', () => {
+  it('a form field has no per-field destination any more: it is saved under its purpose in the vault', () => {
     const form = page(['app', '(app)', 'consent', 'forms', '[id]', 'page.tsx']);
-    expect(form).toContain('Choose destination');
-    expect(form).toContain('<DestinationPicker');
-    expect(form).toContain("'consent_form_field'"); // the existing mapping key, no new model
-    // Choosing Central alone still clears the extra mapping (no orphan copy).
-    expect(form).toContain('onRemoveFieldStorage');
+    for (const gone of ['Choose destination', '<DestinationPicker', "'consent_form_field'", 'onRemoveFieldStorage']) {
+      expect({ gone, present: form.includes(gone) }).toEqual({ gone, present: false });
+    }
+    expect(form).toContain('03_purpose_records/');
   });
 
   it('ONE navigation entry covers locations, and /storage stays a live route reached from Settings', () => {
@@ -298,11 +234,6 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     expect(page(['app', '(app)', 'storage', 'page.tsx'])).toContain('Gateway &amp; storage administration');
   });
 
-  it('browsing an authorized root registers no data source per file (only the chosen folder is recorded)', () => {
-    const picker = readFileSync(join(FRONTEND, 'components', 'DestinationPicker.tsx'), 'utf8');
-    expect(picker).not.toContain("'/data-sources'");
-  });
-
   it('no screen still tells a customer to create a source and copy a Gateway source ID', () => {
     // The Gateway registers its own folders now (POST /gateway/folders), so
     // that instruction would send people down a workflow that no longer
@@ -310,7 +241,6 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     // id visible for support.
     const customerFacing = [
       ['components', 'GatewayFilePicker.tsx'],
-      ['components', 'DestinationPicker.tsx'],
       ['components', 'ConnectedLocationsPanel.tsx'],
       ['app', '(app)', 'data-sources', 'page.tsx'],
       ['lib', 'gateway-session.ts'],
@@ -334,7 +264,7 @@ describe('the simplified UI keeps every existing capability reachable', () => {
   });
 });
 
-describe('Enterprise (Gateway) destinations for a form field', () => {
+describe('Gateway storage location helpers', () => {
   const dest = jest.requireActual(join(FRONTEND, 'lib', 'gateway-destinations.ts')) as {
     gatewayStorageRoots: (r: StorageRoot[]) => StorageRoot[];
     folderNameProblem: (n: string) => string | null;
@@ -347,15 +277,6 @@ describe('Enterprise (Gateway) destinations for a form field', () => {
   it('folder names the Gateway would refuse are caught before saving', () => {
     for (const bad of ['', ' ', '.', '..', 'a/b', 'a\\b', 'C:', 'x*', 'a|b']) expect(dest.folderNameProblem(bad)).not.toBeNull();
     expect(dest.folderNameProblem('Consent copies 2026')).toBeNull();
-  });
-  it('an existing folder record is reused rather than duplicated (the picker walks the parent chain)', () => {
-    const picker = readFileSync(join(FRONTEND, 'components', 'DestinationPicker.tsx'), 'utf8');
-    const confirm = picker.slice(picker.indexOf('async function confirmFolder'));
-    // Resolve-or-create per segment, matched on root + parent + name + active.
-    expect(confirm).toContain('existing.find(');
-    expect(confirm).toContain('f.parentFolderId === parentId');
-    expect(confirm).toContain("f.status === 'active'");
-    expect(confirm).toContain('parentId = leaf.id');
   });
 });
 
@@ -423,20 +344,14 @@ describe('removing a connected folder — what the customer sees and can do', ()
     expect(page).toContain('Removal pending');
   });
 
-  it('a form field whose destination was removed is flagged, not shown as connected', () => {
-    const form = readFileSync(join(FRONTEND, 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx'), 'utf8');
-    expect(form).toContain('Destination removed — choose another');
-    // It can only know that by also reading the removed locations.
-    expect(form).toContain('includeTombstoned=true');
-    expect(form).toContain('removedRootIds');
-  });
 });
 
 describe('the Submissions view shows storage delivery separately from the recorded consent', () => {
   const page = readFileSync(join(FRONTEND, 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx'), 'utf8');
-  it('renders a Storage column from deliveryState, beside the consent answers', () => {
+  it('renders a Vault column from deliveryState, beside the consent answers and the reference', () => {
     expect(page).toContain('<th>Consent (recorded)</th>');
-    expect(page).toContain('<th>Storage</th>');
+    expect(page).toContain('<th>Vault</th>');
+    expect(page).toContain('<th>Reference</th>');
     for (const state of ["'delivered'", "'partially_delivered'", "'failed'"]) expect(page).toContain(`case ${state}`);
   });
 });

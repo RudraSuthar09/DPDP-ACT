@@ -22,6 +22,11 @@ export interface PolicySeed {
   slaSeconds: number;
   ladder: EscalationLadderStep[];
   note: string;
+  /** Earlier PLATFORM seed values this seed replaces. When the version in
+   *  force is still one of them AND was seeded by the platform (no person set
+   *  it), a new version with this seed is appended — so a platform default
+   *  can be revised without ever overriding a deadline a person chose. */
+  supersedesSeconds?: number[];
 }
 
 /**
@@ -131,7 +136,13 @@ export class DeadlinePolicyService {
     return this.db.withTenant(async (client) => {
       let created = 0;
       for (const seed of seeds) {
-        if (await this.repo.findEffective(client, domain, seed.policyKey)) {
+        const current = await this.repo.findEffective(client, domain, seed.policyKey);
+        const staleSeed =
+          current !== null &&
+          (current.created_by ?? null) === null &&
+          current.sla_seconds !== seed.slaSeconds &&
+          (seed.supersedesSeconds ?? []).includes(current.sla_seconds);
+        if (current && !staleSeed) {
           continue;
         }
         await this.repo.insertVersion(client, {
@@ -139,7 +150,7 @@ export class DeadlinePolicyService {
           policyKey: seed.policyKey,
           slaSeconds: seed.slaSeconds,
           ladder: seed.ladder,
-          effectiveFrom: new Date(),
+          effectiveFrom: null,
           note: seed.note,
           // No acting user: the platform seeding a default is not a person
           // setting a policy, and attributing it to whoever happened to open the

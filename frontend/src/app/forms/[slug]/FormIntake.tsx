@@ -2,40 +2,13 @@
 
 import { useState } from 'react';
 import { formPortalFetch, FormPortalApiError } from '../../../lib/form-portal-api';
-import { apiFetch } from '../../../lib/api';
 import type { ConsentFormFileKind } from '@dpdp/shared';
 import { FileUploadField } from './FileUploadField';
-import {
-  getAdditionalStorageMapping,
-  getCentralStorageStatus,
-  findRootForFolder,
-  resolveCustomerFolder,
-  writeCustomerInformation,
-  writeFieldValueLocally,
-  writeFieldValueToAdditionalStorage,
-} from '../../../lib/central-storage';
-import type { CentralFsProvider } from '../../../lib/local-storage-provider';
-import { isElectronStorageAvailable } from '../../../lib/electron-storage';
-import { getStorageHandle, queryStorageHandlePermission } from '../../../lib/local-storage-handles';
-
-/**
- * Thrown when the consent grant WAS recorded server-side but writing the
- * customer's field data/documents to Central DPDP Storage failed (or the
- * store isn't available). Distinct from a submission failure so the UI can
- * be honest: "consent recorded, but data not saved locally" — never a bland
- * "Thank you" that falsely implies the documents were stored.
- */
-class StorageWriteError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'StorageWriteError';
-  }
-}
-
 interface PublicFormRow {
   consentPurposeId: string;
   label: string;
   noticeText: string;
+  legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
 }
 
 interface PublicFormField {
@@ -48,28 +21,37 @@ interface PublicFormField {
   /** 'file' fields only — which kinds this question accepts, and the cap. */
   allowedFileKinds: ConsentFormFileKind | null;
   maxFileBytes: number | null;
-  /** Whether this field's value is the raw identity hashed into subject_ref
-   *  and used to resolve/reuse the customer's Central DPDP Storage folder —
-   *  rendered exactly like any other field; nothing about the public form
-   *  singles it out for the visitor. */
-  isIdentifier: boolean;
-  /** Whether this field's value becomes the customer's human-readable
-   *  filesystem folder name — independent of isIdentifier; may be the same
-   *  field or a different one, or neither may be configured. */
-  isCustomerName: boolean;
+  /** The purpose this field is collected for. */
+  purposeLabel: string | null;
+}
+
+/** The standalone itemised notice (DPDP §5, Rules 3 and 9), built by the
+ *  backend from the form's own purposes, fields and published contacts. */
+export interface ItemisedNotice {
+  businessName: string | null;
+  purposes: Array<{
+    purposeId: string;
+    label: string;
+    legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+    description: string;
+    dataItems: string[];
+    retentionMonths: number | null;
+  }>;
+  contactItem: string;
+  contacts: {
+    dpo: { fullName: string; email: string } | null;
+    grievanceOfficer: { fullName: string; email: string } | null;
+  };
+  requestPortalPath: string | null;
+  withdrawalText: string;
+  boardComplaintText: string;
 }
 
 interface SubmitResponse {
+  /** The receipt reference shown to the person (e.g. CR-7K3M9QXA). */
+  consentRefId: string;
   submissionId: string;
   subjectRef: string;
-  /** The stable INTERNAL customer UUID (data_principals registry) — never
-   *  the subjectRef hash. This is what storage_mappings.entity_id (moduleKey
-   *  'data_principal') actually uses; the browser never derives it itself. */
-  customerId: string;
-  /** The customer's resolved display name (data_principals.display_name),
-   *  authoritative from the backend — the browser uses THIS for the local
-   *  folder name, never re-deriving it from the identifier's raw value. */
-  displayName: string | null;
   answers: Array<{ consentPurposeId: string; granted: boolean }>;
 }
 
@@ -80,19 +62,12 @@ interface ServerFieldValue {
 }
 
 /**
- * Builds the `fieldValues` sent alongside every hosted-link submission — now
- * ALWAYS built and sent (no hasServerStorage gate): the backend uses them for
- * whichever local-delivery path applies —
- *   - the synchronous Enterprise 'server'-provider write
- *     (EnterpriseStorageSyncService), unchanged; or
- *   - staging them (encrypted) on the submission delivery queue
- *     (SubmissionDeliveryService) for the tenant's own local delivery agent
- *     to pick up and write via CentralFsProvider/electronFsProvider — the
- *     case a customer filling this form on THEIR OWN device (with zero
- *     access to the tenant's local storage) requires.
- * Files are base64-encoded for JSON transit; decoded server-side back to the
- * original bytes, never re-encoded (I1's "original bytes, original filename"
- * discipline is unchanged, just moved server-side for both cases). */
+ * Builds the `fieldValues` sent with a hosted-link submission. The backend
+ * puts them (encrypted) into the vault record for the business's own Gateway,
+ * which writes them into the local vault; they are never stored centrally.
+ * Files are base64-encoded for JSON transit and decoded back to the original
+ * bytes by the Gateway.
+ */
 async function buildFieldValuesForSubmit(
   fields: PublicFormField[],
   textValues: Record<string, string>,
@@ -130,63 +105,43 @@ const ACCEPT: Record<'pdf' | 'excel', string> = {
 };
 
 /**
- * The interactive half of the hosted consent form. Renders EXACTLY the
- * fields the client configured — no hardcoded Name/Email/Phone. Two
- * INDEPENDENT designations a field may carry (the same field, or two
- * different ones, or neither): "Use as Customer Identifier" (its value
- * rides along as `identityValue`, feeding ConsentFormsService.submitLink()'s
- * subject_ref hash, I2 — no identifier configured means the submission is
- * legitimate but won't be recognised as a repeat customer) and "Use as
- * Customer Name" (its value rides along as `customerNameValue`, becoming
- * data_principals.display_name server-side — used ONLY to name the
- * filesystem folder, never for identity resolution).
- *
- * Field values now always ride along on submit (see
- * buildFieldValuesForSubmit) — the backend picks the right local-delivery
- * path (synchronous Enterprise write, or the submission delivery queue for
- * later pickup by the tenant's own agent). Central DPDP Storage dual-write (best-
- * effort, never blocks the confirmation screen): if THIS browser already
- * has Central DPDP Storage connected — true for a staff-operated device/
- * kiosk, essentially never true for a customer's own personal device — the
- * customer's own folder is resolved-or-created under Customers/, NAMED
- * using the backend's resolved `displayName` (never re-derived locally —
- * see writeLocallyIfConnected), reused on a repeat submission (never
- * duplicated — see central-storage.ts's resolveCustomerFolder), Customer
- * Information/ is written, then every field's value under Consent
- * Register/<template>/<field>/. If this browser is not connected, field
- * values are simply not recoverable later (they were never sent anywhere to
- * recover FROM) — only the consent grant itself, already durably recorded
- * server-side, is picked up by the Storage page's deferred sync sweep,
- * filed under the same customerId/displayName the backend already resolved
- * (data_principals — the SAME customer, never a duplicate folder, whichever
- * browser eventually does the writing).
+ * The interactive half of the hosted consent form: the itemised notice
+ * first, then the fixed contact input, the form's own fields, and one
+ * tick-box per optional (CONSENT) purpose. Submitting records consent and
+ * returns the consent reference shown on the receipt.
  */
 export function FormIntake({
   slug,
-  formId,
-  templateName,
-  retentionMonths,
   rows,
   fields,
+  notice,
+  formNoticeText,
+  captureChannel,
 }: {
   slug: string;
-  formId: string;
-  templateName: string;
-  retentionMonths: number | null;
   rows: PublicFormRow[];
   fields: PublicFormField[];
+  notice: ItemisedNotice;
+  formNoticeText: string | null;
+  captureChannel: 'WEB_LINK' | 'QR_DESK' | 'CA_ONBOARDING';
 }) {
+  // Step 1 is the standalone itemised notice; no tick-box is shown until the
+  // person has read it and chosen to continue.
+  const [step, setStep] = useState<'notice' | 'form'>('notice');
+  const [contact, setContact] = useState('');
+  const [localReference, setLocalReference] = useState('');
+  const [consentRefId, setConsentRefId] = useState<string | null>(null);
+  const consentRows = rows.filter((r) => r.legalBasis === 'CONSENT');
+  const requiredRows = rows.filter((r) => r.legalBasis !== 'CONSENT');
   const [granted, setGranted] = useState<Record<string, boolean>>({});
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [fieldFiles, setFieldFiles] = useState<Record<string, File>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  // Set when the consent was recorded but the local Central DPDP Storage write
-  // failed — surfaced on the confirmation screen instead of a bland success.
-  const [storageError, setStorageError] = useState<string | null>(null);
 
   function missingRequiredField(): string | null {
+    if (!contact.trim()) return 'Mobile number or email';
     for (const field of fields) {
       if (!field.required) continue;
       if (field.fieldType === 'text' && !fieldValues[field.id]?.trim()) return field.label;
@@ -195,114 +150,6 @@ export function FormIntake({
     return null;
   }
   const canSubmit = missingRequiredField() === null;
-
-  async function writeFieldsLocally(fs: CentralFsProvider, customerFolderName: string) {
-    for (const field of fields) {
-      const value: string | File | undefined = field.fieldType === 'text' ? fieldValues[field.id] : fieldFiles[field.id];
-      if (value === undefined || (typeof value === 'string' && !value.trim())) continue;
-
-      // CENTRAL write — REQUIRED. A failure here (e.g. the Electron IPC write
-      // to the configured folder failing) must NOT be swallowed: it is the
-      // whole point of the local-storage feature, so it propagates to the
-      // caller and is surfaced to the user. (Previously this was wrapped in an
-      // empty catch, which is exactly why field values/documents silently
-      // failed to appear on disk while the form still showed "Thank you".)
-      await writeFieldValueLocally(fs, customerFolderName, templateName, field.label, value);
-
-      // ADDITIONAL per-field storage — genuinely optional/best-effort; a
-      // failure here never blocks the central write above or another field.
-      try {
-        const mapping = await getAdditionalStorageMapping('consent_form_field', field.id);
-        if (!mapping) continue;
-        const resolved = await findRootForFolder(mapping.folderId);
-        if (!resolved) continue;
-        const additionalHandleRecord = await getStorageHandle(resolved.root.id);
-        if (additionalHandleRecord && (await queryStorageHandlePermission(additionalHandleRecord.handle)) === 'granted') {
-          await writeFieldValueToAdditionalStorage(additionalHandleRecord.handle, customerFolderName, value);
-        }
-      } catch {
-        // Additional storage is optional per field — never blocks anything else.
-      }
-    }
-  }
-
-  /**
-   * Persist the customer's field data + documents to Central DPDP Storage
-   * AFTER the consent grant has been recorded server-side.
-   *
-   * In the installed Electron product this is REQUIRED (the whole local-
-   * storage feature): getCentralStorageStatus() selects electronFsProvider()
-   * (native filesystem via preload → IPC → enterprise-storage.js), and the
-   * fieldValues/fieldFiles the customer entered — held here in the renderer —
-   * are written directly to the configured folder (e.g. D:\Enterprise testing
-   * old), never round-tripped through the backend. A failure or an
-   * unavailable store is raised as StorageWriteError so the caller can tell
-   * the user the truth instead of a bland "Thank you".
-   *
-   * In a plain browser (dev, no Electron bridge) with no connected storage,
-   * this stays the legitimate deferred-sync case — it returns quietly and the
-   * Storage page's sweep picks up the consent grant later.
-   */
-  async function writeToCentralStorage(response: SubmitResponse): Promise<void> {
-    const electron = isElectronStorageAvailable();
-
-    let central;
-    try {
-      central = await getCentralStorageStatus();
-    } catch (err) {
-      console.error('Central DPDP Storage status check failed:', err);
-      if (electron) {
-        throw new StorageWriteError(
-          'Your consent was recorded, but Central DPDP Storage could not be reached to save the customer’s data. Open the Storage page to check the configured folder, then resubmit.',
-        );
-      }
-      return; // browser/dev: nothing connected, deferred sync will handle it
-    }
-
-    if (central.status !== 'connected' || !central.fs || !central.root) {
-      if (electron) {
-        throw new StorageWriteError(
-          central.status === 'needs_reconnect'
-            ? 'Your consent was recorded, but the configured Central DPDP Storage folder is not reachable right now, so the customer’s data was not saved. Open Storage → Reconnect, then resubmit.'
-            : 'Your consent was recorded, but Central DPDP Storage is not configured, so the customer’s data was not saved. Configure it on the Storage page, then resubmit.',
-        );
-      }
-      return; // browser/dev deferred-sync case
-    }
-
-    try {
-      const displayNameHint = response.displayName?.trim() || `customer-${response.customerId.slice(0, 8)}`;
-      const customer = await resolveCustomerFolder(central.fs, central.root.id, response.customerId, displayNameHint);
-
-      await writeCustomerInformation(
-        central.fs,
-        customer.name,
-        {
-          customerId: response.customerId,
-          subjectRef: response.subjectRef,
-          displayName: response.displayName,
-          createdAt: new Date().toISOString(),
-        },
-        { templateName, retentionMonths },
-      );
-      await writeFieldsLocally(central.fs, customer.name);
-
-      // Best-effort bookkeeping: mark the submission locally-synced. Needs a
-      // staff session (MANAGE-gated); if absent it simply stays pending for
-      // the Storage page's sweep — never a reason to report a storage failure,
-      // since the actual field data is already written above.
-      await apiFetch(`/consent/forms/${formId}/submissions/${response.submissionId}/mark-synced`, { method: 'POST' }).catch(
-        () => undefined,
-      );
-    } catch (err) {
-      console.error('Central DPDP Storage write failed:', err);
-      throw new StorageWriteError(
-        `Your consent was recorded, but saving the customer’s data to Central DPDP Storage failed: ${
-          err instanceof Error ? err.message : 'unknown error'
-        }`,
-      );
-    }
-  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -314,42 +161,25 @@ export function FormIntake({
     setBusy(true);
     setError(null);
     try {
-      const identifierField = fields.find((f) => f.isIdentifier && f.fieldType === 'text');
-      const identityValue = identifierField ? fieldValues[identifierField.id]?.trim() || null : null;
-      const customerNameField = fields.find((f) => f.isCustomerName && f.fieldType === 'text');
-      const customerNameValue = customerNameField ? fieldValues[customerNameField.id]?.trim() || null : null;
-
-      // Always built and sent now — see buildFieldValuesForSubmit's header for
-      // why (the backend picks the right delivery path; this browser makes no
-      // assumption about which one applies).
       const submitFieldValues = await buildFieldValuesForSubmit(fields, fieldValues, fieldFiles);
 
       const response = await formPortalFetch<SubmitResponse>(`/forms/${encodeURIComponent(slug)}/submit`, {
         method: 'POST',
         body: {
-          identityValue: identityValue || undefined,
-          customerNameValue: customerNameValue || undefined,
-          answers: rows.map((r) => ({ consentPurposeId: r.consentPurposeId, granted: !!granted[r.consentPurposeId] })),
+          // Identity: the fixed contact input only (normalised + hashed
+          // server-side into the subject_key; never stored by DPDP).
+          contact: contact.trim(),
+          localReference: localReference.trim() || undefined,
+          captureChannel,
+          language: 'en',
+          noticeAcknowledged: true,
+          // Only optional (CONSENT) purposes are answers; unticked = not given.
+          answers: consentRows.map((r) => ({ consentPurposeId: r.consentPurposeId, granted: !!granted[r.consentPurposeId] })),
           fieldValues: submitFieldValues.length > 0 ? submitFieldValues : undefined,
         },
       });
-
-      // Consent is now durably recorded server-side. Persist the customer's
-      // field data + documents to Central DPDP Storage — AWAITED, so a failure
-      // is caught and shown, never silently swallowed while "Thank you" implies
-      // success. A StorageWriteError means the grant landed but the local write
-      // did not; anything else is a genuine submission failure.
-      try {
-        await writeToCentralStorage(response);
-        setDone(true);
-      } catch (storageErr) {
-        if (storageErr instanceof StorageWriteError) {
-          setStorageError(storageErr.message);
-          setDone(true); // the grant WAS recorded — show it, but with the warning, not a plain success
-        } else {
-          throw storageErr;
-        }
-      }
+      setConsentRefId(response.consentRefId);
+      setDone(true);
     } catch (err) {
       setError(err instanceof FormPortalApiError ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -358,18 +188,86 @@ export function FormIntake({
   }
 
   if (done) {
-    if (storageError) {
-      return (
-        <div>
-          <h2>Consent recorded</h2>
-          <div className="error">{storageError}</div>
-        </div>
-      );
-    }
+    const receipt = consentRefId && (
+      <p>
+        Your reference: <strong className="mono" data-testid="consent-ref-id">{consentRefId}</strong>
+        <br />
+        <span className="muted" style={{ fontSize: '0.85rem' }}>
+          Keep this to withdraw consent or make a request later
+          {notice.requestPortalPath ? (
+            <>
+              {' '}at <a href={notice.requestPortalPath}>our request portal</a>
+            </>
+          ) : null}
+          .
+        </span>
+      </p>
+    );
     return (
       <div>
         <h2>Thank you</h2>
         <p className="muted">Your choices have been recorded.</p>
+        {receipt}
+      </div>
+    );
+  }
+
+  if (step === 'notice') {
+    return (
+      <div data-testid="itemised-notice">
+        <h2>Before you continue: how we use your information</h2>
+        {notice.businessName && (
+          <p className="muted" style={{ marginTop: 0 }}>
+            {notice.businessName} explains below what it collects, why, and your rights.
+          </p>
+        )}
+        {notice.purposes.map((p) => (
+          <div key={p.purposeId} className="panel" style={{ padding: 12, marginBottom: 10 }}>
+            <strong>{p.label}</strong>{' '}
+            <span className={`badge ${p.legalBasis === 'CONSENT' ? 'info' : 'warning'}`}>
+              {p.legalBasis === 'CONSENT' ? 'Optional — only with your consent' : 'Needed for the service / by law'}
+            </span>
+            <p style={{ margin: '6px 0' }}>{p.description}</p>
+            {p.dataItems.length > 0 && (
+              <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                Information collected: {p.dataItems.join(', ')}
+              </p>
+            )}
+            {p.retentionMonths && (
+              <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>Kept for: {p.retentionMonths} months</p>
+            )}
+          </div>
+        ))}
+        <p className="muted" style={{ fontSize: '0.85rem' }}>Also collected for every purpose: {notice.contactItem}.</p>
+        <h3>Your rights</h3>
+        <p style={{ fontSize: '0.9rem' }}>{notice.withdrawalText}</p>
+        <p style={{ fontSize: '0.9rem' }}>
+          You can ask for a summary of your data, correction, erasure or to nominate someone
+          {notice.requestPortalPath ? (
+            <>
+              {' '}through <a href={notice.requestPortalPath}>our request portal</a>
+            </>
+          ) : null}
+          .
+        </p>
+        <p style={{ fontSize: '0.9rem' }}>{notice.boardComplaintText}</p>
+        <h3>Contact</h3>
+        <ul style={{ fontSize: '0.9rem' }}>
+          {notice.contacts.dpo && (
+            <li>
+              Data Protection Officer: {notice.contacts.dpo.fullName} — <a href={`mailto:${notice.contacts.dpo.email}`}>{notice.contacts.dpo.email}</a>
+            </li>
+          )}
+          {notice.contacts.grievanceOfficer && (
+            <li>
+              Grievance Officer: {notice.contacts.grievanceOfficer.fullName} —{' '}
+              <a href={`mailto:${notice.contacts.grievanceOfficer.email}`}>{notice.contacts.grievanceOfficer.email}</a>
+            </li>
+          )}
+        </ul>
+        <button className="primary" type="button" onClick={() => setStep('form')} data-testid="notice-continue">
+          I have read this — continue
+        </button>
       </div>
     );
   }
@@ -377,6 +275,26 @@ export function FormIntake({
   return (
     <form onSubmit={onSubmit}>
       {error && <div className="error">{error}</div>}
+      {formNoticeText && <p style={{ whiteSpace: 'pre-wrap' }}>{formNoticeText}</p>}
+
+      <div style={{ margin: '0.75em 0' }}>
+        <label htmlFor="contact">Mobile number or email *</label>
+        <input
+          id="contact"
+          value={contact}
+          onChange={(e) => setContact(e.target.value)}
+          required
+          autoComplete="tel"
+          placeholder="e.g. 98765 43210"
+        />
+        <span className="muted" style={{ fontSize: '0.8rem' }}>
+          Used only to identify you if you later withdraw consent or make a request.
+        </span>
+      </div>
+      <div style={{ margin: '0.75em 0' }}>
+        <label htmlFor="local-ref">Booking, folio or client code (optional)</label>
+        <input id="local-ref" value={localReference} onChange={(e) => setLocalReference(e.target.value)} maxLength={100} />
+      </div>
 
       {fields.map((field) =>
         field.fieldType === 'file' ? (
@@ -430,19 +348,37 @@ export function FormIntake({
         ),
       )}
 
-      <h3>Your choices</h3>
-      {rows.map((r) => (
-        <label key={r.consentPurposeId} style={{ display: 'block', margin: '0.75em 0' }}>
-          <input
-            type="checkbox"
-            style={{ width: 'auto', marginRight: 8 }}
-            checked={!!granted[r.consentPurposeId]}
-            onChange={(e) => setGranted((prev) => ({ ...prev, [r.consentPurposeId]: e.target.checked }))}
-          />
-          <strong>{r.label}</strong>
-          {r.noticeText && <span className="muted"> — {r.noticeText}</span>}
-        </label>
-      ))}
+      {requiredRows.length > 0 && (
+        <>
+          <h3>Needed for the service</h3>
+          {requiredRows.map((r) => (
+            <p key={r.consentPurposeId} style={{ margin: '0.5em 0' }} data-testid={`required-purpose-${r.consentPurposeId}`}>
+              <strong>{r.label}</strong>
+              {r.noticeText && <span className="muted"> — {r.noticeText}</span>}
+            </p>
+          ))}
+        </>
+      )}
+
+      {consentRows.length > 0 && (
+        <>
+          <h3>Your choices (optional)</h3>
+          {/* Each consent is a separate opt-in, unticked until the person ticks it. */}
+          {consentRows.map((r) => (
+            <label key={r.consentPurposeId} style={{ display: 'block', margin: '0.75em 0' }}>
+              <input
+                type="checkbox"
+                style={{ width: 'auto', marginRight: 8 }}
+                checked={!!granted[r.consentPurposeId]}
+                onChange={(e) => setGranted((prev) => ({ ...prev, [r.consentPurposeId]: e.target.checked }))}
+                data-testid={`consent-toggle-${r.consentPurposeId}`}
+              />
+              <strong>{r.label}</strong>
+              {r.noticeText && <span className="muted"> — {r.noticeText}</span>}
+            </label>
+          ))}
+        </>
+      )}
 
       <button className="primary" type="submit" disabled={busy || !canSubmit} style={{ marginTop: 16 }}>
         {busy ? 'Saving…' : 'Save my choices'}

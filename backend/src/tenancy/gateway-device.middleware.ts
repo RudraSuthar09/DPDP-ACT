@@ -27,6 +27,8 @@ export const GATEWAY_DEVICE_PATHS = new Set([
   // enrolled-device credential, four new device-facing routes.
   '/gateway/submissions/pending',
   '/gateway/submissions/claim',
+  // Withdrawal & erasure task loop (backend/src/modules/vault-tasks).
+  '/gateway/vault-tasks/claim',
   // Automatic folder registration: the agent reports a folder ITS OWN
   // administrator authorized and receives the DPDP record ids, so nobody
   // copies an id by hand (see modules/gateway-folders).
@@ -43,7 +45,7 @@ export const GATEWAY_DEVICE_PATHS = new Set([
  *  strings above — matched by prefix instead. Still exactly two routes,
  *  still device-only, still gated by the same verified device token. */
 function isSubmissionDeliveryActionPath(path: string): boolean {
-  return /^\/gateway\/submissions\/[^/]+\/(ack|fail)$/.test(path);
+  return /^\/gateway\/submissions\/[^/]+\/(ack|fail)$/.test(path) || /^\/gateway\/vault-tasks\/[^/]+\/(complete|fail)$/.test(path);
 }
 
 const DEVICE_TOKEN_HEADER = 'x-gateway-device-token';

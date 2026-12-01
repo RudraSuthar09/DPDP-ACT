@@ -67,8 +67,8 @@ export function GatewayStorageLocations({ canManage }: { canManage: boolean }) {
     <div className="panel" style={{ marginBottom: 16 }}>
       <h2 style={{ marginTop: 0 }}>Gateway storage locations</h2>
       <p className="muted" style={{ fontSize: '0.85rem' }}>
-        Folders inside your own network where DPDP may save <strong>copies</strong> of submitted consent-form fields.
-        Central DPDP Storage is still always used. For each location, a Gateway administrator opens{' '}
+        Folders inside your own network that the Gateway may write to (consent-form submissions themselves go to
+        the local vault). For each location, a Gateway administrator opens{' '}
         <strong>DPDP Gateway Setup → Manage sources</strong> on the Gateway computer, chooses the folder, picks{' '}
         <strong>Write</strong> (or Read and write), and pastes the storage location ID below. DPDP can only add new
         files there; it never changes or deletes existing ones.
