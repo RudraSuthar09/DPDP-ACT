@@ -33,8 +33,20 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
 
     env:
-      # Owner/admin connection — migrations (DDL) only.
-      DATABASE_URL: postgresql://dpdp:dpdp_ci@localhost:5432/dpdp_test
+      # The same role split as production (deploy/single-server): the service's
+      # `dpdp` user is only the cluster ADMIN; db-bootstrap uses it once to create
+      # dpdp_owner (owns the schema, runs migrations) and dpdp_app (runtime, RLS).
+      # Neither is a superuser or bypasses RLS — db-bootstrap refuses otherwise.
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: dpdp_test
+      DB_ADMIN_USER: dpdp
+      DB_ADMIN_PASSWORD: dpdp_ci
+      # Throwaway CI-only passwords (a disposable service container).
+      DPDP_OWNER_PASSWORD: dpdp_owner_ci_only
+      DPDP_APP_PASSWORD: dpdp_app_local_dev_only
+      # Owner connection — migrations (DDL) only, as in production.
+      DATABASE_URL: postgresql://dpdp_owner:dpdp_owner_ci_only@localhost:5432/dpdp_test
       # Runtime connection — the least-privilege, RLS-enforced role the migrations
       # create (dpdp_app). The isolation suite connects as this.
       APP_DATABASE_URL: postgresql://dpdp_app:dpdp_app_local_dev_only@localhost:5432/dpdp_test
@@ -67,6 +79,12 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # Create dpdp_owner + dpdp_app BEFORE migrating — the migrations reference
+      # dpdp_owner (default privileges, owner-only RLS policies). Same compiled
+      # script the production `db-bootstrap` service runs.
+      - name: Bootstrap database roles
+        run: node backend/dist/db-bootstrap.js
 
       - name: Run migrations
         run: pnpm --filter @dpdp/api exec node-pg-migrate up

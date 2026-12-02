@@ -138,7 +138,8 @@ describe('the picker is wired to the real Gateway and the existing APIs', () => 
 
     const admin = code('components/SourceAdministration.tsx');
     expect(admin).toMatch(
-      /className="primary"[^>]*onClick=\{\(\) => \{ setNotice\(null\); setPickerOpen\(true\); \}\}[^>]*>\s*Select files/,
+      // Whitespace-tolerant: Prettier may wrap the handler across lines.
+      /className="primary"[^>]*onClick=\{\(\) => \{\s*setNotice\(null\);\s*setPickerOpen\(true\);\s*\}\}[^>]*>\s*Select files/,
     );
   });
 });
