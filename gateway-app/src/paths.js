@@ -12,6 +12,10 @@ const path = require('node:path');
  * available (there is no installed runtime for the helper to use).
  */
 function resolveInstallLayout(execPath = process.execPath, appSrcDir = __dirname) {
+  // Windows path rules on every platform: this app (and its install layout)
+  // is Windows-only, and the default POSIX `path` on a Linux CI runner would
+  // not split 'C:\...\electron.exe' on backslashes. Same object on Windows.
+  const path = require('node:path').win32;
   const exeDir = path.dirname(execPath);
   const isInstalled =
     path.basename(exeDir).toLowerCase() === 'electron' &&

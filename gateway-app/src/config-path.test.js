@@ -62,7 +62,8 @@ check('any other location is treated as a development checkout, never as an inst
   assert.strictEqual(layout.installRoot, null);
   assert.strictEqual(
     layout.helperPath,
-    path.resolve('E:\\repo\\gateway-installer\\service\\elevated-helper.ps1'),
+    // Windows rules, as resolveInstallLayout uses (identical on Windows).
+    path.win32.resolve('E:\\repo\\gateway-installer\\service\\elevated-helper.ps1'),
   );
 });
 

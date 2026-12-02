@@ -11,7 +11,11 @@
 //     must match REQUEST_FILE_PATTERN (the helper enforces the same pattern).
 'use strict';
 
-const path = require('node:path');
+// Windows path rules, always: this builds a Windows-only (PowerShell/UAC)
+// command, so its paths must be judged as Windows paths on every platform —
+// including the Linux CI runner, where the default (POSIX) `path` would call
+// 'C:\...' relative. On Windows this is the same object as `path`.
+const path = require('node:path').win32;
 
 const ACTIONS = Object.freeze(['pair', 'add-source', 'authorize-folder', 'remove', 'restart']);
 const REQUEST_FILE_PATTERN = /^dpdp-gw-request-[0-9a-f]{32}\.json$/;
