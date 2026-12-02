@@ -90,11 +90,34 @@ function toStringRows(rowObjects: Record<string, unknown>[], columns: string[]):
 
 // --- real driver-backed clients (best effort; unverifiable without live DBs) --
 
+// The driver methods this file calls, typed narrowly. Each driver is loaded
+// dynamically (loadDriver), so results stay `unknown` and are narrowed at the
+// call site exactly as before.
+interface PgClientLike {
+  connect(): Promise<unknown>;
+  query(config: { text: string; values: unknown[] }): Promise<unknown>;
+  end(): Promise<unknown>;
+}
+interface MysqlConnectionLike {
+  execute(sql: string, params: unknown[]): Promise<unknown>;
+  end(): Promise<unknown>;
+}
+interface MssqlRequestLike {
+  input(name: string, value: unknown): unknown;
+  query(sql: string): Promise<unknown>;
+}
+interface MssqlPoolLike {
+  connect(): Promise<unknown>;
+  request(): MssqlRequestLike;
+  close(): Promise<unknown>;
+  connected?: boolean;
+}
+
 function postgresClient(conn: DbConnection): DbClient {
-  let client: { query: Function; end: Function } | null = null;
+  let client: PgClientLike | null = null;
   const connect = async () => {
     const pg = (await loadDriver('pg')) as {
-      Client: new (c: unknown) => { query: Function; end: Function; connect: Function };
+      Client: new (c: unknown) => PgClientLike;
     };
     const c = new pg.Client({
       host: conn.host,
@@ -134,10 +157,10 @@ function postgresClient(conn: DbConnection): DbClient {
 }
 
 function mysqlClient(conn: DbConnection): DbClient {
-  let client: { execute: Function; end: Function } | null = null;
+  let client: MysqlConnectionLike | null = null;
   const connect = async () => {
     const mysql = (await loadDriver('mysql2/promise')) as {
-      createConnection: (c: unknown) => Promise<{ execute: Function; end: Function }>;
+      createConnection: (c: unknown) => Promise<MysqlConnectionLike>;
     };
     return mysql.createConnection({
       host: conn.host,
@@ -175,10 +198,10 @@ function mysqlClient(conn: DbConnection): DbClient {
 }
 
 function sqlserverClient(conn: DbConnection): DbClient {
-  let pool: { request: Function; close: Function; connected?: boolean } | null = null;
+  let pool: MssqlPoolLike | null = null;
   const connect = async () => {
     const mssql = (await loadDriver('mssql')) as {
-      ConnectionPool: new (c: unknown) => { connect: Function; request: Function; close: Function };
+      ConnectionPool: new (c: unknown) => MssqlPoolLike;
     };
     const p = new mssql.ConnectionPool({
       server: conn.host,

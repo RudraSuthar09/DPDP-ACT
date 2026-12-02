@@ -41,8 +41,11 @@ export function vaultPath(root: string, ...segments: string[]): string {
 /** A file/folder name safe on Windows: no reserved characters, no dots-only,
  *  bounded length. Used only for names derived from user input (filenames). */
 export function safeName(name: string, fallback = 'file'): string {
-  const cleaned = name
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+  // Control characters (U+0000–U+001F) are replaced by a code-point check
+  // instead of a regex range (no-control-regex); same set, same result.
+  const cleaned = Array.from(name, (ch) => (ch.charCodeAt(0) <= 0x1f ? '_' : ch))
+    .join('')
+    .replace(/[<>:"/\\|?*]/g, '_')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/g, '')
