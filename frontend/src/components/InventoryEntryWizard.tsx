@@ -131,8 +131,8 @@ export function InventoryEntryWizard({
             <ReviewItem label="Storage location" value={fields.storageLocation} />
           </dl>
           <p className="muted" style={{ fontSize: '0.85rem' }}>
-            Next, you&apos;ll add at least one processing purpose (with its legal basis and retention
-            period) from the data element&apos;s page.
+            Next, you&apos;ll add at least one processing purpose (with its legal basis and
+            retention period) from the data element&apos;s page.
           </p>
         </>
       )}
@@ -148,7 +148,12 @@ export function InventoryEntryWizard({
           Back
         </button>
         {step === 'review' ? (
-          <button className="primary" type="button" disabled={busy} onClick={() => void handleSubmit()}>
+          <button
+            className="primary"
+            type="button"
+            disabled={busy}
+            onClick={() => void handleSubmit()}
+          >
             {busy ? 'Saving…' : submitLabel}
           </button>
         ) : (

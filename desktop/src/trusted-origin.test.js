@@ -53,17 +53,29 @@ test('rejects look-alikes, other schemes, ports and hosts', () => {
 });
 
 test('sender: top-level frame on the trusted origin is accepted', () => {
-  assert.equal(isTrustedSender({ senderFrame: { parent: null, url: 'https://app.hhgoa.work/settings' } }), true);
+  assert.equal(
+    isTrustedSender({ senderFrame: { parent: null, url: 'https://app.hhgoa.work/settings' } }),
+    true,
+  );
 });
 
 test('sender: iframe on the trusted origin is refused', () => {
   const top = { parent: null, url: 'https://app.hhgoa.work/' };
-  assert.equal(isTrustedSender({ senderFrame: { parent: top, url: 'https://app.hhgoa.work/embed' } }), false);
+  assert.equal(
+    isTrustedSender({ senderFrame: { parent: top, url: 'https://app.hhgoa.work/embed' } }),
+    false,
+  );
 });
 
 test('sender: other origins, missing frame or event are refused', () => {
-  assert.equal(isTrustedSender({ senderFrame: { parent: null, url: 'https://attacker.example/' } }), false);
-  assert.equal(isTrustedSender({ senderFrame: { parent: null, url: 'http://localhost:3000/' } }), false);
+  assert.equal(
+    isTrustedSender({ senderFrame: { parent: null, url: 'https://attacker.example/' } }),
+    false,
+  );
+  assert.equal(
+    isTrustedSender({ senderFrame: { parent: null, url: 'http://localhost:3000/' } }),
+    false,
+  );
   assert.equal(isTrustedSender({ senderFrame: null }), false);
   assert.equal(isTrustedSender({}), false);
   assert.equal(isTrustedSender(undefined), false);

@@ -23,15 +23,20 @@ export default function AdminUsersPage() {
   useEffect(() => {
     platformAdminFetch<{ admins: AdminSummary[] }>('/platform-admin/admins')
       .then((d) => setAdmins(d.admins))
-      .catch((err) => setError(err instanceof PlatformAdminApiError ? err.message : 'Could not load administrators.'));
+      .catch((err) =>
+        setError(
+          err instanceof PlatformAdminApiError ? err.message : 'Could not load administrators.',
+        ),
+      );
   }, []);
 
   return (
     <div>
       <h1>Admin users</h1>
       <p className="muted" style={{ marginTop: 0 }}>
-        Platform administrators. Every administrator has the same permissions. Accounts are created on the server
-        with <span className="mono">scripts/create-platform-admin.mjs</span>; there is no sign-up page.
+        Platform administrators. Every administrator has the same permissions. Accounts are created
+        on the server with <span className="mono">scripts/create-platform-admin.mjs</span>; there is
+        no sign-up page.
       </p>
       {error && (
         <p role="alert" style={{ color: 'var(--color-danger, #b91c1c)' }}>

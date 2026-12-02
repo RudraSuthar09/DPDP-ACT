@@ -13,7 +13,10 @@ describe('SubmissionDeliveryCipher', () => {
   const aad = 'submission-id-a';
 
   it('round-trips a staged payload (field values + a document)', () => {
-    const plaintext = Buffer.from(JSON.stringify({ fields: [{ label: 'Aadhaar', textValue: '1234-5678-9012' }] }), 'utf8');
+    const plaintext = Buffer.from(
+      JSON.stringify({ fields: [{ label: 'Aadhaar', textValue: '1234-5678-9012' }] }),
+      'utf8',
+    );
     const { ciphertext, iv, authTag } = cipher.encrypt(plaintext, aad);
     expect(cipher.decrypt(ciphertext, iv, authTag, aad).equals(plaintext)).toBe(true);
   });
@@ -46,7 +49,9 @@ describe('SubmissionDeliveryCipher', () => {
   });
 
   it('requires exactly a 32-byte base64 key', () => {
-    expect(() => new SubmissionDeliveryCipher(configWith(randomBytes(16).toString('base64')))).toThrow(/32 bytes/);
+    expect(
+      () => new SubmissionDeliveryCipher(configWith(randomBytes(16).toString('base64'))),
+    ).toThrow(/32 bytes/);
     expect(() => new SubmissionDeliveryCipher(configWith(undefined))).toThrow(/required/);
   });
 });

@@ -67,7 +67,9 @@ export default function DashboardPage() {
         { method: 'POST' },
       );
     } catch (err) {
-      setBundleError(err instanceof ApiError ? err.message : 'Could not export the evidence bundle.');
+      setBundleError(
+        err instanceof ApiError ? err.message : 'Could not export the evidence bundle.',
+      );
     } finally {
       setExportingBundle(false);
     }
@@ -116,7 +118,14 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          gap: 12,
+        }}
+      >
         <div>
           <h1>Dashboard</h1>
           <p className="muted">Where things stand across every module, at a glance.</p>
@@ -148,7 +157,11 @@ export default function DashboardPage() {
         <StatTile
           label="Categories mapped"
           value={summary?.inventory.categories}
-          sub={summary ? `${summary.inventory.elements} data element${summary.inventory.elements === 1 ? '' : 's'}` : undefined}
+          sub={
+            summary
+              ? `${summary.inventory.elements} data element${summary.inventory.elements === 1 ? '' : 's'}`
+              : undefined
+          }
           loading={loadingSummary}
           href="/inventory"
         />
@@ -242,5 +255,11 @@ function StatTile({
       {sub && <div className="stat-sub">{sub}</div>}
     </div>
   );
-  return href ? <Link href={href} style={{ color: 'inherit' }}>{body}</Link> : body;
+  return href ? (
+    <Link href={href} style={{ color: 'inherit' }}>
+      {body}
+    </Link>
+  ) : (
+    body
+  );
 }

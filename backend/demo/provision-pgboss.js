@@ -19,16 +19,26 @@ const superUrl =
   `@${env.POSTGRES_HOST}:${env.POSTGRES_PORT}/${env.POSTGRES_DB}?sslmode=no-verify`;
 
 // The owner role name, parsed out of DATABASE_URL (strip the Supabase ".project" suffix).
-const ownerFull = decodeURIComponent(new URL(env.DATABASE_URL.replace('postgresql://', 'http://')).username);
+const ownerFull = decodeURIComponent(
+  new URL(env.DATABASE_URL.replace('postgresql://', 'http://')).username,
+);
 const ownerRole = ownerFull.split('.')[0]; // dpdp_owner
 
 (async () => {
   const c = new Client({ connectionString: superUrl, ssl: { rejectUnauthorized: false } });
   await c.connect();
-  console.log('Connected as superuser:', (await c.query('select current_user')).rows[0].current_user);
+  console.log(
+    'Connected as superuser:',
+    (await c.query('select current_user')).rows[0].current_user,
+  );
   await c.query(`GRANT CREATE ON DATABASE ${env.POSTGRES_DB} TO ${ownerRole}`);
   await c.query(`CREATE SCHEMA IF NOT EXISTS pgboss AUTHORIZATION ${ownerRole}`);
   await c.query(`GRANT ALL ON SCHEMA pgboss TO ${ownerRole}`);
-  console.log(`Granted CREATE on ${env.POSTGRES_DB} and provisioned schema pgboss (owner ${ownerRole}).`);
+  console.log(
+    `Granted CREATE on ${env.POSTGRES_DB} and provisioned schema pgboss (owner ${ownerRole}).`,
+  );
   await c.end();
-})().catch((e) => { console.error('PROVISION FAILED:', e.message); process.exit(1); });
+})().catch((e) => {
+  console.error('PROVISION FAILED:', e.message);
+  process.exit(1);
+});

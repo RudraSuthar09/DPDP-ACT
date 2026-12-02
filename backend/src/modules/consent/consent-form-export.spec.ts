@@ -57,7 +57,7 @@ describe('rendering the spreadsheet', () => {
     ],
   };
 
-  it('has one row per submission, with headers from the form\'s own labels', async () => {
+  it("has one row per submission, with headers from the form's own labels", async () => {
     const rows = await readSheet(await renderSubmissionsXlsx(base));
     const header = rows[3]!;
     expect(header[0]).toBe('Submitted at');
@@ -145,7 +145,7 @@ describe('rendering the spreadsheet', () => {
       ...base,
       formName: 'Guest "check-in" <2026> & co',
       fields: [{ label: 'Name =SUM(A1:A9) ü 😀', isFile: false }],
-      submissions: [{ ...base.submissions[0]!, customerName: 'O\'Brien <script>' }],
+      submissions: [{ ...base.submissions[0]!, customerName: "O'Brien <script>" }],
     });
     const rows = await readSheet(buffer);
     expect(rows[3]!.join(' ')).toContain('=SUM(A1:A9)');
@@ -178,7 +178,9 @@ describe('the download filename', () => {
   });
 
   it('falls back to a usable name when the form name has nothing usable in it', () => {
-    expect(exportFilename('«»', new Date('2026-11-01T00:00:00Z'))).toBe('consent-form submissions 2026-11-01.xlsx');
+    expect(exportFilename('«»', new Date('2026-11-01T00:00:00Z'))).toBe(
+      'consent-form submissions 2026-11-01.xlsx',
+    );
   });
 });
 
@@ -205,6 +207,8 @@ describe('ConsentFormExportService.renderXlsx', () => {
   it('generating an export writes nothing to the submissions it reads', async () => {
     // The repository stub exposes no write method at all; a render that tried
     // to mutate anything would throw.
-    await expect(service().renderXlsx(FORM)).resolves.toMatchObject({ filename: expect.stringContaining('.xlsx') });
+    await expect(service().renderXlsx(FORM)).resolves.toMatchObject({
+      filename: expect.stringContaining('.xlsx'),
+    });
   });
 });

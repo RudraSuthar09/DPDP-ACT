@@ -54,15 +54,22 @@ describe('UNIT postgresTlsOptions', () => {
   });
 
   it('never produces an option that relaxes verification', () => {
-    for (const o of [postgresTlsOptions(conn(1, { ssl: true })), postgresTlsOptions(conn(1, { ssl: true, sslCa: ['x'] }))]) {
-      expect(Object.keys(o ?? {})).toEqual(expect.not.arrayContaining(['rejectUnauthorized', 'checkServerIdentity', 'servername']));
+    for (const o of [
+      postgresTlsOptions(conn(1, { ssl: true })),
+      postgresTlsOptions(conn(1, { ssl: true, sslCa: ['x'] })),
+    ]) {
+      expect(Object.keys(o ?? {})).toEqual(
+        expect.not.arrayContaining(['rejectUnauthorized', 'checkServerIdentity', 'servername']),
+      );
     }
   });
 });
 
 describe('GUARD db-client.ts', () => {
   it('contains no rejectUnauthorized / checkServerIdentity override for any driver', () => {
-    const src = readFileSync(path.join(__dirname, 'db-client.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    const src = readFileSync(path.join(__dirname, 'db-client.ts'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '');
     expect(src).not.toContain('rejectUnauthorized');
     expect(src).not.toContain('checkServerIdentity');
   });
@@ -71,16 +78,33 @@ describe('GUARD db-client.ts', () => {
 describe('UNIT source configuration', () => {
   it('accepts sslCaFile with ssl:true and keeps it through parsing', () => {
     const [s] = parseSourceConfigEntries(
-      [{ sourceId: 'pg', kind: 'postgresql', connection: { host: 'h', port: 5432, user: 'u', password: 'p', database: 'd', ssl: true, sslCaFile: 'pg-ca.pem' } }],
+      [
+        {
+          sourceId: 'pg',
+          kind: 'postgresql',
+          connection: {
+            host: 'h',
+            port: 5432,
+            user: 'u',
+            password: 'p',
+            database: 'd',
+            ssl: true,
+            sslCaFile: 'pg-ca.pem',
+          },
+        },
+      ],
       'test',
     );
     expect(s!.connection).toMatchObject({ ssl: true, sslCaFile: 'pg-ca.pem' });
   });
 
   it('rejects sslCaFile without ssl:true, and an empty sslCaFile', () => {
-    const bad = (connection: object) => () => parseSourceConfigEntries([{ sourceId: 'pg', kind: 'postgresql', connection }], 'test');
+    const bad = (connection: object) => () =>
+      parseSourceConfigEntries([{ sourceId: 'pg', kind: 'postgresql', connection }], 'test');
     expect(bad({ host: 'h', port: 1, sslCaFile: 'x.pem' })).toThrow(/requires "ssl": true/);
-    expect(bad({ host: 'h', port: 1, ssl: false, sslCaFile: 'x.pem' })).toThrow(/requires "ssl": true/);
+    expect(bad({ host: 'h', port: 1, ssl: false, sslCaFile: 'x.pem' })).toThrow(
+      /requires "ssl": true/,
+    );
     expect(bad({ host: 'h', port: 1, ssl: true, sslCaFile: '  ' })).toThrow(/non-empty/);
   });
 
@@ -88,8 +112,24 @@ describe('UNIT source configuration', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'dpdp-pgsrc-'));
     try {
       const file = path.join(dir, 'sources.json');
-      const protector = { scheme: 'mock', protect: (p: string) => Buffer.from(p).toString('hex'), unprotect: (d: string) => Buffer.from(d, 'hex').toString() };
-      const src = { sourceId: 'pg', kind: 'postgresql' as const, connection: { host: 'db.corp', port: 5432, user: 'u', password: PASSWORD, database: 'd', ssl: true, sslCaFile: 'pg-ca.pem' } };
+      const protector = {
+        scheme: 'mock',
+        protect: (p: string) => Buffer.from(p).toString('hex'),
+        unprotect: (d: string) => Buffer.from(d, 'hex').toString(),
+      };
+      const src = {
+        sourceId: 'pg',
+        kind: 'postgresql' as const,
+        connection: {
+          host: 'db.corp',
+          port: 5432,
+          user: 'u',
+          password: PASSWORD,
+          database: 'd',
+          ssl: true,
+          sslCaFile: 'pg-ca.pem',
+        },
+      };
       writeSourcesFile(file, [src], protector);
       const raw = readFileSync(file, 'utf8');
       expect(raw).not.toContain(PASSWORD);
@@ -101,7 +141,16 @@ describe('UNIT source configuration', () => {
   });
 
   it('never accepts runtime-only sslCa from configuration', () => {
-    const [s] = parseSourceConfigEntries([{ sourceId: 'pg', kind: 'postgresql', connection: { host: 'h', port: 1, ssl: true, sslCa: ['EVIL-CA'] } }], 'test');
+    const [s] = parseSourceConfigEntries(
+      [
+        {
+          sourceId: 'pg',
+          kind: 'postgresql',
+          connection: { host: 'h', port: 1, ssl: true, sslCa: ['EVIL-CA'] },
+        },
+      ],
+      'test',
+    );
     expect(s!.connection!.sslCa).toBeUndefined();
   });
 });
@@ -122,19 +171,38 @@ describe('UNIT resolveSourceTls (CA file location and content rules)', () => {
   const source = (sslCaFile: string, extra: object = {}) => ({
     sourceId: 'pg',
     kind: 'postgresql' as const,
-    connection: { host: 'h', port: 5432, user: 'u', password: PASSWORD, database: 'd', ssl: true, sslCaFile },
+    connection: {
+      host: 'h',
+      port: 5432,
+      user: 'u',
+      password: PASSWORD,
+      database: 'd',
+      ssl: true,
+      sslCaFile,
+    },
     ...extra,
   });
 
   it('loads the CA for the read and the write connection', () => {
-    const r = resolveSourceTls([source('pg-ca.pem', { writeConnection: { ...source('pg-ca.pem').connection } })], cfg);
+    const r = resolveSourceTls(
+      [source('pg-ca.pem', { writeConnection: { ...source('pg-ca.pem').connection } })],
+      cfg,
+    );
     expect(r.rejected).toBe(0);
     expect(r.sources[0]!.connection!.sslCa).toHaveLength(1);
     expect(r.sources[0]!.writeConnection!.sslCa).toHaveLength(1);
   });
 
   it('leaves out (fails closed) a source whose CA file is outside the config dir, missing, or not a CA â€” messages carry no password or path', () => {
-    const r = resolveSourceTls([source('../outside.pem'), source('missing.pem'), source('leaf.pem'), { sourceId: 'csv', kind: 'csv' as const, roots: ['/x'] }], cfg);
+    const r = resolveSourceTls(
+      [
+        source('../outside.pem'),
+        source('missing.pem'),
+        source('leaf.pem'),
+        { sourceId: 'csv', kind: 'csv' as const, roots: ['/x'] },
+      ],
+      cfg,
+    );
     expect(r.rejected).toBe(3);
     expect(r.sources.map((s) => s.sourceId)).toEqual(['csv']);
     expect(r.messages.join('\n')).toMatch(/inside the Gateway config directory/);
@@ -163,19 +231,31 @@ describe('INTEGRATION real pg driver + real TLS against a SIMULATED PostgreSQL s
 
   it('trusted certificate via a custom CA (sslCa): connects over TLS and runs the query', async () => {
     const pg = await start({ tls: 'localhost' });
-    await expect(selectOne(conn(pg.port, { ssl: true, sslCa: [TEST_CA] }))).resolves.toEqual({ columns: ['ok'], rows: [['1']] });
-    expect(pg).toMatchObject({ sslRequests: 1, tlsStartups: 1, plaintextStartups: 0, queries: ['SELECT 1 AS ok'] });
+    await expect(selectOne(conn(pg.port, { ssl: true, sslCa: [TEST_CA] }))).resolves.toEqual({
+      columns: ['ok'],
+      rows: [['1']],
+    });
+    expect(pg).toMatchObject({
+      sslRequests: 1,
+      tlsStartups: 1,
+      plaintextStartups: 0,
+      queries: ['SELECT 1 AS ok'],
+    });
   });
 
   it('trusted certificate when connecting by IP address (checked against the IP SAN)', async () => {
     const pg = await start({ tls: 'localhost' });
-    await expect(selectOne(conn(pg.port, { host: '127.0.0.1', ssl: true, sslCa: [TEST_CA] }))).resolves.toMatchObject({ rows: [['1']] });
+    await expect(
+      selectOne(conn(pg.port, { host: '127.0.0.1', ssl: true, sslCa: [TEST_CA] })),
+    ).resolves.toMatchObject({ rows: [['1']] });
   });
 
   it('untrusted certificate (CA not configured; only public roots trusted) is REJECTED before any startup message', async () => {
     const pg = await start({ tls: 'localhost' });
     const err = await failureOf(conn(pg.port, { ssl: true }));
-    expect(err.code).toMatch(/^(SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT_LOCALLY)$/);
+    expect(err.code).toMatch(
+      /^(SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT_LOCALLY)$/,
+    );
     expect(pg.tlsStartups + pg.plaintextStartups).toBe(0);
   });
 
@@ -214,7 +294,11 @@ describe('INTEGRATION real pg driver + real TLS against a SIMULATED PostgreSQL s
 
   it('through the connector, a TLS rejection surfaces only as a sanitized code (no host, no password, no driver text)', async () => {
     const pg = await start({ tls: 'wrong-host' });
-    const connector = new DatabaseConnector(dialectFor('postgresql')!, () => realDbClientFactory('postgresql', conn(pg.port, { ssl: true, sslCa: [TEST_CA] })), 10_000);
+    const connector = new DatabaseConnector(
+      dialectFor('postgresql')!,
+      () => realDbClientFactory('postgresql', conn(pg.port, { ssl: true, sslCa: [TEST_CA] })),
+      10_000,
+    );
     let err: (Error & { code?: string }) | undefined;
     try {
       await connector.discover();
@@ -222,6 +306,8 @@ describe('INTEGRATION real pg driver + real TLS against a SIMULATED PostgreSQL s
       err = e as Error & { code?: string };
     }
     expect(err?.code).toBe('PERMISSION_DENIED');
-    expect(`${err?.message} ${JSON.stringify(err)}`).not.toMatch(new RegExp(`${PASSWORD}|wrong\\.example|localhost|${pg.port}`));
+    expect(`${err?.message} ${JSON.stringify(err)}`).not.toMatch(
+      new RegExp(`${PASSWORD}|wrong\\.example|localhost|${pg.port}`),
+    );
   });
 });

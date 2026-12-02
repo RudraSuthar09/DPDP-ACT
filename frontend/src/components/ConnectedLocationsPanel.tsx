@@ -31,7 +31,10 @@ export function ConnectedLocationsPanel({
   roots: StorageRoot[];
   availability?: AvailabilityInputs;
 }) {
-  const locations = useMemo(() => connectedLocations(sources, roots, availability ?? {}), [sources, roots, availability]);
+  const locations = useMemo(
+    () => connectedLocations(sources, roots, availability ?? {}),
+    [sources, roots, availability],
+  );
   const readable = locations.filter((l) => l.capability === 'read').length;
   const writable = locations.filter((l) => l.capability === 'write').length;
 
@@ -39,14 +42,15 @@ export function ConnectedLocationsPanel({
     <div className="panel" style={{ marginBottom: 16 }}>
       <h2 style={{ marginTop: 0 }}>Connected locations</h2>
       <p className="muted" style={{ fontSize: '0.85rem' }}>
-        Everything this organisation has authorized DPDP to use: {readable} to read from, {writable} to write to. Reading
-        and writing are granted separately, on the Gateway computer in <strong>DPDP Gateway Setup → Manage sources</strong>
-        {' '}— DPDP can never give itself access to a folder.
+        Everything this organisation has authorized DPDP to use: {readable} to read from, {writable}{' '}
+        to write to. Reading and writing are granted separately, on the Gateway computer in{' '}
+        <strong>DPDP Gateway Setup → Manage sources</strong> — DPDP can never give itself access to
+        a folder.
       </p>
       {locations.length === 0 ? (
         <p className="muted" style={{ fontSize: '0.85rem', margin: 0 }}>
-          No locations are connected yet. Pair the DPDP Gateway below, then authorize a folder, file, or database in
-          Gateway Setup.
+          No locations are connected yet. Pair the DPDP Gateway below, then authorize a folder,
+          file, or database in Gateway Setup.
         </p>
       ) : (
         <div className="table-wrap">
@@ -67,7 +71,9 @@ export function ConnectedLocationsPanel({
                   <td className="muted">{l.detail}</td>
                   <td className="muted">{viaLabel(l.via)}</td>
                   <td>
-                    <span className={`badge ${l.capability === 'read' ? 'info' : 'warning'}`}>{capabilityLabel(l.capability)}</span>
+                    <span className={`badge ${l.capability === 'read' ? 'info' : 'warning'}`}>
+                      {capabilityLabel(l.capability)}
+                    </span>
                   </td>
                   <td>
                     <span

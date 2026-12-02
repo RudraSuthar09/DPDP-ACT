@@ -19,6 +19,10 @@ import { PlatformAdminRepository } from './platform-admin.repository';
 @Module({
   imports: [LicensingModule],
   controllers: [PlatformAdminController],
-  providers: [PlatformAdminService, PlatformAdminRepository, { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher }],
+  providers: [
+    PlatformAdminService,
+    PlatformAdminRepository,
+    { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher },
+  ],
 })
 export class PlatformAdminModule {}

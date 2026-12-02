@@ -83,7 +83,9 @@ function withTimeout<T>(p: Promise<T>, timeoutMs: number, onTimeout: () => void)
 }
 
 function toStringRows(rowObjects: Record<string, unknown>[], columns: string[]): string[][] {
-  return rowObjects.map((r) => columns.map((c) => (r[c] === null || r[c] === undefined ? '' : String(r[c]))));
+  return rowObjects.map((r) =>
+    columns.map((c) => (r[c] === null || r[c] === undefined ? '' : String(r[c]))),
+  );
 }
 
 // --- real driver-backed clients (best effort; unverifiable without live DBs) --
@@ -91,8 +93,17 @@ function toStringRows(rowObjects: Record<string, unknown>[], columns: string[]):
 function postgresClient(conn: DbConnection): DbClient {
   let client: { query: Function; end: Function } | null = null;
   const connect = async () => {
-    const pg = (await loadDriver('pg')) as { Client: new (c: unknown) => { query: Function; end: Function; connect: Function } };
-    const c = new pg.Client({ host: conn.host, port: conn.port, user: conn.user, password: conn.password, database: conn.database, ssl: postgresTlsOptions(conn) });
+    const pg = (await loadDriver('pg')) as {
+      Client: new (c: unknown) => { query: Function; end: Function; connect: Function };
+    };
+    const c = new pg.Client({
+      host: conn.host,
+      port: conn.port,
+      user: conn.user,
+      password: conn.password,
+      database: conn.database,
+      ssl: postgresTlsOptions(conn),
+    });
     await c.connect();
     return c;
   };
@@ -100,7 +111,10 @@ function postgresClient(conn: DbConnection): DbClient {
     async query(sql, params, opts) {
       if (!client) client = await connect();
       const run = (async () => {
-        const res = (await client!.query({ text: sql, values: params })) as { fields?: { name: string }[]; rows: Record<string, unknown>[] };
+        const res = (await client!.query({ text: sql, values: params })) as {
+          fields?: { name: string }[];
+          rows: Record<string, unknown>[];
+        };
         const columns = (res.fields ?? []).map((f) => f.name);
         return { columns, rows: toStringRows(res.rows ?? [], columns) };
       })();
@@ -122,14 +136,26 @@ function postgresClient(conn: DbConnection): DbClient {
 function mysqlClient(conn: DbConnection): DbClient {
   let client: { execute: Function; end: Function } | null = null;
   const connect = async () => {
-    const mysql = (await loadDriver('mysql2/promise')) as { createConnection: (c: unknown) => Promise<{ execute: Function; end: Function }> };
-    return mysql.createConnection({ host: conn.host, port: conn.port, user: conn.user, password: conn.password, database: conn.database, ssl: conn.ssl ? {} : undefined });
+    const mysql = (await loadDriver('mysql2/promise')) as {
+      createConnection: (c: unknown) => Promise<{ execute: Function; end: Function }>;
+    };
+    return mysql.createConnection({
+      host: conn.host,
+      port: conn.port,
+      user: conn.user,
+      password: conn.password,
+      database: conn.database,
+      ssl: conn.ssl ? {} : undefined,
+    });
   };
   return {
     async query(sql, params, opts) {
       if (!client) client = await connect();
       const run = (async () => {
-        const [rows, fields] = (await client!.execute(sql, params)) as [Record<string, unknown>[], { name: string }[]];
+        const [rows, fields] = (await client!.execute(sql, params)) as [
+          Record<string, unknown>[],
+          { name: string }[],
+        ];
         const columns = (fields ?? []).map((f) => f.name);
         return { columns, rows: toStringRows(Array.isArray(rows) ? rows : [], columns) };
       })();
@@ -151,7 +177,9 @@ function mysqlClient(conn: DbConnection): DbClient {
 function sqlserverClient(conn: DbConnection): DbClient {
   let pool: { request: Function; close: Function; connected?: boolean } | null = null;
   const connect = async () => {
-    const mssql = (await loadDriver('mssql')) as { ConnectionPool: new (c: unknown) => { connect: Function; request: Function; close: Function } };
+    const mssql = (await loadDriver('mssql')) as {
+      ConnectionPool: new (c: unknown) => { connect: Function; request: Function; close: Function };
+    };
     const p = new mssql.ConnectionPool({
       server: conn.host,
       port: conn.port,
@@ -171,7 +199,9 @@ function sqlserverClient(conn: DbConnection): DbClient {
         params.forEach((v, i) => request.input(`p${i + 1}`, v));
         // mssql's recordset carries a `.columns` map; typed loosely here.
         const res = (await request.query(sql)) as { recordset?: unknown };
-        const rowset = (res.recordset ?? []) as Record<string, unknown>[] & { columns?: Record<string, unknown> };
+        const rowset = (res.recordset ?? []) as Record<string, unknown>[] & {
+          columns?: Record<string, unknown>;
+        };
         const columns = rowset.columns ? Object.keys(rowset.columns) : Object.keys(rowset[0] ?? {});
         return { columns, rows: toStringRows([...rowset], columns) };
       })();

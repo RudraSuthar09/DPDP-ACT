@@ -57,7 +57,9 @@ describe('logger — leveled, structured, secret-redacting (Phase 1)', () => {
   });
 
   it('(Phase 4) redacts proxy/URL user info and Authorization / Proxy-Authorization values', () => {
-    const out = redactSecrets('HTTPS_PROXY=http://svc:Pr0xy-PW@proxy.corp:8080 failed; https://u@h.example/x');
+    const out = redactSecrets(
+      'HTTPS_PROXY=http://svc:Pr0xy-PW@proxy.corp:8080 failed; https://u@h.example/x',
+    );
     expect(out).not.toContain('Pr0xy-PW');
     expect(out).not.toContain('svc:');
     expect(out).toContain('http://[REDACTED]@proxy.corp:8080');

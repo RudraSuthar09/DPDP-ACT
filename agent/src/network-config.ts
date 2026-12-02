@@ -57,7 +57,13 @@ export interface ProxySettings {
   warnings: readonly string[];
 }
 
-const DIRECT: ProxySettings = { source: 'none', httpProxy: null, httpsProxy: null, noProxy: [], warnings: [] };
+const DIRECT: ProxySettings = {
+  source: 'none',
+  httpProxy: null,
+  httpsProxy: null,
+  noProxy: [],
+  warnings: [],
+};
 
 const MAX_CREDENTIAL_LENGTH = 1024;
 
@@ -66,7 +72,10 @@ const MAX_CREDENTIAL_LENGTH = 1024;
  * '"proxy.url" in config.json' or 'HTTPS_PROXY'); the value itself is never
  * included. A scheme-less "host:port" is treated as http:// (curl's rule).
  */
-export function parseProxyUrl(raw: string, opts: { label: string; allowCredentials: boolean }): ProxyEndpoint {
+export function parseProxyUrl(
+  raw: string,
+  opts: { label: string; allowCredentials: boolean },
+): ProxyEndpoint {
   const trimmed = raw.trim();
   if (!trimmed) throw new AgentConfigError(`${opts.label} is empty.`);
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
@@ -75,14 +84,20 @@ export function parseProxyUrl(raw: string, opts: { label: string; allowCredentia
   try {
     u = new URL(withScheme);
   } catch {
-    throw new AgentConfigError(`${opts.label} is not a valid proxy URL. Use http://host:port or https://host:port.`);
+    throw new AgentConfigError(
+      `${opts.label} is not a valid proxy URL. Use http://host:port or https://host:port.`,
+    );
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-    throw new AgentConfigError(`${opts.label} must use http:// or https://. SOCKS and other proxy types are not supported.`);
+    throw new AgentConfigError(
+      `${opts.label} must use http:// or https://. SOCKS and other proxy types are not supported.`,
+    );
   }
   if (!u.hostname) throw new AgentConfigError(`${opts.label} has no host name.`);
   if ((u.pathname && u.pathname !== '/') || u.search || u.hash) {
-    throw new AgentConfigError(`${opts.label} must be just scheme://host:port, with no path, query or fragment.`);
+    throw new AgentConfigError(
+      `${opts.label} must be just scheme://host:port, with no path, query or fragment.`,
+    );
   }
 
   let credentials: ProxyCredentials | null = null;
@@ -109,12 +124,21 @@ export function parseProxyUrl(raw: string, opts: { label: string; allowCredentia
 }
 
 /** Basic authentication only: the user name must not contain ':' (RFC 7617). */
-export function validateProxyCredentials(c: { username: unknown; password: unknown }, label: string): ProxyCredentials {
-  if (typeof c.username !== 'string' || c.username.length === 0 || c.username.length > MAX_CREDENTIAL_LENGTH) {
+export function validateProxyCredentials(
+  c: { username: unknown; password: unknown },
+  label: string,
+): ProxyCredentials {
+  if (
+    typeof c.username !== 'string' ||
+    c.username.length === 0 ||
+    c.username.length > MAX_CREDENTIAL_LENGTH
+  ) {
     throw new AgentConfigError(`${label}: the proxy user name must be a non-empty string.`);
   }
   if (c.username.includes(':')) {
-    throw new AgentConfigError(`${label}: the proxy user name must not contain ':' (Basic authentication).`);
+    throw new AgentConfigError(
+      `${label}: the proxy user name must not contain ':' (Basic authentication).`,
+    );
   }
   if (typeof c.password !== 'string' || c.password.length > MAX_CREDENTIAL_LENGTH) {
     throw new AgentConfigError(`${label}: the proxy password must be a string.`);
@@ -127,11 +151,13 @@ export function validateProxyCredentials(c: { username: unknown; password: unkno
 
 function parsePort(raw: string, label: string): number {
   const n = Number(raw);
-  if (!/^\d{1,5}$/.test(raw) || n < 1 || n > 65535) throw new AgentConfigError(`${label} contains an entry with an invalid port.`);
+  if (!/^\d{1,5}$/.test(raw) || n < 1 || n > 65535)
+    throw new AgentConfigError(`${label} contains an entry with an invalid port.`);
   return n;
 }
 
-const HOST_LABEL = /^(?=.{1,253}$)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$/;
+const HOST_LABEL =
+  /^(?=.{1,253}$)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$/;
 
 /**
  * NO_PROXY grammar (documented in agent/README.md):
@@ -145,7 +171,9 @@ const HOST_LABEL = /^(?=.{1,253}$)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-
  *   - an optional ":port" (IPv6: "[addr]:port") limits the entry to that port.
  */
 export function parseNoProxy(raw: string | readonly string[], label: string): NoProxyRule[] {
-  const entries = (typeof raw === 'string' ? raw.split(/[\s,]+/) : raw.flatMap((e) => e.split(/[\s,]+/)))
+  const entries = (
+    typeof raw === 'string' ? raw.split(/[\s,]+/) : raw.flatMap((e) => e.split(/[\s,]+/))
+  )
     .map((e) => e.trim().toLowerCase())
     .filter((e) => e.length > 0);
 
@@ -176,7 +204,8 @@ export function parseNoProxy(raw: string | readonly string[], label: string): No
     if (cidr) {
       const family = isIP(cidr[1]!);
       const prefix = Number(cidr[2]);
-      if (!family || prefix > (family === 4 ? 32 : 128)) throw new AgentConfigError(`${label} contains an invalid CIDR range.`);
+      if (!family || prefix > (family === 4 ? 32 : 128))
+        throw new AgentConfigError(`${label} contains an invalid CIDR range.`);
       const list = new BlockList();
       list.addSubnet(cidr[1]!, prefix, family === 4 ? 'ipv4' : 'ipv6');
       rules.push({ kind: 'address', list, port });
@@ -192,14 +221,20 @@ export function parseNoProxy(raw: string | readonly string[], label: string): No
     }
 
     const domain = host.replace(/^\*?\./, '').replace(/\.$/, '');
-    if (!HOST_LABEL.test(domain)) throw new AgentConfigError(`${label} contains an entry that is not a host name, address or CIDR range.`);
+    if (!HOST_LABEL.test(domain))
+      throw new AgentConfigError(
+        `${label} contains an entry that is not a host name, address or CIDR range.`,
+      );
     rules.push({ kind: 'domain', domain, port });
   }
   return rules;
 }
 
 function bareHostname(u: URL): string {
-  return u.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  return u.hostname
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
+    .toLowerCase();
 }
 
 function effectivePort(u: URL): number {
@@ -236,7 +271,10 @@ function isLoopbackTarget(host: string): boolean {
  * is always direct; NO_PROXY exclusions are direct; otherwise the proxy for
  * the destination's scheme.
  */
-export function selectProxy(settings: ProxySettings, targetUrl: string | URL): ProxyEndpoint | null {
+export function selectProxy(
+  settings: ProxySettings,
+  targetUrl: string | URL,
+): ProxyEndpoint | null {
   const target = typeof targetUrl === 'string' ? new URL(targetUrl) : targetUrl;
   if (isLoopbackTarget(bareHostname(target))) return null;
   if (matchesNoProxy(target, settings.noProxy)) return null;
@@ -245,7 +283,8 @@ export function selectProxy(settings: ProxySettings, targetUrl: string | URL): P
 
 function envValue(env: NodeJS.ProcessEnv, name: string): { value: string; label: string } | null {
   const lower = env[name.toLowerCase()];
-  if (lower !== undefined && lower.trim() !== '') return { value: lower, label: name.toLowerCase() };
+  if (lower !== undefined && lower.trim() !== '')
+    return { value: lower, label: name.toLowerCase() };
   const upper = env[name];
   if (upper !== undefined && upper.trim() !== '') return { value: upper, label: name };
   return null;
@@ -280,11 +319,17 @@ function resolveBaseProxySettings(
   fileCredentials: ProxyCredentials | null,
 ): ProxySettings {
   if (fileProxy === 'none') {
-    return { ...DIRECT, warnings: environmentProxyIgnoredWarning(env, 'config.json sets "proxy": "none"') };
+    return {
+      ...DIRECT,
+      warnings: environmentProxyIgnoredWarning(env, 'config.json sets "proxy": "none"'),
+    };
   }
 
   if (fileProxy) {
-    const endpoint = parseProxyUrl(fileProxy.url, { label: '"proxy.url" in config.json', allowCredentials: false });
+    const endpoint = parseProxyUrl(fileProxy.url, {
+      label: '"proxy.url" in config.json',
+      allowCredentials: false,
+    });
     const withCreds: ProxyEndpoint = { ...endpoint, credentials: fileCredentials };
     return {
       source: 'config',
@@ -301,7 +346,10 @@ function resolveBaseProxySettings(
     const settings = resolveFromEnvironment(env);
     return {
       ...settings,
-      warnings: [...settings.warnings, 'proxy-credentials.json is present but config.json has no "proxy" setting, so it is not used.'],
+      warnings: [
+        ...settings.warnings,
+        'proxy-credentials.json is present but config.json has no "proxy" setting, so it is not used.',
+      ],
     };
   }
   return resolveFromEnvironment(env);
@@ -312,8 +360,12 @@ function resolveFromEnvironment(env: NodeJS.ProcessEnv): ProxySettings {
   const http = envValue(env, 'HTTP_PROXY');
   if (!https && !http) return DIRECT;
 
-  const httpsProxy = https ? parseProxyUrl(https.value, { label: https.label, allowCredentials: true }) : null;
-  const httpProxy = http ? parseProxyUrl(http.value, { label: http.label, allowCredentials: true }) : null;
+  const httpsProxy = https
+    ? parseProxyUrl(https.value, { label: https.label, allowCredentials: true })
+    : null;
+  const httpProxy = http
+    ? parseProxyUrl(http.value, { label: http.label, allowCredentials: true })
+    : null;
   const noProxyVar = envValue(env, 'NO_PROXY');
   const warnings: string[] = [];
   if (!httpsProxy) {
@@ -333,5 +385,7 @@ function resolveFromEnvironment(env: NodeJS.ProcessEnv): ProxySettings {
 
 function environmentProxyIgnoredWarning(env: NodeJS.ProcessEnv, reason: string): string[] {
   const present = ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'].filter((n) => envValue(env, n));
-  return present.length ? [`${reason}, so the ${present.join('/')} environment variable(s) are ignored.`] : [];
+  return present.length
+    ? [`${reason}, so the ${present.join('/')} environment variable(s) are ignored.`]
+    : [];
 }

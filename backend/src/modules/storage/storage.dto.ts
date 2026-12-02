@@ -1,5 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { STORAGE_MODULE_KEYS, STORAGE_PROVIDERS, type StorageModuleKey, type StorageProvider } from '@dpdp/shared';
+import {
+  STORAGE_MODULE_KEYS,
+  STORAGE_PROVIDERS,
+  type StorageModuleKey,
+  type StorageProvider,
+} from '@dpdp/shared';
 import { isAbsoluteEnterprisePath } from '../storage-sync/server-storage-fs';
 
 /**
@@ -28,7 +33,10 @@ export interface UpdateStorageRootInput {
 export function parseCreateStorageRoot(body: unknown): CreateStorageRootInput {
   const obj = asObject(body);
   const provider = obj['provider'] ?? 'local';
-  if (typeof provider !== 'string' || !(STORAGE_PROVIDERS as readonly string[]).includes(provider)) {
+  if (
+    typeof provider !== 'string' ||
+    !(STORAGE_PROVIDERS as readonly string[]).includes(provider)
+  ) {
     throw new BadRequestException(`provider must be one of: ${STORAGE_PROVIDERS.join(', ')}.`);
   }
   const gatewayDeviceId = optionalStringOrNull(obj, 'gatewayDeviceId', {});
@@ -36,7 +44,9 @@ export function parseCreateStorageRoot(body: unknown): CreateStorageRootInput {
     throw new BadRequestException('gatewayDeviceId is required when provider is "gateway".');
   }
   if ((provider === 'local' || provider === 'server') && gatewayDeviceId) {
-    throw new BadRequestException(`gatewayDeviceId must not be set when provider is "${provider}".`);
+    throw new BadRequestException(
+      `gatewayDeviceId must not be set when provider is "${provider}".`,
+    );
   }
   const rootPath = parseRootPath(obj);
   if (provider === 'server') {
@@ -58,7 +68,9 @@ export function parseCreateStorageRoot(body: unknown): CreateStorageRootInput {
 export function parseUpdateStorageRoot(body: unknown): UpdateStorageRootInput {
   const obj = asObject(body);
   if ('provider' in obj || 'gatewayDeviceId' in obj) {
-    throw new BadRequestException('provider and gatewayDeviceId cannot be changed after creation — create a new storage root instead.');
+    throw new BadRequestException(
+      'provider and gatewayDeviceId cannot be changed after creation — create a new storage root instead.',
+    );
   }
   return {
     name: requireString(obj, 'name', { min: 2, max: 200 }),
@@ -97,7 +109,10 @@ export interface UpsertStorageMappingInput {
 export function parseUpsertStorageMapping(body: unknown): UpsertStorageMappingInput {
   const obj = asObject(body);
   const moduleKey = obj['moduleKey'];
-  if (typeof moduleKey !== 'string' || !(STORAGE_MODULE_KEYS as readonly string[]).includes(moduleKey)) {
+  if (
+    typeof moduleKey !== 'string' ||
+    !(STORAGE_MODULE_KEYS as readonly string[]).includes(moduleKey)
+  ) {
     throw new BadRequestException(`moduleKey must be one of: ${STORAGE_MODULE_KEYS.join(', ')}.`);
   }
   return {
@@ -195,20 +210,32 @@ function asObject(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
-function requireString(obj: Record<string, unknown>, field: string, opts: { min?: number; max?: number } = {}): string {
+function requireString(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { min?: number; max?: number } = {},
+): string {
   const value = obj[field];
-  if (typeof value !== 'string') throw new BadRequestException(`${field} is required and must be a string.`);
+  if (typeof value !== 'string')
+    throw new BadRequestException(`${field} is required and must be a string.`);
   const trimmed = value.trim();
-  if (opts.min !== undefined && trimmed.length < opts.min) throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.min !== undefined && trimmed.length < opts.min)
+    throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed;
 }
 
-function optionalStringOrNull(obj: Record<string, unknown>, field: string, opts: { max?: number } = {}): string | null {
+function optionalStringOrNull(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { max?: number } = {},
+): string | null {
   const value = obj[field];
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') throw new BadRequestException(`${field} must be a string.`);
   const trimmed = value.trim();
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed || null;
 }

@@ -1,14 +1,32 @@
-import { HttpException, HttpStatus, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import jwt from 'jsonwebtoken';
 import type { AuditEntry } from '@dpdp/shared';
 import { JWT_AUDIENCE, JWT_ISSUER } from '../../tenancy/jwt';
-import { FixedWindowRateLimiter, type RateLimitRule } from '../../tenancy/fixed-window-rate-limiter';
-import { PASSWORD_HASHER, makeDummyHash, type PasswordHasher } from '../identity/crypto/password-hasher';
+import {
+  FixedWindowRateLimiter,
+  type RateLimitRule,
+} from '../../tenancy/fixed-window-rate-limiter';
+import {
+  PASSWORD_HASHER,
+  makeDummyHash,
+  type PasswordHasher,
+} from '../identity/crypto/password-hasher';
 import { AuditVerifierService } from '../audit/audit-verifier.service';
 import { LicensingService, type LicenseView } from '../licensing/licensing.service';
 import type { IssueLicenseInput } from '../licensing/licensing.dto';
-import { PlatformAdminRepository, type OrganisationSummary, type PlatformAdminSummary } from './platform-admin.repository';
+import {
+  PlatformAdminRepository,
+  type OrganisationSummary,
+  type PlatformAdminSummary,
+} from './platform-admin.repository';
 import { maskRecipient } from '../../logging/redact';
 
 export interface PlatformAdminSession {
@@ -60,7 +78,11 @@ export class PlatformAdminService {
     this.tokenTtlSeconds = Number(config.get('PLATFORM_ADMIN_TOKEN_TTL_SECONDS') ?? 8 * 60 * 60);
   }
 
-  async login(email: string, password: string, sourceIp = 'unknown'): Promise<PlatformAdminSession> {
+  async login(
+    email: string,
+    password: string,
+    sourceIp = 'unknown',
+  ): Promise<PlatformAdminSession> {
     // Rate limit BEFORE any hashing or database work: per source IP and per
     // target account, counting every attempt. In-memory, one process — the
     // same Stage-1 limiter (and the same caveat) as the public portals.
@@ -83,20 +105,26 @@ export class PlatformAdminService {
     const resolution = await this.repo.resolveLogin(email);
     if (!resolution) {
       await this.burnTime(password);
-      this.logger.warn(`Failed platform-admin login attempt for ${maskRecipient(email)} from ${sourceIp} (unknown account)`);
+      this.logger.warn(
+        `Failed platform-admin login attempt for ${maskRecipient(email)} from ${sourceIp} (unknown account)`,
+      );
       throw new UnauthorizedException('Invalid email or password.');
     }
     const ok = await this.hasher.verify(password, resolution.passwordHash);
     if (!ok) {
       // Masked: repeated attempts against one account still read as one
       // account, without the address itself going into the logs.
-      this.logger.warn(`Failed platform-admin login attempt for ${maskRecipient(email)} from ${sourceIp}`);
+      this.logger.warn(
+        `Failed platform-admin login attempt for ${maskRecipient(email)} from ${sourceIp}`,
+      );
       throw new UnauthorizedException('Invalid email or password.');
     }
     await this.repo.touchLastLogin(resolution.id);
     // Platform-admin sessions belong to no tenant, so they cannot go into a
     // tenant's hash chain; the application log is their record.
-    this.logger.log(`Platform-admin login succeeded for admin ${resolution.id} (${maskRecipient(email)}) from ${sourceIp}`);
+    this.logger.log(
+      `Platform-admin login succeeded for admin ${resolution.id} (${maskRecipient(email)}) from ${sourceIp}`,
+    );
     const accessToken = jwt.sign({ email, typ: 'platform_admin' }, this.secret, {
       subject: resolution.id,
       issuer: JWT_ISSUER,
@@ -128,14 +156,24 @@ export class PlatformAdminService {
     for (const org of orgs) {
       const licenses = await this.licensing.listForTenant(org.id);
       for (const l of licenses) {
-        out.push({ ...l, tenantId: org.id, organisationName: org.name, ownerEmail: org.ownerEmail });
+        out.push({
+          ...l,
+          tenantId: org.id,
+          organisationName: org.name,
+          ownerEmail: org.ownerEmail,
+        });
       }
     }
     out.sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
     return out;
   }
 
-  rejectLicense(tenantId: string, licenseId: string, platformAdminEmail: string, reason: string): Promise<{ license: LicenseView }> {
+  rejectLicense(
+    tenantId: string,
+    licenseId: string,
+    platformAdminEmail: string,
+    reason: string,
+  ): Promise<{ license: LicenseView }> {
     return this.licensing
       .rejectForPlatformAdmin(tenantId, licenseId, platformAdminEmail, reason)
       .then((license) => ({ license }));
@@ -156,7 +194,12 @@ export class PlatformAdminService {
     platformAdminEmail: string,
     input: IssueLicenseInput,
   ): Promise<{ license: LicenseView; licenseKey: string }> {
-    return this.licensing.issueForPlatformAdmin(tenantId, platformAdminId, platformAdminEmail, input);
+    return this.licensing.issueForPlatformAdmin(
+      tenantId,
+      platformAdminId,
+      platformAdminEmail,
+      input,
+    );
   }
 
   approveLicense(

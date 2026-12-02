@@ -45,11 +45,23 @@ export default function AdminOverviewPage() {
 
   const tiles: { label: string; value: number | string; testId: string }[] = [
     { label: 'Organisations', value: orgs?.length ?? '—', testId: 'tile-organisations' },
-    { label: 'Pending approval', value: licenses ? count('pending_approval') : '—', testId: 'tile-pending' },
-    { label: 'Approved, awaiting activation', value: licenses ? count('approved') : '—', testId: 'tile-approved' },
+    {
+      label: 'Pending approval',
+      value: licenses ? count('pending_approval') : '—',
+      testId: 'tile-pending',
+    },
+    {
+      label: 'Approved, awaiting activation',
+      value: licenses ? count('approved') : '—',
+      testId: 'tile-approved',
+    },
     { label: 'Active', value: licenses ? count('active') : '—', testId: 'tile-active' },
     { label: 'Expired', value: licenses ? count('expired') : '—', testId: 'tile-expired' },
-    { label: 'Revoked / rejected', value: licenses ? count(['revoked', 'rejected']) : '—', testId: 'tile-revoked' },
+    {
+      label: 'Revoked / rejected',
+      value: licenses ? count(['revoked', 'rejected']) : '—',
+      testId: 'tile-revoked',
+    },
   ];
 
   return (
@@ -64,7 +76,14 @@ export default function AdminOverviewPage() {
         </p>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12, marginBottom: 24 }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+          gap: 12,
+          marginBottom: 24,
+        }}
+      >
         {tiles.map((t) => (
           <div key={t.label} className="panel" style={{ padding: 16 }}>
             <div className="muted" style={{ fontSize: '0.8rem' }}>
@@ -80,7 +99,9 @@ export default function AdminOverviewPage() {
       <div className="panel">
         <h2 style={{ marginTop: 0 }}>Pending licence requests</h2>
         {licenses === null && !error && <p className="muted">Loading…</p>}
-        {licenses !== null && pending.length === 0 && <p className="muted">Nothing is waiting for approval.</p>}
+        {licenses !== null && pending.length === 0 && (
+          <p className="muted">Nothing is waiting for approval.</p>
+        )}
         {pending.length > 0 && (
           <div className="table-wrap">
             <table>
@@ -105,7 +126,11 @@ export default function AdminOverviewPage() {
                     <td className="mono">{l.licenseKeyPrefix}…</td>
                     <td>{fmtDate(l.issuedAt)}</td>
                     <td>
-                      <LicenseDecisionButtons tenantId={l.tenantId} licenseId={l.id} onDone={load} />
+                      <LicenseDecisionButtons
+                        tenantId={l.tenantId}
+                        licenseId={l.id}
+                        onDone={load}
+                      />
                     </td>
                   </tr>
                 ))}

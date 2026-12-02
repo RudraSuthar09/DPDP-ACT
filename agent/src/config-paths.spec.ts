@@ -18,8 +18,12 @@ describe('config-paths — OS-appropriate default directories (Phase 1, Windows 
   });
 
   it('Windows: falls back to C:\\ProgramData when %ProgramData% is unset', () => {
-    expect(defaultConfigDir('win32', {})).toBe(path.join('C:\\ProgramData', 'DPDP Gateway', 'config'));
-    expect(defaultStateDir('win32', {})).toBe(path.join('C:\\ProgramData', 'DPDP Gateway', 'state'));
+    expect(defaultConfigDir('win32', {})).toBe(
+      path.join('C:\\ProgramData', 'DPDP Gateway', 'config'),
+    );
+    expect(defaultStateDir('win32', {})).toBe(
+      path.join('C:\\ProgramData', 'DPDP Gateway', 'state'),
+    );
   });
 
   it('Windows: the service account and the interactive wizard user resolve to the SAME path (the whole point of %ProgramData%)', () => {
@@ -29,7 +33,9 @@ describe('config-paths — OS-appropriate default directories (Phase 1, Windows 
     // depends on.
     const serviceAccountEnv = { ProgramData: 'C:\\ProgramData' };
     const interactiveUserEnv = { ProgramData: 'C:\\ProgramData' };
-    expect(defaultStateDir('win32', serviceAccountEnv)).toBe(defaultStateDir('win32', interactiveUserEnv));
+    expect(defaultStateDir('win32', serviceAccountEnv)).toBe(
+      defaultStateDir('win32', interactiveUserEnv),
+    );
   });
 
   it('Linux: config dir honors XDG_CONFIG_HOME, state dir honors XDG_STATE_HOME', () => {

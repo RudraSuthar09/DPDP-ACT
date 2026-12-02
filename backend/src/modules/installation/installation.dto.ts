@@ -10,12 +10,24 @@ type DeploymentType = (typeof DEPLOYMENT_TYPES)[number];
 
 /** Same forbidden-secret-field discipline as gateway.dto.ts: an installation
  *  never sends a credential/secret to the control plane. */
-const FORBIDDEN_SECRET_FIELDS = ['privateKey', 'private_key', 'secretKey', 'secret_key', 'secret', 'password', 'connectionString', 'connection_string', 'dsn'];
+const FORBIDDEN_SECRET_FIELDS = [
+  'privateKey',
+  'private_key',
+  'secretKey',
+  'secret_key',
+  'secret',
+  'password',
+  'connectionString',
+  'connection_string',
+  'dsn',
+];
 
 function rejectSecretFields(obj: Record<string, unknown>): void {
   for (const field of FORBIDDEN_SECRET_FIELDS) {
     if (field in obj) {
-      throw new BadRequestException(`Installation registration never accepts "${field}" — no credential/secret leaves the client environment.`);
+      throw new BadRequestException(
+        `Installation registration never accepts "${field}" — no credential/secret leaves the client environment.`,
+      );
     }
   }
 }
@@ -42,7 +54,10 @@ export function parseRegisterInstallation(body: unknown): RegisterInstallationIn
     throw new BadRequestException(`plan must be one of: ${PLANS.join(', ')}.`);
   }
   const deploymentType = obj['deploymentType'];
-  if (typeof deploymentType !== 'string' || !(DEPLOYMENT_TYPES as readonly string[]).includes(deploymentType)) {
+  if (
+    typeof deploymentType !== 'string' ||
+    !(DEPLOYMENT_TYPES as readonly string[]).includes(deploymentType)
+  ) {
     throw new BadRequestException(`deploymentType must be one of: ${DEPLOYMENT_TYPES.join(', ')}.`);
   }
 
@@ -52,7 +67,12 @@ export function parseRegisterInstallation(body: unknown): RegisterInstallationIn
   }
 
   const environmentMetadataRaw = obj['environmentMetadata'];
-  if (environmentMetadataRaw !== undefined && (typeof environmentMetadataRaw !== 'object' || environmentMetadataRaw === null || Array.isArray(environmentMetadataRaw))) {
+  if (
+    environmentMetadataRaw !== undefined &&
+    (typeof environmentMetadataRaw !== 'object' ||
+      environmentMetadataRaw === null ||
+      Array.isArray(environmentMetadataRaw))
+  ) {
     throw new BadRequestException('environmentMetadata must be an object.');
   }
   if (environmentMetadataRaw && typeof environmentMetadataRaw === 'object') {

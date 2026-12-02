@@ -118,7 +118,11 @@ export default function SystemsPage() {
       {adding && (
         <div className="panel reveal" style={{ maxWidth: 480, marginBottom: 16 }}>
           <label>Name</label>
-          <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} autoFocus />
+          <input
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            autoFocus
+          />
           <label>Type</label>
           <input
             value={form.systemType}
@@ -141,13 +145,25 @@ export default function SystemsPage() {
             rows={3}
             value={form.accessControlNote}
             onChange={(e) => setForm((f) => ({ ...f, accessControlNote: e.target.value }))}
-            placeholder="Who may access data on this system, and under what policy — e.g. &quot;restricted to staff directly involved in the assignment, need-to-know basis; access logged&quot;"
+            placeholder='Who may access data on this system, and under what policy — e.g. "restricted to staff directly involved in the assignment, need-to-know basis; access logged"'
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
-            <button type="button" disabled={busy} onClick={() => { setAdding(false); setForm(EMPTY_FORM); }}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                setForm(EMPTY_FORM);
+              }}
+            >
               Cancel
             </button>
-            <button className="primary" type="button" disabled={busy || !canAdd} onClick={() => void onAdd()}>
+            <button
+              className="primary"
+              type="button"
+              disabled={busy || !canAdd}
+              onClick={() => void onAdd()}
+            >
               {busy ? 'Saving…' : 'Add system'}
             </button>
           </div>
@@ -169,7 +185,9 @@ export default function SystemsPage() {
               </div>
               <div className="entry-card-field">
                 <div className="field-label">Status</div>
-                <div className={`field-value ${s.status === 'active' ? 'status-active' : 'status-muted'}`}>
+                <div
+                  className={`field-value ${s.status === 'active' ? 'status-active' : 'status-muted'}`}
+                >
                   {s.status === 'active' ? 'Active' : 'Tombstoned'}
                 </div>
               </div>

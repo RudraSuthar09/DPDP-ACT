@@ -16,8 +16,14 @@ const LOOPBACK = `http://${GATEWAY_LOOPBACK_HOST}`;
 
 describe('parseHeartbeat — localEndpoint is optional and loopback-only', () => {
   it('stays backward compatible: no localEndpoint is fine', () => {
-    expect(parseHeartbeat({ agentVersion: '0.1.0' })).toEqual({ agentVersion: '0.1.0', localEndpoint: null });
-    expect(parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: null })).toEqual({ agentVersion: '0.1.0', localEndpoint: null });
+    expect(parseHeartbeat({ agentVersion: '0.1.0' })).toEqual({
+      agentVersion: '0.1.0',
+      localEndpoint: null,
+    });
+    expect(parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: null })).toEqual({
+      agentVersion: '0.1.0',
+      localEndpoint: null,
+    });
   });
 
   it('accepts http on the loopback host with a port, normalised to the origin', () => {
@@ -25,7 +31,9 @@ describe('parseHeartbeat — localEndpoint is optional and loopback-only', () =>
       agentVersion: '0.1.0',
       localEndpoint: `${LOOPBACK}:7072`,
     });
-    expect(parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: `${LOOPBACK}:7072/` }).localEndpoint).toBe(`${LOOPBACK}:7072`);
+    expect(
+      parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: `${LOOPBACK}:7072/` }).localEndpoint,
+    ).toBe(`${LOOPBACK}:7072`);
   });
 
   it.each([
@@ -39,11 +47,15 @@ describe('parseHeartbeat — localEndpoint is optional and loopback-only', () =>
     ['not a URL', 'not a url'],
     ['not a string', 7071],
   ])('rejects %s', (_label, localEndpoint) => {
-    expect(() => parseHeartbeat({ agentVersion: '0.1.0', localEndpoint })).toThrow(BadRequestException);
+    expect(() => parseHeartbeat({ agentVersion: '0.1.0', localEndpoint })).toThrow(
+      BadRequestException,
+    );
   });
 
   it('still rejects secret-shaped fields on the heartbeat', () => {
-    expect(() => parseHeartbeat({ agentVersion: '0.1.0', token: 'x' })).toThrow(BadRequestException);
+    expect(() => parseHeartbeat({ agentVersion: '0.1.0', token: 'x' })).toThrow(
+      BadRequestException,
+    );
   });
 });
 
@@ -51,7 +63,9 @@ describe('GatewayService.heartbeat — endpoint self-registration and dashboard 
   function makeService(endpoint: string | null, webOrigin = 'https://app.dpdp.example') {
     process.env.WEB_ORIGIN = webOrigin;
     const repo = {
-      findDevice: jest.fn().mockResolvedValue({ id: 'd1', status: 'active', endpoint, installation_id: null }),
+      findDevice: jest
+        .fn()
+        .mockResolvedValue({ id: 'd1', status: 'active', endpoint, installation_id: null }),
       touchHeartbeat: jest.fn().mockResolvedValue({}),
       setEndpoint: jest.fn().mockResolvedValue({}),
     };
@@ -103,12 +117,21 @@ describe('GatewayService.heartbeat — endpoint self-registration and dashboard 
   it('returns the dashboard origins the API itself allows (WEB_ORIGIN), for the Gateway listener', async () => {
     const { service } = makeService(null, 'https://app.dpdp.example, https://admin.dpdp.example');
     const res = await service.heartbeat('d1', '0.1.0');
-    expect(res).toEqual({ deviceStatus: 'active', boundSourceIds: [], dashboardOrigins: ['https://app.dpdp.example', 'https://admin.dpdp.example'] });
+    expect(res).toEqual({
+      deviceStatus: 'active',
+      boundSourceIds: [],
+      dashboardOrigins: ['https://app.dpdp.example', 'https://admin.dpdp.example'],
+    });
   });
 
   it('a revoked device gets no endpoint change and no origins (heartbeat refused)', async () => {
     const { service, repo } = makeService(null);
-    repo.findDevice.mockResolvedValue({ id: 'd1', status: 'revoked', endpoint: null, installation_id: null });
+    repo.findDevice.mockResolvedValue({
+      id: 'd1',
+      status: 'revoked',
+      endpoint: null,
+      installation_id: null,
+    });
     await expect(service.heartbeat('d1', '0.1.0', `${LOOPBACK}:7071`)).rejects.toThrow();
     expect(repo.setEndpoint).not.toHaveBeenCalled();
   });

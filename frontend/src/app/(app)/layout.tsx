@@ -66,7 +66,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!loading && !user && !connectionError) router.replace('/login');
   }, [loading, user, connectionError, router]);
 
-  if (loading) return <p style={{ padding: 24 }} className="muted">Loading…</p>;
+  if (loading)
+    return (
+      <p style={{ padding: 24 }} className="muted">
+        Loading…
+      </p>
+    );
   if (!user && connectionError) {
     return (
       <p style={{ padding: 24 }} className="muted">
@@ -89,54 +94,54 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // The tour lives inside the authenticated shell, so it can only ever run
     // for a real signed-in user against their own real screens.
     <ToastProvider>
-    <DialogProvider>
-    <TourProvider>
-      <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">DPDP Platform</div>
+      <DialogProvider>
+        <TourProvider>
+          <div className="shell">
+            <aside className="sidebar">
+              <div className="brand">DPDP Platform</div>
 
-        {OVERVIEW_NAV.map((item) => (
-          <NavLink key={item.href} item={item} pathname={pathname} />
-        ))}
+              {OVERVIEW_NAV.map((item) => (
+                <NavLink key={item.href} item={item} pathname={pathname} />
+              ))}
 
-        <div className="nav-section">Modules</div>
-        {MODULE_NAV.map((item) => (
-          <NavLink key={item.href} item={item} pathname={pathname} />
-        ))}
+              <div className="nav-section">Modules</div>
+              {MODULE_NAV.map((item) => (
+                <NavLink key={item.href} item={item} pathname={pathname} />
+              ))}
 
-        <div className="nav-section">Platform</div>
-        {PLATFORM_NAV.map((item) => (
-          <NavLink key={item.href} item={item} pathname={pathname} />
-        ))}
-      </aside>
+              <div className="nav-section">Platform</div>
+              {PLATFORM_NAV.map((item) => (
+                <NavLink key={item.href} item={item} pathname={pathname} />
+              ))}
+            </aside>
 
-      <div className="main">
-        <header className="topbar">
-          <div>
-            <strong>{user.organisationName}</strong>
+            <div className="main">
+              <header className="topbar">
+                <div>
+                  <strong>{user.organisationName}</strong>
+                </div>
+                <div className="who">
+                  {user.fullName} · {user.email} · <span className="mono">{user.role}</span>{' '}
+                  <TakeTheTourButton className="link-button" />
+                  <button className="link-button" style={{ marginLeft: 12 }} onClick={onSignOut}>
+                    Sign out
+                  </button>
+                </div>
+              </header>
+              {connectionError && (
+                <div
+                  className="notice"
+                  style={{ margin: '0 24px', marginTop: 12, borderRadius: 6 }}
+                >
+                  Lost the connection to the server — retrying in the background. You&apos;re still
+                  signed in; this will clear itself once the connection is back.
+                </div>
+              )}
+              <div className="content">{children}</div>
+            </div>
           </div>
-          <div className="who">
-            {user.fullName} · {user.email} · <span className="mono">{user.role}</span>{' '}
-            <TakeTheTourButton className="link-button" />
-            <button className="link-button" style={{ marginLeft: 12 }} onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
-        </header>
-        {connectionError && (
-          <div
-            className="notice"
-            style={{ margin: '0 24px', marginTop: 12, borderRadius: 6 }}
-          >
-            Lost the connection to the server — retrying in the background. You&apos;re still
-            signed in; this will clear itself once the connection is back.
-          </div>
-        )}
-        <div className="content">{children}</div>
-      </div>
-      </div>
-    </TourProvider>
-    </DialogProvider>
+        </TourProvider>
+      </DialogProvider>
     </ToastProvider>
   );
 }

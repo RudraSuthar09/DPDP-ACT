@@ -147,12 +147,13 @@ export default function SubjectConsentHistoryPage() {
     ) {
       return;
     }
-    const reason = (await promptText({
-      title: 'Withdrawal reason',
-      label: 'Reason (optional, kept as evidence)',
-      multiline: true,
-      confirmLabel: 'Record withdrawal',
-    })) ?? '';
+    const reason =
+      (await promptText({
+        title: 'Withdrawal reason',
+        label: 'Reason (optional, kept as evidence)',
+        multiline: true,
+        confirmLabel: 'Record withdrawal',
+      })) ?? '';
     setWithdrawingPurpose(purposeId);
     setWithdrawError(null);
     try {
@@ -174,7 +175,8 @@ export default function SubjectConsentHistoryPage() {
   const purposeOptions = useMemo(() => {
     const byId = new Map<string, string | null>();
     for (const s of history?.statusAsOf ?? []) byId.set(s.purposeId, s.purposeName);
-    for (const e of history?.events ?? []) if (!byId.has(e.purposeId)) byId.set(e.purposeId, e.purposeName);
+    for (const e of history?.events ?? [])
+      if (!byId.has(e.purposeId)) byId.set(e.purposeId, e.purposeName);
     return Array.from(byId, ([purposeId, purposeName]) => ({ purposeId, purposeName }));
   }, [history]);
 
@@ -204,7 +206,9 @@ export default function SubjectConsentHistoryPage() {
         { method: 'POST' },
       );
     } catch (err) {
-      setProofError(err instanceof ApiError ? err.message : 'Could not generate the proof-of-consent PDF.');
+      setProofError(
+        err instanceof ApiError ? err.message : 'Could not generate the proof-of-consent PDF.',
+      );
     } finally {
       setProofBusy(false);
     }
@@ -254,10 +258,10 @@ export default function SubjectConsentHistoryPage() {
     <div>
       <h1>Subject consent history</h1>
       <p className="muted">
-        One data principal&apos;s complete consent record. The log is append-only: a
-        withdrawal is a <strong>new entry alongside</strong> the grant it revokes — the grant is
-        never overwritten or removed, which is the only reason the question &ldquo;what was true on
-        3rd March?&rdquo; stays answerable.
+        One data principal&apos;s complete consent record. The log is append-only: a withdrawal is a{' '}
+        <strong>new entry alongside</strong> the grant it revokes — the grant is never overwritten
+        or removed, which is the only reason the question &ldquo;what was true on 3rd March?&rdquo;
+        stays answerable.
       </p>
 
       <form className="panel" onSubmit={onLookup} style={{ marginTop: 16 }}>
@@ -490,7 +494,7 @@ export default function SubjectConsentHistoryPage() {
                             title={
                               e.evidenceHashOrigin === 'client'
                                 ? "The client's own seal over evidence they hold (the rendered notice, the form state). We record it; we did not compute it."
-                                : "Our canonical digest over exactly what was recorded. The client supplied no hash of their own."
+                                : 'Our canonical digest over exactly what was recorded. The client supplied no hash of their own.'
                             }
                           >
                             evidence: {originLabel(e.evidenceHashOrigin)}
@@ -507,7 +511,8 @@ export default function SubjectConsentHistoryPage() {
                             {new Date(e.recordedAt).toLocaleString()}
                           </span>
                           <span>
-                            <span className="muted">Source</span> <span className="mono">{e.source}</span>
+                            <span className="muted">Source</span>{' '}
+                            <span className="mono">{e.source}</span>
                           </span>
                         </div>
 

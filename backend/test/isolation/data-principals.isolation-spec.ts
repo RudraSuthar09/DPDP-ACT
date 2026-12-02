@@ -1,6 +1,14 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, B_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  B_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * The customer/data-principal identity registry (1737004700000_data-principals.sql)
@@ -64,10 +72,12 @@ describe('data_principals — the customer/data-principal identity registry', ()
     expect(idA).not.toBe(idB);
   });
 
-  it('tenant B cannot see tenant A\'s data_principals row', async () => {
+  it("tenant B cannot see tenant A's data_principals row", async () => {
     const subjectRef = `subj-${randomUUID()}`;
     const customerId = await resolveOrCreate(A.id, subjectRef);
-    const asB = await asTenant(pool, B.id, (c) => c.query('SELECT * FROM data_principals WHERE id = $1', [customerId]));
+    const asB = await asTenant(pool, B.id, (c) =>
+      c.query('SELECT * FROM data_principals WHERE id = $1', [customerId]),
+    );
     expect(asB.rows).toHaveLength(0);
   });
 
@@ -126,10 +136,10 @@ describe('data_principals — the customer/data-principal identity registry', ()
     });
     await expect(
       asTenant(pool, A.id, (c) =>
-        c.query(`INSERT INTO storage_mappings (module_key, entity_id, folder_id) VALUES ('data_principal', $1, $2)`, [
-          fakeHmacHex,
-          folderId,
-        ]),
+        c.query(
+          `INSERT INTO storage_mappings (module_key, entity_id, folder_id) VALUES ('data_principal', $1, $2)`,
+          [fakeHmacHex, folderId],
+        ),
       ),
     ).rejects.toThrow(/invalid input syntax for type uuid/i);
   });

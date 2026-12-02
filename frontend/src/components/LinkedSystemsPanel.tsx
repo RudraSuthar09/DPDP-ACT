@@ -26,7 +26,13 @@ interface SystemOption {
  * detail page. The systems register itself is managed at /inventory/systems
  * — this panel only picks from it and links/unlinks.
  */
-export function LinkedSystemsPanel({ entryId, canManage }: { entryId: string; canManage: boolean }) {
+export function LinkedSystemsPanel({
+  entryId,
+  canManage,
+}: {
+  entryId: string;
+  canManage: boolean;
+}) {
   const [linked, setLinked] = useState<LinkedSystem[]>([]);
   const [options, setOptions] = useState<SystemOption[]>([]);
   const [selected, setSelected] = useState('');
@@ -87,7 +93,14 @@ export function LinkedSystemsPanel({ entryId, canManage }: { entryId: string; ca
   }
 
   async function onUnlink(linkId: string, name: string) {
-    if (!(await confirm({ message: `Unlink "${name}" from this data element?`, confirmLabel: 'Unlink', danger: true }))) return;
+    if (
+      !(await confirm({
+        message: `Unlink "${name}" from this data element?`,
+        confirmLabel: 'Unlink',
+        danger: true,
+      }))
+    )
+      return;
     setBusy(true);
     setError(null);
     try {
@@ -147,7 +160,12 @@ export function LinkedSystemsPanel({ entryId, canManage }: { entryId: string; ca
         linked.map((s) => (
           <div
             key={s.linkId}
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '6px 0' }}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              padding: '6px 0',
+            }}
           >
             <div>
               <strong>{s.name}</strong> <span className="muted">({s.systemType})</span>
@@ -168,7 +186,11 @@ export function LinkedSystemsPanel({ entryId, canManage }: { entryId: string; ca
 
       {canManage && !loading && !adding && (
         <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
-          <select value={selected} onChange={(e) => setSelected(e.target.value)} style={{ flex: 1 }}>
+          <select
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+            style={{ flex: 1 }}
+          >
             <option value="">
               {available.length === 0 ? 'No existing systems to link' : 'Select a system to link…'}
             </option>
@@ -181,15 +203,27 @@ export function LinkedSystemsPanel({ entryId, canManage }: { entryId: string; ca
           <button className="primary" disabled={busy || !selected} onClick={() => void onLink()}>
             Link
           </button>
-          <button disabled={busy} onClick={() => { setAdding(true); setSelected(''); setError(null); }}>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setAdding(true);
+              setSelected('');
+              setError(null);
+            }}
+          >
             + Add new system
           </button>
         </div>
       )}
 
       {canManage && !loading && adding && (
-        <div className="reveal" style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-          <label htmlFor="new-system-name" style={{ marginTop: 0 }}>New system name</label>
+        <div
+          className="reveal"
+          style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}
+        >
+          <label htmlFor="new-system-name" style={{ marginTop: 0 }}>
+            New system name
+          </label>
           <input
             id="new-system-name"
             value={newName}
@@ -206,10 +240,22 @@ export function LinkedSystemsPanel({ entryId, canManage }: { entryId: string; ca
             disabled={busy}
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button className="primary" disabled={busy || !newName.trim() || !newType.trim()} onClick={() => void onCreateAndLink()}>
+            <button
+              className="primary"
+              disabled={busy || !newName.trim() || !newType.trim()}
+              onClick={() => void onCreateAndLink()}
+            >
               {busy ? 'Adding…' : 'Create & link'}
             </button>
-            <button disabled={busy} onClick={() => { setAdding(false); setNewName(''); setNewType(''); setError(null); }}>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                setNewName('');
+                setNewType('');
+                setError(null);
+              }}
+            >
               Cancel
             </button>
           </div>

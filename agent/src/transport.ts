@@ -17,7 +17,12 @@
  * the same values Node's global fetch used before this layer existed.
  */
 import { Agent, Pool, ProxyAgent, type Dispatcher } from 'undici';
-import { selectProxy, type ProxyEndpoint, type ProxySettings, type ProxySource } from './network-config';
+import {
+  selectProxy,
+  type ProxyEndpoint,
+  type ProxySettings,
+  type ProxySource,
+} from './network-config';
 
 export interface Transport {
   dispatcherFor(url: string): Dispatcher;
@@ -34,7 +39,10 @@ export interface TransportSummary {
   customTrust: boolean;
 }
 
-export function createTransport(opts: { proxy: ProxySettings; ca: string[] | undefined }): Transport {
+export function createTransport(opts: {
+  proxy: ProxySettings;
+  ca: string[] | undefined;
+}): Transport {
   const connectTls = opts.ca ? { ca: opts.ca } : undefined;
   const direct = new Agent(connectTls ? { connect: connectTls } : {});
   const proxyAgents = new Map<string, ProxyAgent>();
@@ -44,7 +52,9 @@ export function createTransport(opts: { proxy: ProxySettings; ca: string[] | und
     if (!agent) {
       agent = new ProxyAgent({
         uri: endpoint.uri,
-        token: endpoint.credentials ? basicToken(endpoint.credentials.username, endpoint.credentials.password) : undefined,
+        token: endpoint.credentials
+          ? basicToken(endpoint.credentials.username, endpoint.credentials.password)
+          : undefined,
         requestTls: connectTls,
         proxyTls: connectTls,
         clientFactory: tunnelFailsFast,
@@ -54,7 +64,9 @@ export function createTransport(opts: { proxy: ProxySettings; ca: string[] | und
     return agent;
   };
 
-  const endpoints = [opts.proxy.httpProxy, opts.proxy.httpsProxy].filter((e): e is ProxyEndpoint => e !== null);
+  const endpoints = [opts.proxy.httpProxy, opts.proxy.httpsProxy].filter(
+    (e): e is ProxyEndpoint => e !== null,
+  );
   return {
     dispatcherFor(url) {
       const endpoint = selectProxy(opts.proxy, url);
@@ -70,7 +82,10 @@ export function createTransport(opts: { proxy: ProxySettings; ca: string[] | und
       customTrust: opts.ca !== undefined,
     },
     async close() {
-      await Promise.allSettled([direct.close(), ...[...proxyAgents.values()].map((a) => a.close())]);
+      await Promise.allSettled([
+        direct.close(),
+        ...[...proxyAgents.values()].map((a) => a.close()),
+      ]);
     },
   };
 }
@@ -87,12 +102,16 @@ const TUNNEL_SETUP_FAILED = 'DPDP_PROXY_TUNNEL_SETUP_FAILED';
 
 function tunnelFailsFast(origin: URL, options: object): Dispatcher {
   const pool = new Pool(origin, options as Pool.Options);
-  const original = pool.connect.bind(pool) as (opts: Dispatcher.ConnectOptions) => Promise<Dispatcher.ConnectData>;
+  const original = pool.connect.bind(pool) as (
+    opts: Dispatcher.ConnectOptions,
+  ) => Promise<Dispatcher.ConnectData>;
   (pool as unknown as { connect: typeof original }).connect = async (opts) => {
     try {
       return await original(opts);
     } catch (err) {
-      throw Object.assign(new Error('Proxy tunnel setup failed', { cause: err }), { code: TUNNEL_SETUP_FAILED });
+      throw Object.assign(new Error('Proxy tunnel setup failed', { cause: err }), {
+        code: TUNNEL_SETUP_FAILED,
+      });
     }
   };
   return pool;
@@ -147,15 +166,31 @@ const TLS_UNTRUSTED_CODES = new Set([
   'CERT_CHAIN_TOO_LONG',
 ]);
 const DNS_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'EAI_NONAME']);
-const CONNECT_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
-const TIMEOUT_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+const CONNECT_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EPIPE',
+  'UND_ERR_SOCKET',
+  'UND_ERR_CLOSED',
+]);
+const TIMEOUT_CODES = new Set([
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+]);
 
 function causeChain(err: unknown): Array<{ code?: string; message: string }> {
   const out: Array<{ code?: string; message: string }> = [];
   let cur: unknown = err;
   for (let i = 0; i < 8 && cur; i++) {
     const e = cur as { code?: unknown; message?: unknown; cause?: unknown };
-    out.push({ code: typeof e.code === 'string' ? e.code : undefined, message: typeof e.message === 'string' ? e.message : '' });
+    out.push({
+      code: typeof e.code === 'string' ? e.code : undefined,
+      message: typeof e.message === 'string' ? e.message : '',
+    });
     cur = e.cause;
   }
   return out;
@@ -195,7 +230,13 @@ export function classifyTransportError(err: unknown, viaProxy: boolean): Transpo
 
   const tlsCode = codes.find((c) => TLS_UNTRUSTED_CODES.has(c));
   if (tlsCode) {
-    return new TransportError('TLS_UNTRUSTED', `TLS certificate verification failed (${tlsCode}) connecting ${where}. ${TRUST_HINT}`, viaProxy, false, tlsCode);
+    return new TransportError(
+      'TLS_UNTRUSTED',
+      `TLS certificate verification failed (${tlsCode}) connecting ${where}. ${TRUST_HINT}`,
+      viaProxy,
+      false,
+      tlsCode,
+    );
   }
   if (codes.includes('ERR_TLS_CERT_ALTNAME_INVALID')) {
     return new TransportError(
@@ -206,9 +247,17 @@ export function classifyTransportError(err: unknown, viaProxy: boolean): Transpo
       'ERR_TLS_CERT_ALTNAME_INVALID',
     );
   }
-  const otherTls = codes.find((c) => c.startsWith('ERR_TLS_') || c.startsWith('ERR_SSL_') || c.startsWith('ERR_OSSL_'));
+  const otherTls = codes.find(
+    (c) => c.startsWith('ERR_TLS_') || c.startsWith('ERR_SSL_') || c.startsWith('ERR_OSSL_'),
+  );
   if (otherTls) {
-    return new TransportError('TLS_FAILED', `TLS negotiation failed (${otherTls}) connecting ${where}.`, viaProxy, false, otherTls);
+    return new TransportError(
+      'TLS_FAILED',
+      `TLS negotiation failed (${otherTls}) connecting ${where}.`,
+      viaProxy,
+      false,
+      otherTls,
+    );
   }
 
   const dns = codes.find((c) => DNS_CODES.has(c));
@@ -226,13 +275,37 @@ export function classifyTransportError(err: unknown, viaProxy: boolean): Transpo
     );
   }
   if (dns) {
-    return new TransportError('DNS_FAILED', `The DPDP host name could not be resolved (${dns}). Check DNS, or whether this network requires a proxy.`, false, true, dns);
+    return new TransportError(
+      'DNS_FAILED',
+      `The DPDP host name could not be resolved (${dns}). Check DNS, or whether this network requires a proxy.`,
+      false,
+      true,
+      dns,
+    );
   }
   if (timeout) {
-    return new TransportError('TIMEOUT', `The connection to DPDP timed out (${timeout}). Check the firewall, or whether this network requires a proxy.`, false, true, timeout);
+    return new TransportError(
+      'TIMEOUT',
+      `The connection to DPDP timed out (${timeout}). Check the firewall, or whether this network requires a proxy.`,
+      false,
+      true,
+      timeout,
+    );
   }
   if (connect) {
-    return new TransportError('CONNECT_FAILED', `Could not connect to DPDP (${connect}). Check the firewall, or whether this network requires a proxy.`, false, true, connect);
+    return new TransportError(
+      'CONNECT_FAILED',
+      `Could not connect to DPDP (${connect}). Check the firewall, or whether this network requires a proxy.`,
+      false,
+      true,
+      connect,
+    );
   }
-  return new TransportError('NETWORK_ERROR', `The request to DPDP failed ${where} without an HTTP response.`, viaProxy, true, codes[0] ?? null);
+  return new TransportError(
+    'NETWORK_ERROR',
+    `The request to DPDP failed ${where} without an HTTP response.`,
+    viaProxy,
+    true,
+    codes[0] ?? null,
+  );
 }

@@ -420,7 +420,8 @@ export class BreachService {
       const inForce = versions
         .filter((v) => v.policy_key === policyKey && v.effective_from.getTime() <= now)
         .sort(
-          (a, b) => b.effective_from.getTime() - a.effective_from.getTime() || b.version - a.version,
+          (a, b) =>
+            b.effective_from.getTime() - a.effective_from.getTime() || b.version - a.version,
         )[0];
       if (!inForce) {
         return {
@@ -534,7 +535,9 @@ export class BreachService {
 
 function mintReference(): string {
   const pick = () =>
-    Array.from({ length: 4 }, () => REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)]).join('');
+    Array.from({ length: 4 }, () => REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)]).join(
+      '',
+    );
   return `BRC-${pick()}-${pick()}`;
 }
 

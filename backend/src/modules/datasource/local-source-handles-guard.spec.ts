@@ -20,7 +20,17 @@ import { join } from 'node:path';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 const HANDLES_LIB = join(REPO_ROOT, 'frontend', 'src', 'lib', 'local-source-handles.ts');
-const VIEWER = join(REPO_ROOT, 'frontend', 'src', 'app', '(app)', 'data-sources', '[id]', 'viewer', 'page.tsx');
+const VIEWER = join(
+  REPO_ROOT,
+  'frontend',
+  'src',
+  'app',
+  '(app)',
+  'data-sources',
+  '[id]',
+  'viewer',
+  'page.tsx',
+);
 // The per-source table (local status badge + Remove) moved into the
 // administration component; the guard follows the code.
 const SOURCES_PAGE = join(REPO_ROOT, 'frontend', 'src', 'components', 'SourceAdministration.tsx');
@@ -39,14 +49,28 @@ describe('Persistent SaaS local source — the handle stays in the browser, neve
 
   it('local-source-handles.ts makes NO network call at all (pure browser-local IndexedDB)', () => {
     const code = codeOnly(readFileSync(HANDLES_LIB, 'utf8'));
-    for (const net of ['fetch(', 'apiFetch', 'XMLHttpRequest', 'WebSocket', 'axios', 'sendBeacon']) {
+    for (const net of [
+      'fetch(',
+      'apiFetch',
+      'XMLHttpRequest',
+      'WebSocket',
+      'axios',
+      'sendBeacon',
+    ]) {
       expect(code.includes(net)).toBe(false);
     }
   });
 
   it('local-source-handles.ts never reads file bytes/content — only the handle + a display name', () => {
     const code = codeOnly(readFileSync(HANDLES_LIB, 'utf8'));
-    for (const forbidden of ['.arrayBuffer(', '.text(', 'readAsText', 'readAsArrayBuffer', 'FileReader', '.getFile()']) {
+    for (const forbidden of [
+      '.arrayBuffer(',
+      '.text(',
+      'readAsText',
+      'readAsArrayBuffer',
+      'FileReader',
+      '.getFile()',
+    ]) {
       expect(code.includes(forbidden)).toBe(false);
     }
   });
@@ -62,8 +86,20 @@ describe('Persistent SaaS local source — the handle stays in the browser, neve
   it('no filesystem-path pattern is ever constructed, stored, or logged', () => {
     for (const f of [HANDLES_LIB, VIEWER, SOURCES_PAGE]) {
       const code = codeOnly(readFileSync(f, 'utf8'));
-      for (const pathPattern of ['C:\\\\', 'file://', '/home/', '/Users/', '.path', 'fullPath', 'webkitRelativePath']) {
-        expect({ f, pathPattern, hit: code.includes(pathPattern) }).toEqual({ f, pathPattern, hit: false });
+      for (const pathPattern of [
+        'C:\\\\',
+        'file://',
+        '/home/',
+        '/Users/',
+        '.path',
+        'fullPath',
+        'webkitRelativePath',
+      ]) {
+        expect({ f, pathPattern, hit: code.includes(pathPattern) }).toEqual({
+          f,
+          pathPattern,
+          hit: false,
+        });
       }
     }
   });
@@ -72,14 +108,20 @@ describe('Persistent SaaS local source — the handle stays in the browser, neve
     for (const f of [VIEWER, SOURCES_PAGE]) {
       const code = codeOnly(readFileSync(f, 'utf8'));
       for (const forbidden of ['indexedDB', 'localStorage', 'sessionStorage']) {
-        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({ f, forbidden, hit: false });
+        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({
+          f,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
 
   it("the viewer's only backend (apiFetch) calls remain the existing source-load and raw-access audit — no new endpoint", () => {
     const code = codeOnly(readFileSync(VIEWER, 'utf8'));
-    const calls = Array.from(code.matchAll(/apiFetch(?:<[^>]*>)?\(\s*`([^`]*)`/g)).map((m) => m[1] ?? '');
+    const calls = Array.from(code.matchAll(/apiFetch(?:<[^>]*>)?\(\s*`([^`]*)`/g)).map(
+      (m) => m[1] ?? '',
+    );
     expect(calls.length).toBeGreaterThan(0);
     for (const call of calls) {
       const isSourceLoad = /^\/data-sources\/\$\{id\}$/.test(call);

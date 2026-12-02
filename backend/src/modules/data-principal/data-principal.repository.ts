@@ -29,7 +29,10 @@ export class DataPrincipalRepository {
    *  must not blank out a name a PREVIOUS submission already set — the name
    *  can be refreshed by a later submission that provides one, never erased
    *  by one that doesn't. */
-  resolveOrCreate(subjectRef: string, displayName: string | null = null): Promise<DataPrincipalRow> {
+  resolveOrCreate(
+    subjectRef: string,
+    displayName: string | null = null,
+  ): Promise<DataPrincipalRow> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<DataPrincipalRow>(
         `INSERT INTO data_principals (subject_ref, display_name) VALUES ($1, $2)

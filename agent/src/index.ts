@@ -28,16 +28,31 @@ import { AGENT_VERSION, PROTOCOL_VERSION } from './version';
 import { ConnectorRegistry, canRead } from './connectors/registry';
 import { SessionStore } from './session-store';
 import { DataPlane } from './data-plane';
-import { StorageRegistry, loadStorageRootConfig, mergeStorageRoots, storageRootsFromSources, type GatewayStorageRootConfig } from './storage/registry';import { StorageSessionStore } from './storage/storage-session-store';
+import {
+  StorageRegistry,
+  loadStorageRootConfig,
+  mergeStorageRoots,
+  storageRootsFromSources,
+  type GatewayStorageRootConfig,
+} from './storage/registry';
+import { StorageSessionStore } from './storage/storage-session-store';
 import { StoragePlane } from './storage/storage-plane';
 import { startDeliveryPoller } from './delivery/poller';
 import { ensureVaultLayout } from './vault/vault-store';
 import { loadDeliveryConfig, type DeliveryConfig } from './delivery/delivery-config';
-import { acquireSingleInstanceLock, SingleInstanceError, type SingleInstanceLock } from './single-instance';
+import {
+  acquireSingleInstanceLock,
+  SingleInstanceError,
+  type SingleInstanceLock,
+} from './single-instance';
 import { createDpapiCredentialStore } from './credential-store-windows';
 import { readPendingEnrollment, clearPendingEnrollment } from './pending-enrollment';
 import { dpapiSelfTest, isDpapiPlatform } from './dpapi';
-import { createDpapiSecretProtector, SOURCES_FILE_NAME, type SecretProtector } from './sources-file';
+import {
+  createDpapiSecretProtector,
+  SOURCES_FILE_NAME,
+  type SecretProtector,
+} from './sources-file';
 import { RevokedFolders } from './revoked-folders';
 import {
   classifyEnrollmentFailure,
@@ -60,8 +75,16 @@ import {
   type PersistedCredential,
   type HeartbeatHandle,
 } from './enrollment';
-import { resolveProxySettings, type FileProxyConfig, type ProxyCredentials } from './network-config';
-import { loadProxyCredentials, ProxyCredentialsError, type ProxyCredentialsErrorCode } from './proxy-credentials';
+import {
+  resolveProxySettings,
+  type FileProxyConfig,
+  type ProxyCredentials,
+} from './network-config';
+import {
+  loadProxyCredentials,
+  ProxyCredentialsError,
+  type ProxyCredentialsErrorCode,
+} from './proxy-credentials';
 import { buildTrustedCaList, summarizeTlsTrust, type TlsTrustSettings } from './tls-trust';
 import { createTransport, type Transport } from './transport';
 import { resolveSourceTls } from './source-tls';
@@ -73,9 +96,15 @@ const EXIT_LOCAL_PORT_UNAVAILABLE = 3;
 
 /** The one place that decides how secrets are stored: DPAPI on Windows,
  *  plain files elsewhere (development/CI/Docker only). */
-function resolveSecretStorage(stateDir: string): { credentialStore: CredentialStore; protector: SecretProtector | null } {
+function resolveSecretStorage(stateDir: string): {
+  credentialStore: CredentialStore;
+  protector: SecretProtector | null;
+} {
   if (isDpapiPlatform()) {
-    return { credentialStore: createDpapiCredentialStore(stateDir), protector: createDpapiSecretProtector() };
+    return {
+      credentialStore: createDpapiCredentialStore(stateDir),
+      protector: createDpapiSecretProtector(),
+    };
   }
   return { credentialStore: createFileCredentialStore(stateDir), protector: null };
 }
@@ -98,9 +127,12 @@ function setUpTransport(
   try {
     const loaded = loadProxyCredentials(stateDir, protector);
     credentials = loaded.credentials;
-    if (loaded.migrated) logger.info('proxy-credentials.json was converted to the DPAPI-protected format.');
+    if (loaded.migrated)
+      logger.info('proxy-credentials.json was converted to the DPAPI-protected format.');
     if (credentials && !protector) {
-      logger.warn('proxy-credentials.json is a plain file: no OS credential protection on this platform (development only).');
+      logger.warn(
+        'proxy-credentials.json is a plain file: no OS credential protection on this platform (development only).',
+      );
     }
   } catch (err) {
     if (!(err instanceof ProxyCredentialsError)) throw err;
@@ -126,7 +158,12 @@ function setUpTransport(
   return { transport, proxyCredentialsError };
 }
 
-async function runDeenroll(config: AgentConfig, logger: Logger, credentialStore: CredentialStore, transport: Transport): Promise<void> {
+async function runDeenroll(
+  config: AgentConfig,
+  logger: Logger,
+  credentialStore: CredentialStore,
+  transport: Transport,
+): Promise<void> {
   if (!config.controlPlaneUrl) {
     logger.error('--deenroll requires GATEWAY_CONTROL_PLANE_URL to be set.');
     process.exit(1);
@@ -139,7 +176,9 @@ async function runDeenroll(config: AgentConfig, logger: Logger, credentialStore:
   const client = createControlPlaneClient(config.controlPlaneUrl, transport);
   const { backendNotified } = await deenroll(client, existing, config.stateDir, credentialStore);
   if (backendNotified) {
-    logger.info('De-enrolled: the backend has removed this device, and the local credential was cleared.');
+    logger.info(
+      'De-enrolled: the backend has removed this device, and the local credential was cleared.',
+    );
   } else {
     logger.warn(
       'Could not reach the backend to de-enroll (the local credential was cleared anyway). ' +
@@ -166,7 +205,9 @@ async function tryEnroll(
   client: GatewayControlPlaneClient | null,
 ): Promise<{ credential: PersistedCredential | null; error: EnrollmentErrorCode | null }> {
   if (!config.controlPlaneUrl || !client) {
-    logger.info('GATEWAY_CONTROL_PLANE_URL is not set — enrollment/heartbeat/pairing are unavailable.');
+    logger.info(
+      'GATEWAY_CONTROL_PLANE_URL is not set — enrollment/heartbeat/pairing are unavailable.',
+    );
     return { credential: null, error: null };
   }
 
@@ -174,7 +215,9 @@ async function tryEnroll(
   try {
     pending = readPendingEnrollment(config.stateDir);
   } catch (err) {
-    logger.warn(`Ignoring an unreadable pending-enrollment file: ${err instanceof Error ? err.message : String(err)}`);
+    logger.warn(
+      `Ignoring an unreadable pending-enrollment file: ${err instanceof Error ? err.message : String(err)}`,
+    );
     clearPendingEnrollment(config.stateDir);
   }
 
@@ -215,10 +258,14 @@ async function tryEnroll(
           'Use Gateway Setup -> Remove Gateway, then pair again with a new code.',
       );
     } else {
-      logger.error(`Gateway enrollment failed: ${err instanceof Error ? err.message : String(err)}`);
+      logger.error(
+        `Gateway enrollment failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     if (code === 'CODE_REJECTED' && pending) {
-      logger.warn('The enrolment code was rejected and has been discarded. Generate a new code in the DPDP dashboard.');
+      logger.warn(
+        'The enrolment code was rejected and has been discarded. Generate a new code in the DPDP dashboard.',
+      );
       clearPendingEnrollment(config.stateDir);
     }
     return { credential: null, error: code };
@@ -260,13 +307,23 @@ async function main(): Promise<void> {
   let transport: Transport;
   let proxyCredentialsError: ProxyCredentialsErrorCode | null;
   try {
-    ({ transport, proxyCredentialsError } = setUpTransport(fileProxy, tlsTrust, config.stateDir, protector, logger));
+    ({ transport, proxyCredentialsError } = setUpTransport(
+      fileProxy,
+      tlsTrust,
+      config.stateDir,
+      protector,
+      logger,
+    ));
   } catch (err) {
-    logger.error(`configuration error: ${err instanceof AgentConfigError ? err.message : 'invalid outbound network configuration.'}`);
+    logger.error(
+      `configuration error: ${err instanceof AgentConfigError ? err.message : 'invalid outbound network configuration.'}`,
+    );
     process.exit(1);
     return;
   }
-  const client = config.controlPlaneUrl ? createControlPlaneClient(config.controlPlaneUrl, transport) : null;
+  const client = config.controlPlaneUrl
+    ? createControlPlaneClient(config.controlPlaneUrl, transport)
+    : null;
 
   if (process.argv.includes('--deenroll')) {
     await runDeenroll(config, logger, credentialStore, transport);
@@ -281,7 +338,9 @@ async function main(): Promise<void> {
     if (err instanceof SingleInstanceError) {
       logger.error(err.message);
     } else {
-      logger.error(`Could not acquire the Gateway single-instance lock: ${err instanceof Error ? err.message : String(err)}`);
+      logger.error(
+        `Could not acquire the Gateway single-instance lock: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     process.exit(1);
     return;
@@ -297,7 +356,9 @@ async function main(): Promise<void> {
       );
     }
   } else {
-    logger.warn('No OS credential protection on this platform: device and source credentials are stored as plain files (development only).');
+    logger.warn(
+      'No OS credential protection on this platform: device and source credentials are stored as plain files (development only).',
+    );
   }
 
   await processDeenrollRequest({
@@ -343,7 +404,9 @@ async function main(): Promise<void> {
       log,
     });
     if (revokedFolders.size > before) {
-      logger.info(`${revokedFolders.size - before} folder(s) removed in DPDP are no longer served by this Gateway.`);
+      logger.info(
+        `${revokedFolders.size - before} folder(s) removed in DPDP are no longer served by this Gateway.`,
+      );
     }
   };
   // Dashboard origins learned from the authenticated heartbeat (dashboard-link.ts);
@@ -397,7 +460,8 @@ async function main(): Promise<void> {
       log,
     });
     pendingFolderAuthorizations = authResult.pending;
-    if (authResult.applied > 0) logger.info(`Registered ${authResult.applied} authorized folder(s) with DPDP.`);
+    if (authResult.applied > 0)
+      logger.info(`Registered ${authResult.applied} authorized folder(s) with DPDP.`);
     // ...and in the other direction, BEFORE the registries are built, so a
     // folder removed while this Gateway was off is never served even once.
     await syncRevokedFolders();
@@ -413,14 +477,23 @@ async function main(): Promise<void> {
   // DPDP to WRITE to (access 'write'/'both'); they feed the storage plane below.
   let writeGrants: GatewayStorageRootConfig[] = [];
   try {
-    const prepared = prepareSources({ stateDir: config.stateDir, sourcesFilePath, env: process.env, protector, log });
+    const prepared = prepareSources({
+      stateDir: config.stateDir,
+      sourcesFilePath,
+      env: process.env,
+      protector,
+      log,
+    });
     sourcesError = prepared.error;
     // Read and write are separate grants: only readable entries are data
     // sources (counted, listed, and served by the data plane).
     const readable = prepared.sources.filter(canRead);
     writeGrants = storageRootsFromSources(prepared.sources);
     sourcesConfigured = readable.length;
-    sourceKinds = readable.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.kind]: (acc[s.kind] ?? 0) + 1 }), {});
+    sourceKinds = readable.reduce<Record<string, number>>(
+      (acc, s) => ({ ...acc, [s.kind]: (acc[s.kind] ?? 0) + 1 }),
+      {},
+    );
     // Database TLS trust (PostgreSQL sslCaFile): a source whose CA cannot be
     // loaded is left out rather than connected without it.
     const tlsResolved = resolveSourceTls(readable, configFilePath);
@@ -436,10 +509,14 @@ async function main(): Promise<void> {
       );
       logger.info(`Data plane active: ${sources.length} source(s) configured.`);
     } else if (sources.length > 0 && !credential) {
-      logger.warn('Data sources are configured but this Gateway is not yet enrolled — pairing will fail until it is.');
+      logger.warn(
+        'Data sources are configured but this Gateway is not yet enrolled — pairing will fail until it is.',
+      );
     }
   } catch (err) {
-    logger.error(`data-plane configuration error: ${err instanceof Error ? err.message : 'invalid'}`);
+    logger.error(
+      `data-plane configuration error: ${err instanceof Error ? err.message : 'invalid'}`,
+    );
     process.exit(1);
     return;
   }
@@ -455,7 +532,9 @@ async function main(): Promise<void> {
   try {
     const merged = mergeStorageRoots(loadStorageRootConfig(), writeGrants);
     for (const id of merged.conflicts) {
-      logger.error(`Storage location ${id} is authorized for two different folders; only the GATEWAY_STORAGE_ROOTS folder is used.`);
+      logger.error(
+        `Storage location ${id} is authorized for two different folders; only the GATEWAY_STORAGE_ROOTS folder is used.`,
+      );
     }
     const storageRoots = merged.roots;
     storageRootsConfiguredCount = storageRoots.length;
@@ -465,13 +544,20 @@ async function main(): Promise<void> {
         storageRegistry,
         new StorageSessionStore(),
         { tenantId: credential.tenantId, deviceId: credential.deviceId },
-        { redeemStoragePairing: (input) => client.redeemStoragePairing(credential.deviceToken, input) },
+        {
+          redeemStoragePairing: (input) =>
+            client.redeemStoragePairing(credential.deviceToken, input),
+        },
       );
     } else if (storageRoots.length > 0 && !credential) {
-      logger.warn('Storage roots are configured but this Gateway is not yet enrolled — pairing will fail until it is.');
+      logger.warn(
+        'Storage roots are configured but this Gateway is not yet enrolled — pairing will fail until it is.',
+      );
     }
   } catch (err) {
-    logger.error(`storage-plane configuration error: ${err instanceof Error ? err.message : 'invalid'}`);
+    logger.error(
+      `storage-plane configuration error: ${err instanceof Error ? err.message : 'invalid'}`,
+    );
     process.exit(1);
     return;
   }
@@ -487,7 +573,9 @@ async function main(): Promise<void> {
       log('[Vault] Vault folder ready.');
     } catch (err) {
       vaultWritable = false;
-      log(`[Vault] The vault folder could not be prepared (${(err as NodeJS.ErrnoException).code ?? 'ERROR'}); choose it again in Gateway Setup.`);
+      log(
+        `[Vault] The vault folder could not be prepared (${(err as NodeJS.ErrnoException).code ?? 'ERROR'}); choose it again in Gateway Setup.`,
+      );
     }
   }
 
@@ -507,7 +595,7 @@ async function main(): Promise<void> {
   const getGatewayStatus = (): GatewayStatusSummary => ({
     enrolled: credential !== null && enrollmentError !== 'CREDENTIAL_REVOKED',
     deviceId: credential?.deviceId ?? null,
-    heartbeat: !config.controlPlaneUrl ? 'disabled' : heartbeatHandle?.getState() ?? null,
+    heartbeat: !config.controlPlaneUrl ? 'disabled' : (heartbeatHandle?.getState() ?? null),
     lastHeartbeatAt: heartbeatHandle?.getLastSuccessAt() ?? null,
     sourcesConfigured,
     storageRootsConfigured: storageRootsConfiguredCount,
@@ -525,7 +613,13 @@ async function main(): Promise<void> {
     },
   });
 
-  const server = createAgentServer(config, { dataPlane, storagePlane, log, getGatewayStatus, getDashboardOrigins: () => dashboardOrigins });
+  const server = createAgentServer(config, {
+    dataPlane,
+    storagePlane,
+    log,
+    getGatewayStatus,
+    getDashboardOrigins: () => dashboardOrigins,
+  });
 
   // Without this handler a busy port crashed the process with an unexplained
   // exit code 1 (Phase 6: the full-stack Docker "agent" container publishes
@@ -542,7 +636,9 @@ async function main(): Promise<void> {
           ` stop the other program, or set "bindPort" in config.json. Exiting with code ${EXIT_LOCAL_PORT_UNAVAILABLE}; the service restarts automatically.`,
       );
     } else {
-      logger.error(`Cannot open the local Gateway port ${config.bindHost}:${config.bindPort} (${err.code ?? 'error'}).`);
+      logger.error(
+        `Cannot open the local Gateway port ${config.bindHost}:${config.bindPort} (${err.code ?? 'error'}).`,
+      );
     }
     heartbeatHandle?.();
     stopDeliveryPoller?.();

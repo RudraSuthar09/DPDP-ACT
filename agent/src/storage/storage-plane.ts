@@ -17,7 +17,10 @@ import { StorageSessionStore } from './storage-session-store';
  *  (enrollment.ts's createControlPlaneClient), extended with one more method
  *  rather than a second client. */
 export interface StorageControlPlaneClient {
-  redeemStoragePairing(input: { nonce: string; storageRootId: string }): Promise<{ sessionToken: string; expiresAt: string }>;
+  redeemStoragePairing(input: {
+    nonce: string;
+    storageRootId: string;
+  }): Promise<{ sessionToken: string; expiresAt: string }>;
 }
 
 export interface AgentIdentity {
@@ -50,7 +53,10 @@ export class StoragePlane {
     private readonly control: StorageControlPlaneClient,
   ) {}
 
-  async establish(storageRootId: string, nonce: string): Promise<{ sessionToken: string; expiresAt: string }> {
+  async establish(
+    storageRootId: string,
+    nonce: string,
+  ): Promise<{ sessionToken: string; expiresAt: string }> {
     this.registry.get(storageRootId); // fail closed if the root is not configured
     const res = await this.control.redeemStoragePairing({ nonce, storageRootId });
     this.sessions.put({
@@ -64,7 +70,11 @@ export class StoragePlane {
   }
 
   private providerFor(sessionToken: string, storageRootId: string) {
-    this.sessions.validate(sessionToken, { tenantId: this.identity.tenantId, storageRootId, now: Date.now() });
+    this.sessions.validate(sessionToken, {
+      tenantId: this.identity.tenantId,
+      storageRootId,
+      now: Date.now(),
+    });
     return this.registry.get(storageRootId);
   }
 
@@ -72,7 +82,12 @@ export class StoragePlane {
     return this.providerFor(sessionToken, storageRootId).browse(path);
   }
 
-  async createFolder(sessionToken: string, storageRootId: string, path: GatewayStoragePath, name: string) {
+  async createFolder(
+    sessionToken: string,
+    storageRootId: string,
+    path: GatewayStoragePath,
+    name: string,
+  ) {
     return this.providerFor(sessionToken, storageRootId).createFolder(path, name);
   }
 
@@ -87,9 +102,17 @@ export class StoragePlane {
    *  destination by design — see the storage-configuration migration's own
    *  header). Fails closed (UNSUPPORTED_SOURCE) if this provider has no
    *  writeFile at all — defensive only; GatewayStorageProvider always has one. */
-  async writeFile(sessionToken: string, storageRootId: string, path: GatewayStoragePath, filename: string, contentBase64: string, overwrite: boolean) {
+  async writeFile(
+    sessionToken: string,
+    storageRootId: string,
+    path: GatewayStoragePath,
+    filename: string,
+    contentBase64: string,
+    overwrite: boolean,
+  ) {
     const provider = this.providerFor(sessionToken, storageRootId);
-    if (!provider.writeFile) throw Object.assign(new Error('UNSUPPORTED_SOURCE'), { code: 'UNSUPPORTED_SOURCE' });
+    if (!provider.writeFile)
+      throw Object.assign(new Error('UNSUPPORTED_SOURCE'), { code: 'UNSUPPORTED_SOURCE' });
     return provider.writeFile(path, filename, contentBase64, overwrite);
   }
 }
@@ -126,7 +149,8 @@ function fail(code: string): StoragePlaneReply {
 }
 
 function asObject(body: unknown): Record<string, unknown> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('BAD_REQUEST');
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    throw new Error('BAD_REQUEST');
   return body as Record<string, unknown>;
 }
 function str(obj: Record<string, unknown>, field: string): string {
@@ -143,7 +167,8 @@ function str(obj: Record<string, unknown>, field: string): string {
  *  malformed value is the connector's INVALID_FILENAME, not a crash here. */
 function contentBase64(obj: Record<string, unknown>): string {
   const v = obj['contentBase64'];
-  if (typeof v !== 'string' || v.length === 0 || v.length > STORAGE_WRITE_MAX_CONTENT_LENGTH) throw new Error('BAD_REQUEST');
+  if (typeof v !== 'string' || v.length === 0 || v.length > STORAGE_WRITE_MAX_CONTENT_LENGTH)
+    throw new Error('BAD_REQUEST');
   return v;
 }
 function overwriteFlag(obj: Record<string, unknown>): boolean {
@@ -184,11 +209,22 @@ export async function handleStoragePlaneRequest(
       case '/storage/browse':
         return ok(await sp.browse(token, storageRootId, storagePath(body)));
       case '/storage/folder/create':
-        return ok(await sp.createFolder(token, storageRootId, storagePath(body), str(body, 'name')));
+        return ok(
+          await sp.createFolder(token, storageRootId, storagePath(body), str(body, 'name')),
+        );
       case '/storage/folder/verify':
         return ok(await sp.verifyFolder(token, storageRootId, storagePath(body)));
       case '/storage/write':
-        return ok(await sp.writeFile(token, storageRootId, storagePath(body), str(body, 'filename'), contentBase64(body), overwriteFlag(body)));
+        return ok(
+          await sp.writeFile(
+            token,
+            storageRootId,
+            storagePath(body),
+            str(body, 'filename'),
+            contentBase64(body),
+            overwriteFlag(body),
+          ),
+        );
       default:
         return fail('NOT_FOUND');
     }

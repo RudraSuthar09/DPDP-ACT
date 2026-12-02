@@ -147,7 +147,8 @@ export class GatewayController {
   @Audited('gateway.device.enrolled')
   @HttpCode(HttpStatus.CREATED)
   async enroll(@Req() req: RequestWithGatewayEnrollment, @Body() body: unknown) {
-    if (!req.gatewayEnrollmentId) throw new UnauthorizedException('A valid enrolment code is required.');
+    if (!req.gatewayEnrollmentId)
+      throw new UnauthorizedException('A valid enrolment code is required.');
     return this.gateway.enroll(req.gatewayEnrollmentId, body);
   }
 

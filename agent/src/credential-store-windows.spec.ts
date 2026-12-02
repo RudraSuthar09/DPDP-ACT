@@ -1,7 +1,11 @@
 import { mkdtempSync, readdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createDpapiCredentialStore, DpapiError, type PowerShellRunner } from './credential-store-windows';
+import {
+  createDpapiCredentialStore,
+  DpapiError,
+  type PowerShellRunner,
+} from './credential-store-windows';
 import { PROTECT_SCRIPT, UNPROTECT_SCRIPT } from './dpapi';
 import type { PersistedCredential } from './enrollment';
 
@@ -105,7 +109,10 @@ describe('createDpapiCredentialStore — Windows DPAPI-backed CredentialStore (m
   });
 
   it('refuses to hand a non-hex ciphertext to PowerShell (a crafted file cannot inject script)', () => {
-    writeFileSync(path.join(dir, 'device-credential.json'), JSON.stringify({ dpapi: "abc'; Remove-Item C:\\x; '" }));
+    writeFileSync(
+      path.join(dir, 'device-credential.json'),
+      JSON.stringify({ dpapi: "abc'; Remove-Item C:\\x; '" }),
+    );
     let invoked = false;
     const store = createDpapiCredentialStore(dir, (s, i) => {
       invoked = true;
@@ -131,28 +138,34 @@ describe('createDpapiCredentialStore — Windows DPAPI-backed CredentialStore (m
 // ---------------------------------------------------------------------------
 const describeWindowsOnly = process.platform === 'win32' ? describe : describe.skip;
 
-describeWindowsOnly('createDpapiCredentialStore — REAL Windows DPAPI (live powershell.exe, no mocks)', () => {
-  let dir: string;
-  beforeEach(() => {
-    dir = freshDir();
-  });
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+describeWindowsOnly(
+  'createDpapiCredentialStore — REAL Windows DPAPI (live powershell.exe, no mocks)',
+  () => {
+    let dir: string;
+    beforeEach(() => {
+      dir = freshDir();
+    });
+    afterEach(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
 
-  it('round-trips a real credential through actual CryptProtectData/CryptUnprotectData', () => {
-    const store = createDpapiCredentialStore(dir); // real runner — no injected mock
-    store.save(SAMPLE);
-    const raw = readFileSync(path.join(dir, 'device-credential.json'), 'utf8');
-    // The ciphertext on disk must not contain the plaintext token in any form.
-    expect(raw).not.toContain(SAMPLE.deviceToken);
-    expect(store.load()).toEqual(SAMPLE);
-  }, 180_000);
+    it('round-trips a real credential through actual CryptProtectData/CryptUnprotectData', () => {
+      const store = createDpapiCredentialStore(dir); // real runner — no injected mock
+      store.save(SAMPLE);
+      const raw = readFileSync(path.join(dir, 'device-credential.json'), 'utf8');
+      // The ciphertext on disk must not contain the plaintext token in any form.
+      expect(raw).not.toContain(SAMPLE.deviceToken);
+      expect(store.load()).toEqual(SAMPLE);
+    }, 180_000);
 
-  it('a token containing quotes/special characters still round-trips correctly', () => {
-    const tricky: PersistedCredential = { ...SAMPLE, deviceToken: `o'brien$\${weird}"token\nwith-newline` };
-    const store = createDpapiCredentialStore(dir);
-    store.save(tricky);
-    expect(store.load()).toEqual(tricky);
-  }, 180_000);
-});
+    it('a token containing quotes/special characters still round-trips correctly', () => {
+      const tricky: PersistedCredential = {
+        ...SAMPLE,
+        deviceToken: `o'brien$\${weird}"token\nwith-newline`,
+      };
+      const store = createDpapiCredentialStore(dir);
+      store.save(tricky);
+      expect(store.load()).toEqual(tricky);
+    }, 180_000);
+  },
+);

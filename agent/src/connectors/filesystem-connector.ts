@@ -177,7 +177,12 @@ export class FilesystemConnector implements DataConnector {
           .map((root) => {
             try {
               const real = resolveDirWithinRoots(root, this.roots);
-              return { handle: this.issueFolderHandle(real), entryKind: 'folder' as const, label: basename(real) || real, sizeBytes: null };
+              return {
+                handle: this.issueFolderHandle(real),
+                entryKind: 'folder' as const,
+                label: basename(real) || real,
+                sizeBytes: null,
+              };
             } catch {
               return null; // a configured root that is missing is simply not shown
             }
@@ -207,17 +212,30 @@ export class FilesystemConnector implements DataConnector {
       try {
         if (entry.isDirectory()) {
           // Containment again: a symlinked folder pointing outside is dropped.
-          folders.push({ handle: this.issueFolderHandle(resolveDirWithinRoots(full, this.roots)), entryKind: 'folder', label: entry.name, sizeBytes: null });
+          folders.push({
+            handle: this.issueFolderHandle(resolveDirWithinRoots(full, this.roots)),
+            entryKind: 'folder',
+            label: entry.name,
+            sizeBytes: null,
+          });
         } else if (entry.isFile() && isApprovedFile(entry.name)) {
           const real = resolveWithinRoots(full, this.roots);
-          files.push({ handle: this.issueHandle(real), entryKind: 'file', label: entry.name, sizeBytes: statSync(real).size });
+          files.push({
+            handle: this.issueHandle(real),
+            entryKind: 'file',
+            label: entry.name,
+            sizeBytes: statSync(real).size,
+          });
         }
       } catch {
         /* outside the roots, unreadable or vanished -- not listed */
       }
     }
     const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
-    return { entries: [...folders.sort(byName), ...files.sort(byName)], truncated: folders.length + files.length >= MAX_DISCOVER };
+    return {
+      entries: [...folders.sort(byName), ...files.sort(byName)],
+      truncated: folders.length + files.length >= MAX_DISCOVER,
+    };
   }
 
   /** Resolve an opaque handle to a re-validated real path (fail closed). */
@@ -243,7 +261,8 @@ export class FilesystemConnector implements DataConnector {
   async listFields(handle: string): Promise<GatewaySourceFieldsResponse> {
     const real = this.resolve(handle);
     const buffer = readFileSync(real);
-    const parsed = extname(real).toLowerCase() === '.xlsx' ? parseXlsx(buffer, 0) : parseCsv(buffer, 0);
+    const parsed =
+      extname(real).toLowerCase() === '.xlsx' ? parseXlsx(buffer, 0) : parseCsv(buffer, 0);
     return { fields: parsed.headers.map((name) => ({ name, type: 'text', nullable: true })) };
   }
 
@@ -253,7 +272,10 @@ export class FilesystemConnector implements DataConnector {
     if (size > MAX_FILE_BYTES) throw new ConnectorError('RATE_LIMITED'); // too large — bounded
 
     const buffer = readFileSync(real);
-    const parsed = extname(real).toLowerCase() === '.xlsx' ? parseXlsx(buffer, MAX_ROWS) : parseCsv(buffer, MAX_ROWS);
+    const parsed =
+      extname(real).toLowerCase() === '.xlsx'
+        ? parseXlsx(buffer, MAX_ROWS)
+        : parseCsv(buffer, MAX_ROWS);
 
     const start = Number(opts.cursor ?? 0) || 0;
     const limit = clampLimit(opts.limit);
@@ -278,19 +300,33 @@ export class FilesystemConnector implements DataConnector {
   // rather than silently rewriting a customer's file.
   // ===========================================================================
 
-  async resolveCustomer(_handle: string, _identityValue: string): Promise<GatewayResolveCustomerResponse> {
+  async resolveCustomer(
+    _handle: string,
+    _identityValue: string,
+  ): Promise<GatewayResolveCustomerResponse> {
     throw new ConnectorError('UNSUPPORTED_SOURCE');
   }
 
-  async writeCustomerFields(_customerRef: string, _fields: Record<string, string>): Promise<GatewayWriteCustomerFieldsResponse> {
+  async writeCustomerFields(
+    _customerRef: string,
+    _fields: Record<string, string>,
+  ): Promise<GatewayWriteCustomerFieldsResponse> {
     throw new ConnectorError('UNSUPPORTED_SOURCE');
   }
 
-  async createCustomer(_handle: string, _identityValue: string, _fields: Record<string, string>): Promise<GatewayCreateCustomerResponse> {
+  async createCustomer(
+    _handle: string,
+    _identityValue: string,
+    _fields: Record<string, string>,
+  ): Promise<GatewayCreateCustomerResponse> {
     throw new ConnectorError('UNSUPPORTED_SOURCE');
   }
 
-  async createColumn(_handle: string, _columnName: string, _columnType: NewCustomerColumnType): Promise<GatewayCreateColumnResponse> {
+  async createColumn(
+    _handle: string,
+    _columnName: string,
+    _columnType: NewCustomerColumnType,
+  ): Promise<GatewayCreateColumnResponse> {
     throw new ConnectorError('UNSUPPORTED_SOURCE');
   }
 }

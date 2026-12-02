@@ -16,7 +16,11 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
 const PDF = Buffer.from('%PDF-1.7\n trailer', 'utf8');
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP')]);
-const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftyp'), Buffer.from('heic')]);
+const HEIC = Buffer.concat([
+  Buffer.from([0, 0, 0, 0x18]),
+  Buffer.from('ftyp'),
+  Buffer.from('heic'),
+]);
 /** A Windows executable. The thing that must never be accepted, whatever it
  *  is called and whatever type it claims. */
 const EXE = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(64, 0x41)]);
@@ -80,10 +84,12 @@ describe('what the bytes say, not what the request claims', () => {
 
   it('refuses an empty upload, and a body that is not really base64', () => {
     expect(() => accept(Buffer.alloc(0))).toThrow(/empty/i);
-    expect(() => acceptUpload(uploadRulesFor(fileField()), '!!!!')).toThrow(/empty|not a file type/i);
+    expect(() => acceptUpload(uploadRulesFor(fileField()), '!!!!')).toThrow(
+      /empty|not a file type/i,
+    );
   });
 
-  it('honours the field\'s configured kinds: a PDF-only field refuses a photo, and the reverse', () => {
+  it("honours the field's configured kinds: a PDF-only field refuses a photo, and the reverse", () => {
     expect(() => accept(JPEG, { allowed_file_kinds: 'pdf' })).toThrow(/not a file type/);
     expect(accept(PDF, { allowed_file_kinds: 'pdf' }).contentType).toBe('application/pdf');
     expect(() => accept(PDF, { allowed_file_kinds: 'image' })).toThrow(/not a file type/);
@@ -142,9 +148,27 @@ describe('the stored filename', () => {
   });
 
   it('is unique per submission AND per field, so two uploads never collide', () => {
-    const a = enterpriseCopyFilename({ submissionId: 's1', fieldId: 'f1', label: 'Photo', originalFilename: null, extension: '.jpg' });
-    const b = enterpriseCopyFilename({ submissionId: 's1', fieldId: 'f2', label: 'Photo', originalFilename: null, extension: '.jpg' });
-    const c = enterpriseCopyFilename({ submissionId: 's2', fieldId: 'f1', label: 'Photo', originalFilename: null, extension: '.jpg' });
+    const a = enterpriseCopyFilename({
+      submissionId: 's1',
+      fieldId: 'f1',
+      label: 'Photo',
+      originalFilename: null,
+      extension: '.jpg',
+    });
+    const b = enterpriseCopyFilename({
+      submissionId: 's1',
+      fieldId: 'f2',
+      label: 'Photo',
+      originalFilename: null,
+      extension: '.jpg',
+    });
+    const c = enterpriseCopyFilename({
+      submissionId: 's2',
+      fieldId: 'f1',
+      label: 'Photo',
+      originalFilename: null,
+      extension: '.jpg',
+    });
     expect(new Set([a, b, c]).size).toBe(3);
   });
 
@@ -165,7 +189,12 @@ describe('configuring a file upload field', () => {
 
   it('accepts a complete configuration', () => {
     expect(
-      parseSaveCustomerField({ ...base, allowedFileKinds: 'image', maxFileBytes: 5 * 1024 * 1024, description: ' Both sides ' }),
+      parseSaveCustomerField({
+        ...base,
+        allowedFileKinds: 'image',
+        maxFileBytes: 5 * 1024 * 1024,
+        description: ' Both sides ',
+      }),
     ).toMatchObject({
       fieldType: 'file',
       allowedFileKinds: 'image',
@@ -175,29 +204,41 @@ describe('configuring a file upload field', () => {
   });
 
   it('defaults the cap rather than leaving a field with no limit', () => {
-    expect(parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf' }).maxFileBytes).toBe(DEFAULT_UPLOAD_MAX_BYTES);
+    expect(parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf' }).maxFileBytes).toBe(
+      DEFAULT_UPLOAD_MAX_BYTES,
+    );
   });
 
   it('refuses a cap above the ceiling, or below the floor', () => {
-    expect(() => parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf', maxFileBytes: UPLOAD_MAX_BYTES_CEILING + 1 })).toThrow(
-      /between/,
-    );
-    expect(() => parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf', maxFileBytes: 10 })).toThrow(/between/);
-    expect(() => parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf', maxFileBytes: 1.5 })).toThrow(/integer/);
+    expect(() =>
+      parseSaveCustomerField({
+        ...base,
+        allowedFileKinds: 'pdf',
+        maxFileBytes: UPLOAD_MAX_BYTES_CEILING + 1,
+      }),
+    ).toThrow(/between/);
+    expect(() =>
+      parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf', maxFileBytes: 10 }),
+    ).toThrow(/between/);
+    expect(() =>
+      parseSaveCustomerField({ ...base, allowedFileKinds: 'pdf', maxFileBytes: 1.5 }),
+    ).toThrow(/integer/);
   });
 
   it('refuses an unknown kind — the allowlist cannot be widened from a request', () => {
-    expect(() => parseSaveCustomerField({ ...base, allowedFileKinds: 'anything' })).toThrow(/must be one of/);
+    expect(() => parseSaveCustomerField({ ...base, allowedFileKinds: 'anything' })).toThrow(
+      /must be one of/,
+    );
     expect(() => parseSaveCustomerField({ ...base })).toThrow(/must be one of/);
   });
 
   it('refuses upload configuration on a NON-upload field instead of ignoring it', () => {
-    expect(() => parseSaveCustomerField({ label: 'Name', fieldType: 'text', allowedFileKinds: 'image' })).toThrow(
-      /only to a file upload field/,
-    );
-    expect(() => parseSaveCustomerField({ label: 'Name', fieldType: 'text', maxFileBytes: 1024 })).toThrow(
-      /only to a file upload field/,
-    );
+    expect(() =>
+      parseSaveCustomerField({ label: 'Name', fieldType: 'text', allowedFileKinds: 'image' }),
+    ).toThrow(/only to a file upload field/);
+    expect(() =>
+      parseSaveCustomerField({ label: 'Name', fieldType: 'text', maxFileBytes: 1024 }),
+    ).toThrow(/only to a file upload field/);
   });
 
   it('a text field stays exactly as it was: no kinds, no cap', () => {
@@ -210,13 +251,21 @@ describe('configuring a file upload field', () => {
   });
 
   it('refuses a field type outside the allowlist', () => {
-    expect(() => parseSaveCustomerField({ label: 'X', fieldType: 'signature' })).toThrow(/fieldType must be one of/);
+    expect(() => parseSaveCustomerField({ label: 'X', fieldType: 'signature' })).toThrow(
+      /fieldType must be one of/,
+    );
   });
 });
 
 describe('the legacy upload types keep working', () => {
   it('a `pdf` field is type-checked as PDF-only at the default cap', () => {
-    const rules = uploadRulesFor({ id: 'f', label: 'ID proof', field_type: 'pdf', allowed_file_kinds: null, max_file_bytes: null });
+    const rules = uploadRulesFor({
+      id: 'f',
+      label: 'ID proof',
+      field_type: 'pdf',
+      allowed_file_kinds: null,
+      max_file_bytes: null,
+    });
     expect(rules).toMatchObject({ kind: 'pdf', maxBytes: DEFAULT_UPLOAD_MAX_BYTES });
     expect(isTypeCheckedUpload('pdf')).toBe(true);
   });
@@ -230,7 +279,13 @@ describe('the legacy upload types keep working', () => {
 
   it('a `file` row written before the config columns existed still has usable rules', () => {
     expect(
-      uploadRulesFor({ id: 'f', label: 'Photo', field_type: 'file', allowed_file_kinds: null, max_file_bytes: null }),
+      uploadRulesFor({
+        id: 'f',
+        label: 'Photo',
+        field_type: 'file',
+        allowed_file_kinds: null,
+        max_file_bytes: null,
+      }),
     ).toMatchObject({ kind: 'image_pdf', maxBytes: DEFAULT_UPLOAD_MAX_BYTES });
   });
 });

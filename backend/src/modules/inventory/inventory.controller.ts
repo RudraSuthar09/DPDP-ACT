@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import { Roles } from '../identity/rbac/roles.decorator';
 import { Audited } from '../audit/audited.decorator';

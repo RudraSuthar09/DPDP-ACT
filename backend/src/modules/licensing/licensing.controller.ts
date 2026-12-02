@@ -1,4 +1,13 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import { Roles } from '../identity/rbac/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
@@ -38,7 +47,10 @@ export class LicensingController {
   @Audited('licensing.license.revoked')
   @HttpCode(HttpStatus.OK)
   async revoke(@Param('id') id: string, @Body() body: unknown) {
-    const reason = body && typeof body === 'object' && 'reason' in body ? String((body as { reason?: unknown }).reason ?? '') || null : null;
+    const reason =
+      body && typeof body === 'object' && 'reason' in body
+        ? String((body as { reason?: unknown }).reason ?? '') || null
+        : null;
     return this.licensing.revoke(id, reason);
   }
 }

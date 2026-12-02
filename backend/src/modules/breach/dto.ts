@@ -114,7 +114,9 @@ export function parseEvidence(input: unknown): EvidenceBody {
   // single POST cannot be used to push an arbitrary blob through the API — and
   // the bytes are never stored anyway, so there is no reason to accept more.
   if (contentBase64.length > 16_000_000) {
-    throw new BadRequestException('The file is too large. Submit an excerpt or a manifest instead.');
+    throw new BadRequestException(
+      'The file is too large. Submit an excerpt or a manifest instead.',
+    );
   }
   return {
     fileName: requireString(body, 'fileName', 1, 255),
@@ -143,15 +145,13 @@ function requireString(
   return trimmed;
 }
 
-function optionalString(
-  body: Record<string, unknown>,
-  field: string,
-  max: number,
-): string | null {
+function optionalString(body: Record<string, unknown>, field: string, max: number): string | null {
   const value = body[field];
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || value.trim().length > max) {
-    throw new BadRequestException(`${field}, if present, must be a string of at most ${max} characters.`);
+    throw new BadRequestException(
+      `${field}, if present, must be a string of at most ${max} characters.`,
+    );
   }
   return value.trim();
 }

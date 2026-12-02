@@ -26,7 +26,13 @@ function parseServiceState(exitCode, stdout) {
  * a network interface). Anything else on the port is another program.
  */
 function isThisGateway(health) {
-  return !!(health && typeof health === 'object' && health.gateway && typeof health.gateway === 'object' && health.networkMode === 'loopback');
+  return !!(
+    health &&
+    typeof health === 'object' &&
+    health.gateway &&
+    typeof health.gateway === 'object' &&
+    health.networkMode === 'loopback'
+  );
 }
 
 const MESSAGES = {
@@ -46,14 +52,24 @@ const MESSAGES = {
  * plus a stable `problem` code. `reachable` is true ONLY for our own service.
  */
 function interpretStatus(serviceState, probe) {
-  if (serviceState === 'missing') return { reachable: false, problem: 'SERVICE_MISSING', error: MESSAGES.SERVICE_MISSING };
+  if (serviceState === 'missing')
+    return { reachable: false, problem: 'SERVICE_MISSING', error: MESSAGES.SERVICE_MISSING };
   const answered = !!(probe && probe.reachable);
   if (answered && isThisGateway(probe.health) && serviceState !== 'stopped') {
     return { reachable: true, health: probe.health, problem: null };
   }
   if (answered) return { reachable: false, problem: 'PORT_IN_USE', error: MESSAGES.PORT_IN_USE };
-  if (serviceState === 'stopped') return { reachable: false, problem: 'SERVICE_NOT_RUNNING', error: MESSAGES.SERVICE_NOT_RUNNING };
-  return { reachable: false, problem: 'NOT_RESPONDING', error: (probe && probe.error) || MESSAGES.NOT_RESPONDING };
+  if (serviceState === 'stopped')
+    return {
+      reachable: false,
+      problem: 'SERVICE_NOT_RUNNING',
+      error: MESSAGES.SERVICE_NOT_RUNNING,
+    };
+  return {
+    reachable: false,
+    problem: 'NOT_RESPONDING',
+    error: (probe && probe.error) || MESSAGES.NOT_RESPONDING,
+  };
 }
 
 module.exports = { parseServiceState, isThisGateway, interpretStatus, MESSAGES };

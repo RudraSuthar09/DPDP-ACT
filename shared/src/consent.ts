@@ -18,7 +18,14 @@ export type ConsentSource = 'web_sdk' | 'mobile_sdk' | 'api' | 'portal' | 'impor
  * = a CA's client-onboarding link; WEB_WIDGET = the business's own website
  * embed; API / PORTAL = platform-side actions.
  */
-export const CONSENT_CAPTURE_CHANNELS = ['WEB_LINK', 'QR_DESK', 'CA_ONBOARDING', 'WEB_WIDGET', 'API', 'PORTAL'] as const;
+export const CONSENT_CAPTURE_CHANNELS = [
+  'WEB_LINK',
+  'QR_DESK',
+  'CA_ONBOARDING',
+  'WEB_WIDGET',
+  'API',
+  'PORTAL',
+] as const;
 export type ConsentCaptureChannel = (typeof CONSENT_CAPTURE_CHANNELS)[number];
 
 /** The channels a hosted form link can be opened through (?ch=). */
@@ -151,7 +158,12 @@ export interface ConsentStatusAsOf {
  *   failed               every destination failed permanently (retries
  *                        exhausted) and nothing confirmed a write
  */
-export const CONSENT_DELIVERY_STATES = ['pending', 'delivered', 'partially_delivered', 'failed'] as const;
+export const CONSENT_DELIVERY_STATES = [
+  'pending',
+  'delivered',
+  'partially_delivered',
+  'failed',
+] as const;
 export type ConsentDeliveryState = (typeof CONSENT_DELIVERY_STATES)[number];
 
 /**

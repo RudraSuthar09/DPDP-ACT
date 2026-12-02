@@ -42,7 +42,8 @@ export class PgBossService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly config: ConfigService) {}
 
   async onModuleInit(): Promise<void> {
-    const connectionString = this.config.get<string>('PGBOSS_DATABASE_URL') || this.config.get<string>('DATABASE_URL');
+    const connectionString =
+      this.config.get<string>('PGBOSS_DATABASE_URL') || this.config.get<string>('DATABASE_URL');
     if (!connectionString) {
       throw new Error(
         'PGBOSS_DATABASE_URL (or, failing that, DATABASE_URL) is required for the pg-boss engine behind the ' +

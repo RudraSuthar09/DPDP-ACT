@@ -28,13 +28,14 @@ export function RopaExportButton() {
     setBusy(true);
     setError(null);
     try {
-      const orgSlug = (user!.organisationName || 'organisation').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '');
+      const orgSlug = (user!.organisationName || 'organisation')
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-+|-+$/g, '');
       const datePart = new Date().toISOString().slice(0, 10);
-      await downloadFile(
-        '/inventory/ropa/export',
-        `RoPA-${orgSlug}-${datePart}.${format}`,
-        { method: 'POST', body: { format } },
-      );
+      await downloadFile('/inventory/ropa/export', `RoPA-${orgSlug}-${datePart}.${format}`, {
+        method: 'POST',
+        body: { format },
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not generate the RoPA export.');
     } finally {

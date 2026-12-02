@@ -39,10 +39,21 @@ export interface CustomerRecords {
     vaultState: string;
     /** Where the Gateway keeps the receipt, relative to the vault folder. */
     receiptPath: string | null;
-    files: Array<{ fieldLabel: string; filename: string; byteSize: number; contentType: string | null }>;
+    files: Array<{
+      fieldLabel: string;
+      filename: string;
+      byteSize: number;
+      contentType: string | null;
+    }>;
   }>;
   purposes: CustomerPurpose[];
-  consentHistory: Array<{ purposeId: string; purposeName: string | null; status: string; occurredAt: string; source: string }>;
+  consentHistory: Array<{
+    purposeId: string;
+    purposeName: string | null;
+    status: string;
+    occurredAt: string;
+    source: string;
+  }>;
 }
 
 /**
@@ -67,17 +78,20 @@ export class CustomerRecordsService {
     if (!value || value.length > 254) throw new BadRequestException('Enter a value to look up.');
     switch (by) {
       case 'subject_key':
-        if (!/^[0-9a-f]{64}$/i.test(value)) throw new BadRequestException('A subject key is 64 hexadecimal characters.');
+        if (!/^[0-9a-f]{64}$/i.test(value))
+          throw new BadRequestException('A subject key is 64 hexadecimal characters.');
         return [value.toLowerCase()];
       case 'contact':
         return [await this.consent.deriveSubjectRef(normaliseContact(value))];
       case 'consent_ref': {
         const ref = value.toUpperCase();
-        if (!CONSENT_REF_PATTERN.test(ref)) throw new BadRequestException('A consent reference looks like CR-7K3M9QXA.');
+        if (!CONSENT_REF_PATTERN.test(ref))
+          throw new BadRequestException('A consent reference looks like CR-7K3M9QXA.');
         return this.forms.subjectRefsFor('consent_ref', ref);
       }
       case 'local_reference':
-        if (value.length > 80) throw new BadRequestException('A local reference is at most 80 characters.');
+        if (value.length > 80)
+          throw new BadRequestException('A local reference is at most 80 characters.');
         return this.forms.subjectRefsFor('local_reference', value);
     }
   }
@@ -112,7 +126,9 @@ export class CustomerRecordsService {
           purposeKey: a.purpose_key,
           legalBasis: a.legal_basis,
           status: statutory ? 'held' : 'not_given',
-          holdReason: statutory ? a.statutory_hold_reason ?? 'Required for service / by law.' : null,
+          holdReason: statutory
+            ? (a.statutory_hold_reason ?? 'Required for service / by law.')
+            : null,
           retainUntil: maxDate(prev?.retainUntil ?? null, retainUntil),
           lastChangedAt: s.submitted_at.toISOString(),
         });
@@ -121,7 +137,8 @@ export class CustomerRecordsService {
     // Consent purposes take their status from the consent register.
     for (const [purposeId, e] of currentByPurpose) {
       const p = purposes.get(purposeId);
-      const status: PurposeStatus = e.status === 'GRANTED' ? 'active' : e.status === 'WITHDRAWN' ? 'withdrawn' : 'expired';
+      const status: PurposeStatus =
+        e.status === 'GRANTED' ? 'active' : e.status === 'WITHDRAWN' ? 'withdrawn' : 'expired';
       if (p && p.legalBasis === 'STATUTORY_OR_SERVICE') continue;
       purposes.set(purposeId, {
         purposeId,
@@ -144,9 +161,20 @@ export class CustomerRecordsService {
         captureChannel: s.capture_channel,
         localReference: s.local_reference,
         submittedAt: s.submitted_at.toISOString(),
-        vaultState: deriveDeliveryState({ localSyncedAt: null, deliveries: deliveries.get(s.id) ?? [], centralConfigured: true }).state,
-        receiptPath: s.consent_ref_id ? `01_consent_records/receipts/${s.consent_ref_id}.json` : null,
-        files: s.files.map((f) => ({ fieldLabel: f.field_label, filename: f.filename, byteSize: f.byte_size, contentType: f.content_type })),
+        vaultState: deriveDeliveryState({
+          localSyncedAt: null,
+          deliveries: deliveries.get(s.id) ?? [],
+          centralConfigured: true,
+        }).state,
+        receiptPath: s.consent_ref_id
+          ? `01_consent_records/receipts/${s.consent_ref_id}.json`
+          : null,
+        files: s.files.map((f) => ({
+          fieldLabel: f.field_label,
+          filename: f.filename,
+          byteSize: f.byte_size,
+          contentType: f.content_type,
+        })),
       })),
       purposes: [...purposes.values()],
       consentHistory: history.map((e) => ({

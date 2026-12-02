@@ -277,7 +277,10 @@ export class BreachRepository {
   }
 
   /** The worker's entry point: what did the incident mean by this deadline? */
-  async findDeadlineByWorkflowId(client: PoolClient, workflowId: string): Promise<
+  async findDeadlineByWorkflowId(
+    client: PoolClient,
+    workflowId: string,
+  ): Promise<
     (DeadlineRow & { incident_id: string; reference_code: string; title: string }) | null
   > {
     const { rows } = await client.query<

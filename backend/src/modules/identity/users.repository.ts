@@ -155,7 +155,12 @@ export class UsersRepository {
     | null
   > {
     const { rows } = await client.query<
-      UserRow & { organisation_name: string; portal_slug: string; plan: string; deployment_type: string }
+      UserRow & {
+        organisation_name: string;
+        portal_slug: string;
+        plan: string;
+        deployment_type: string;
+      }
     >(
       `SELECT ${USER_COLUMNS.split(',')
         .map((c) => `u.${c.trim()}`)
@@ -410,7 +415,11 @@ export class UsersRepository {
     );
   }
 
-  async revokeInvitation(client: PoolClient, invitationId: string, revokedBy: string): Promise<InvitationRow | null> {
+  async revokeInvitation(
+    client: PoolClient,
+    invitationId: string,
+    revokedBy: string,
+  ): Promise<InvitationRow | null> {
     const { rows } = await client.query<InvitationRow>(
       `UPDATE invitations
           SET status = 'revoked', revoked_by = $2, revoked_at = now()

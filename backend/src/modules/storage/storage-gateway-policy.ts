@@ -12,7 +12,11 @@ import type { GatewayErrorCode } from '@dpdp/shared';
 
 export type PolicyResult = { ok: true } | { ok: false; code: GatewayErrorCode; reason: string };
 
-const fail = (code: GatewayErrorCode, reason: string): PolicyResult => ({ ok: false, code, reason });
+const fail = (code: GatewayErrorCode, reason: string): PolicyResult => ({
+  ok: false,
+  code,
+  reason,
+});
 const OK: PolicyResult = { ok: true };
 
 export interface StoragePairingRow {
@@ -33,10 +37,13 @@ export function evaluateStoragePairingRedemption(
   ctx: { tenantId: string; deviceId: string; storageRootId: string; now: Date },
 ): PolicyResult {
   if (!row) return fail('INVALID_NONCE', 'storage pairing nonce not found');
-  if (row.tenant_id !== ctx.tenantId) return fail('TENANT_MISMATCH', 'storage pairing belongs to another tenant');
+  if (row.tenant_id !== ctx.tenantId)
+    return fail('TENANT_MISMATCH', 'storage pairing belongs to another tenant');
   if (row.consumed_at) return fail('INVALID_NONCE', 'storage pairing nonce already redeemed');
-  if (ctx.now.getTime() > row.expires_at.getTime()) return fail('INVALID_NONCE', 'storage pairing nonce expired');
-  if (row.device_id !== ctx.deviceId) return fail('DEVICE_MISMATCH', 'storage pairing bound to another device');
+  if (ctx.now.getTime() > row.expires_at.getTime())
+    return fail('INVALID_NONCE', 'storage pairing nonce expired');
+  if (row.device_id !== ctx.deviceId)
+    return fail('DEVICE_MISMATCH', 'storage pairing bound to another device');
   if (row.storage_root_id !== ctx.storageRootId) {
     return fail('STORAGE_ROOT_MISMATCH', 'storage pairing bound to another storage root');
   }
@@ -61,10 +68,13 @@ export function evaluateStorageSession(
   ctx: { tenantId: string; now: Date; deviceId?: string; storageRootId?: string },
 ): PolicyResult {
   if (!row) return fail('INVALID_TOKEN', 'storage session not found');
-  if (row.tenant_id !== ctx.tenantId) return fail('TENANT_MISMATCH', 'storage session belongs to another tenant');
+  if (row.tenant_id !== ctx.tenantId)
+    return fail('TENANT_MISMATCH', 'storage session belongs to another tenant');
   if (row.revoked_at) return fail('AGENT_REVOKED', 'storage session revoked');
-  if (ctx.now.getTime() > row.expires_at.getTime()) return fail('SESSION_EXPIRED', 'storage session expired');
-  if (ctx.deviceId && row.device_id !== ctx.deviceId) return fail('DEVICE_MISMATCH', 'storage session bound to another device');
+  if (ctx.now.getTime() > row.expires_at.getTime())
+    return fail('SESSION_EXPIRED', 'storage session expired');
+  if (ctx.deviceId && row.device_id !== ctx.deviceId)
+    return fail('DEVICE_MISMATCH', 'storage session bound to another device');
   if (ctx.storageRootId && row.storage_root_id !== ctx.storageRootId) {
     return fail('STORAGE_ROOT_MISMATCH', 'storage session bound to another storage root');
   }

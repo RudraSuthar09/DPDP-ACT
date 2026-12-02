@@ -26,9 +26,16 @@
 import { resolveAgentConfig } from './config-resolve';
 import { isAbsoluteVaultPath, writeConfigFile } from './config-file';
 import { ensureVaultLayout } from './vault/vault-store';
-import { clearPendingEnrollment, writeDeenrollRequest, writePendingEnrollment } from './pending-enrollment';
+import {
+  clearPendingEnrollment,
+  writeDeenrollRequest,
+  writePendingEnrollment,
+} from './pending-enrollment';
 import { appendPendingSource } from './sources-file';
-import { appendPendingAuthorization, type PendingFolderAuthorization } from './pending-authorizations';
+import {
+  appendPendingAuthorization,
+  type PendingFolderAuthorization,
+} from './pending-authorizations';
 import { hasPersistedCredentialFile } from './enrollment';
 import type { GatewaySourceConfig } from './connectors/registry';
 
@@ -52,10 +59,13 @@ export function normalizeWorkspaceUrl(raw: string): string {
   } catch {
     throw new CliInputError('The workspace URL is not a valid URL.');
   }
-  if (url.username || url.password) throw new CliInputError('The workspace URL must not contain credentials.');
+  if (url.username || url.password)
+    throw new CliInputError('The workspace URL must not contain credentials.');
   const loopback = LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
   if (url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) return url.origin;
-  throw new CliInputError('The workspace URL must use https:// (http:// is allowed only for localhost).');
+  throw new CliInputError(
+    'The workspace URL must use https:// (http:// is allowed only for localhost).',
+  );
 }
 
 export interface PairActionInput {
@@ -65,15 +75,24 @@ export interface PairActionInput {
 }
 
 function parsePairInput(value: unknown): PairActionInput {
-  if (typeof value !== 'object' || value === null) throw new CliInputError('Pairing input must be a JSON object.');
+  if (typeof value !== 'object' || value === null)
+    throw new CliInputError('Pairing input must be a JSON object.');
   const v = value as Record<string, unknown>;
-  if (typeof v.enrollmentCode !== 'string' || !/^[A-Za-z0-9_-]{8,256}$/.test(v.enrollmentCode.trim())) {
+  if (
+    typeof v.enrollmentCode !== 'string' ||
+    !/^[A-Za-z0-9_-]{8,256}$/.test(v.enrollmentCode.trim())
+  ) {
     throw new CliInputError('The enrolment code is missing or malformed.');
   }
-  if (typeof v.controlPlaneUrl !== 'string') throw new CliInputError('The workspace URL is missing.');
-  const out: PairActionInput = { enrollmentCode: v.enrollmentCode.trim(), controlPlaneUrl: v.controlPlaneUrl };
+  if (typeof v.controlPlaneUrl !== 'string')
+    throw new CliInputError('The workspace URL is missing.');
+  const out: PairActionInput = {
+    enrollmentCode: v.enrollmentCode.trim(),
+    controlPlaneUrl: v.controlPlaneUrl,
+  };
   if (typeof v.displayName === 'string' && v.displayName.trim()) {
-    if (v.displayName.trim().length > 100) throw new CliInputError('The device name is too long (max 100 characters).');
+    if (v.displayName.trim().length > 100)
+      throw new CliInputError('The device name is too long (max 100 characters).');
     out.displayName = v.displayName.trim();
   }
   return out;
@@ -87,7 +106,9 @@ export function runPairAction(
   const controlPlaneUrl = normalizeWorkspaceUrl(input.controlPlaneUrl);
   const { config, configFilePath, fileConfig } = resolveAgentConfig(env, platform);
   if (hasPersistedCredentialFile(config.stateDir)) {
-    throw new CliInputError('This Gateway is already paired. Remove it first (Gateway Setup -> Remove Gateway), then pair again.');
+    throw new CliInputError(
+      'This Gateway is already paired. Remove it first (Gateway Setup -> Remove Gateway), then pair again.',
+    );
   }
   // Merge, never replace: an administrator may already have set "proxy" and
   // "tls" (needed before pairing can even reach DPDP on such networks).
@@ -121,7 +142,9 @@ export function runAuthorizeFolderAction(
   platform: NodeJS.Platform = process.platform,
 ): { pendingCount: number } {
   const { config } = resolveAgentConfig(env, platform);
-  return { pendingCount: appendPendingAuthorization(config.stateDir, parseAuthorizeFolderInput(input)) };
+  return {
+    pendingCount: appendPendingAuthorization(config.stateDir, parseAuthorizeFolderInput(input)),
+  };
 }
 
 /**
@@ -133,7 +156,8 @@ export function runAuthorizeFolderAction(
 export function normalizeFolderRoot(root: string): string {
   const stripped = root.replace(/[\\/]+$/, '');
   if (/^[a-zA-Z]:$/.test(stripped)) return `${stripped}\\`; // drive root
-  if (/^\\\\[^\\]+$/.test(stripped) || stripped === '' || stripped === '\\' || stripped === '/') return root; // UNC/host-only or bare root
+  if (/^\\\\[^\\]+$/.test(stripped) || stripped === '' || stripped === '\\' || stripped === '/')
+    return root; // UNC/host-only or bare root
   return stripped;
 }
 
@@ -144,14 +168,19 @@ export function parseAuthorizeFolderInput(input: unknown): PendingFolderAuthoriz
   }
   const obj = input as Record<string, unknown>;
   const root = normalizeFolderRoot(typeof obj.root === 'string' ? obj.root.trim() : '');
-  if (!/^(\/|[a-zA-Z]:[\\/]|\\\\)/.test(root)) throw new CliInputError('A full folder path is required.');
+  if (!/^(\/|[a-zA-Z]:[\\/]|\\\\)/.test(root))
+    throw new CliInputError('A full folder path is required.');
   const access = obj.access;
   if (access !== 'read' && access !== 'write' && access !== 'both') {
     throw new CliInputError('access must be "read", "write" or "both".');
   }
   // The label defaults to the folder's own name — never the whole path, which
   // must not reach DPDP.
-  const fallback = root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '';
+  const fallback =
+    root
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() ?? '';
   const rawLabel = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : fallback;
   const label = rawLabel.replace(/[\\/:*?"<>|\0]/g, '_').slice(0, 120);
   if (!label) throw new CliInputError('The folder has no usable name.');
@@ -166,8 +195,10 @@ export function parseSetVaultInput(input: unknown): { vaultRoot: string } {
   }
   const raw = (input as Record<string, unknown>).vaultRoot;
   const root = normalizeFolderRoot(typeof raw === 'string' ? raw.trim() : '');
-  if (!isAbsoluteVaultPath(root)) throw new CliInputError('Choose a full folder path for the vault, e.g. C:\\DPDP_Vault.');
-  if (/^[a-zA-Z]:\\?$/.test(root)) throw new CliInputError('Choose a folder for the vault, not the root of a drive.');
+  if (!isAbsoluteVaultPath(root))
+    throw new CliInputError('Choose a full folder path for the vault, e.g. C:\\DPDP_Vault.');
+  if (/^[a-zA-Z]:\\?$/.test(root))
+    throw new CliInputError('Choose a folder for the vault, not the root of a drive.');
   return { vaultRoot: root };
 }
 
@@ -192,7 +223,10 @@ export async function runSetVaultAction(
 
 /** Asks the service to de-enrol (it alone can read the device token) and
  *  drops any not-yet-redeemed pairing code. */
-export function runRemoveAction(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): void {
+export function runRemoveAction(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): void {
   const { config } = resolveAgentConfig(env, platform);
   clearPendingEnrollment(config.stateDir);
   writeDeenrollRequest(config.stateDir);
@@ -200,7 +234,8 @@ export function runRemoveAction(env: NodeJS.ProcessEnv = process.env, platform: 
 
 /** Reads and parses stdin, size-capped. Exported for tests. */
 export function parseStdinJson(raw: string): unknown {
-  if (Buffer.byteLength(raw, 'utf8') > MAX_STDIN_BYTES) throw new CliInputError('Input is too large.');
+  if (Buffer.byteLength(raw, 'utf8') > MAX_STDIN_BYTES)
+    throw new CliInputError('Input is too large.');
   try {
     // Windows tooling (.NET StreamWriter, PowerShell pipes) may add a UTF-8
     // byte-order mark at either end; it is never part of the JSON.
@@ -249,7 +284,8 @@ async function main(): Promise<void> {
       case 'add-source':
       case 'authorize-folder':
       case 'set-vault': {
-        if (!flags.includes('--stdin')) return fail(`"${action}" reads its input from stdin only; pass --stdin.`);
+        if (!flags.includes('--stdin'))
+          return fail(`"${action}" reads its input from stdin only; pass --stdin.`);
         const input = parseStdinJson(await readStdin());
         if (action === 'pair') {
           runPairAction(parsePairInput(input));
@@ -263,13 +299,17 @@ async function main(): Promise<void> {
         runRemoveAction();
         return succeed();
       default:
-        return fail(`Unknown action. Expected one of: pair, add-source, authorize-folder, set-vault, remove.`);
+        return fail(
+          `Unknown action. Expected one of: pair, add-source, authorize-folder, set-vault, remove.`,
+        );
     }
   } catch (err) {
     // Validation errors from this package never include input values (see
     // registry.ts / sources-file.ts / config-file.ts), so their message is
     // safe to surface; anything else is reported generically.
-    const known = err instanceof Error && /^(CliInputError|SourcesFileError|AgentConfigError|Error)$/.test(err.name);
+    const known =
+      err instanceof Error &&
+      /^(CliInputError|SourcesFileError|AgentConfigError|Error)$/.test(err.name);
     fail(known ? (err as Error).message : 'The Gateway setup step failed.');
   }
 }

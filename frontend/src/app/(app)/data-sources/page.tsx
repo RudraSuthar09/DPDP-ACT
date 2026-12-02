@@ -20,7 +20,11 @@ import { apiFetch, ApiError } from '../../../lib/api';
 import { useCapabilities } from '../../../lib/capabilities';
 import { useDialog } from '../../../components/Dialog';
 import { GatewayFilePicker } from '../../../components/GatewayFilePicker';
-import { connectedFolders, connectedLocations, permissionSentence } from '../../../lib/connected-locations';
+import {
+  connectedFolders,
+  connectedLocations,
+  permissionSentence,
+} from '../../../lib/connected-locations';
 import { classifyGatewayConnection } from '../../../lib/gateway-connection';
 
 export default function SourcesAndStoragePage() {
@@ -48,19 +52,21 @@ export default function SourcesAndStoragePage() {
     try {
       const [s, r] = await Promise.all([
         apiFetch<{ sources: DataSource[] }>('/data-sources'),
-        apiFetch<{ roots: StorageRoot[] }>('/storage/roots').catch(() => ({ roots: [] as StorageRoot[] })),
+        apiFetch<{ roots: StorageRoot[] }>('/storage/roots').catch(() => ({
+          roots: [] as StorageRoot[],
+        })),
       ]);
       setSources(s.sources);
       setRoots(r.roots);
       // One connection question, answered centrally: is the Gateway sending
       // heartbeats? No address, no probe, nothing technical surfaced.
-      const { device } = await apiFetch<{ device: { status: string; endpoint: string | null; lastHeartbeatAt: string | null } | null }>(
-        '/gateway/devices/active',
-      ).catch(() => ({ device: null }));
+      const { device } = await apiFetch<{
+        device: { status: string; endpoint: string | null; lastHeartbeatAt: string | null } | null;
+      }>('/gateway/devices/active').catch(() => ({ device: null }));
       setGatewayOnline(device ? classifyGatewayConnection(device, null) === 'connected' : false);
-      const { removals } = await apiFetch<{ removals: Array<{ label: string }> }>('/gateway/folders/pending-removals').catch(
-        () => ({ removals: [] as Array<{ label: string }> }),
-      );
+      const { removals } = await apiFetch<{ removals: Array<{ label: string }> }>(
+        '/gateway/folders/pending-removals',
+      ).catch(() => ({ removals: [] as Array<{ label: string }> }));
       setPendingRemovals(removals.map((r) => r.label));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load your connected folders.');
@@ -85,7 +91,10 @@ export default function SourcesAndStoragePage() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const locations = useMemo(() => connectedLocations(sources, roots, { gatewayOnline }), [sources, roots, gatewayOnline]);
+  const locations = useMemo(
+    () => connectedLocations(sources, roots, { gatewayOnline }),
+    [sources, roots, gatewayOnline],
+  );
   /** One row per folder, not per grant — see connectedFolders. */
   const folders = useMemo(() => connectedFolders(locations), [locations]);
   /** Folders DPDP may READ — the ones worth opening from here. */
@@ -103,7 +112,9 @@ export default function SourcesAndStoragePage() {
       title: `Remove "${folder.name}"?`,
       message:
         'DPDP will no longer be allowed to use this folder. ' +
-        (writes ? 'Anything set up to save into it will stop until you choose another folder. ' : '') +
+        (writes
+          ? 'Anything set up to save into it will stop until you choose another folder. '
+          : '') +
         'Your files are not deleted and stay exactly where they are, and nothing already collected is removed. ' +
         'You can allow the folder again later from DPDP Gateway Setup on the computer that holds it.',
       confirmLabel: 'Remove folder',
@@ -128,7 +139,9 @@ export default function SourcesAndStoragePage() {
           : `"${folder.name}" has been removed.${affected}`,
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not remove this folder. Please try again.');
+      setError(
+        err instanceof ApiError ? err.message : 'Could not remove this folder. Please try again.',
+      );
     } finally {
       setRemoving(null);
       await load(true);
@@ -139,8 +152,8 @@ export default function SourcesAndStoragePage() {
     <div>
       <h1>Sources &amp; Storage</h1>
       <p className="muted">
-        The folders your organisation has allowed DPDP to use. Your files stay where they are — DPDP never copies them
-        into its own database.
+        The folders your organisation has allowed DPDP to use. Your files stay where they are — DPDP
+        never copies them into its own database.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -150,8 +163,9 @@ export default function SourcesAndStoragePage() {
           heartbeat time. */}
       {hasGateway && gatewayOnline === false && !loading && (
         <div className="notice" style={{ marginBottom: 16 }}>
-          <strong>Reconnect required.</strong> DPDP cannot reach your folders right now. On the computer that holds
-          them, make sure it is switched on and that <strong>DPDP Gateway</strong> is running, then{' '}
+          <strong>Reconnect required.</strong> DPDP cannot reach your folders right now. On the
+          computer that holds them, make sure it is switched on and that{' '}
+          <strong>DPDP Gateway</strong> is running, then{' '}
           <button type="button" onClick={() => void load()} disabled={loading}>
             check again
           </button>
@@ -162,7 +176,12 @@ export default function SourcesAndStoragePage() {
       <div className="panel">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
           <h2 style={{ marginTop: 0, marginBottom: 8 }}>Connected folders</h2>
-          <button type="button" className="link-button" onClick={() => void load()} disabled={loading}>
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => void load()}
+            disabled={loading}
+          >
             {loading ? 'Checking…' : 'Refresh'}
           </button>
         </div>
@@ -170,8 +189,9 @@ export default function SourcesAndStoragePage() {
           <p className="muted">Loading…</p>
         ) : folders.length === 0 ? (
           <p className="muted" style={{ fontSize: '0.9rem', margin: 0 }}>
-            No folders are connected yet. On the computer that holds your files, open <strong>DPDP Gateway Setup</strong>{' '}
-            and choose the folders DPDP may use. They appear here automatically.
+            No folders are connected yet. On the computer that holds your files, open{' '}
+            <strong>DPDP Gateway Setup</strong> and choose the folders DPDP may use. They appear
+            here automatically.
           </p>
         ) : (
           <div className="table-wrap">
@@ -189,17 +209,28 @@ export default function SourcesAndStoragePage() {
                   <tr key={f.key}>
                     <td>
                       {f.name}
-                      <div className="muted" style={{ fontSize: '0.78rem' }}>{f.detail}</div>
+                      <div className="muted" style={{ fontSize: '0.78rem' }}>
+                        {f.detail}
+                      </div>
                     </td>
                     <td className="muted">{permissionSentence(f.capabilities)}</td>
                     <td>
                       {pendingRemovals.includes(f.name) ? (
-                        <span className="badge warning" title="Removed in DPDP; waiting for the computer that holds it to reconnect.">
+                        <span
+                          className="badge warning"
+                          title="Removed in DPDP; waiting for the computer that holds it to reconnect."
+                        >
                           Removal pending
                         </span>
                       ) : (
-                        <span className={`badge ${f.availability === 'available' ? 'success' : f.availability === 'unavailable' ? 'warning' : 'neutral'}`}>
-                          {f.availability === 'available' ? 'Connection available' : f.availability === 'unavailable' ? 'Reconnect required' : 'Checking…'}
+                        <span
+                          className={`badge ${f.availability === 'available' ? 'success' : f.availability === 'unavailable' ? 'warning' : 'neutral'}`}
+                        >
+                          {f.availability === 'available'
+                            ? 'Connection available'
+                            : f.availability === 'unavailable'
+                              ? 'Reconnect required'
+                              : 'Checking…'}
                         </span>
                       )}
                     </td>
@@ -216,7 +247,11 @@ export default function SourcesAndStoragePage() {
                         </button>
                       )}
                       {f.removable && (
-                        <button type="button" disabled={removing === f.name} onClick={() => void onRemove(f)}>
+                        <button
+                          type="button"
+                          disabled={removing === f.name}
+                          onClick={() => void onRemove(f)}
+                        >
                           {removing === f.name ? 'Removing…' : 'Remove'}
                         </button>
                       )}

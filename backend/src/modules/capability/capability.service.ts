@@ -65,7 +65,9 @@ export class CapabilityService {
   async assertCapability(feature: FeatureKey): Promise<void> {
     const { features } = await this.resolve();
     if (!features[feature]) {
-      throw new ForbiddenException(`This tenant's current plan/license does not entitle "${feature}".`);
+      throw new ForbiddenException(
+        `This tenant's current plan/license does not entitle "${feature}".`,
+      );
     }
   }
 }

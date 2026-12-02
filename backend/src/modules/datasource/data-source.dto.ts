@@ -42,7 +42,10 @@ export interface UpdateDataSourceInput {
 export function parseCreateDataSource(body: unknown): CreateDataSourceInput {
   const obj = asObject(body);
   const sourceKind = obj['sourceKind'];
-  if (typeof sourceKind !== 'string' || !(DATA_SOURCE_KINDS as readonly string[]).includes(sourceKind)) {
+  if (
+    typeof sourceKind !== 'string' ||
+    !(DATA_SOURCE_KINDS as readonly string[]).includes(sourceKind)
+  ) {
     throw new BadRequestException(`sourceKind must be one of: ${DATA_SOURCE_KINDS.join(', ')}.`);
   }
   // Defensive: a caller must not be able to smuggle a mode in at creation.
@@ -94,7 +97,8 @@ export function parseIdentityColumn(body: unknown): { identityColumn: string | n
   const obj = asObject(body);
   const value = obj['identityColumn'];
   if (value === null) return { identityColumn: null };
-  if (typeof value !== 'string') throw new BadRequestException('identityColumn must be a string or null.');
+  if (typeof value !== 'string')
+    throw new BadRequestException('identityColumn must be a string or null.');
   return { identityColumn: parseColumnIdentifier(value, 'identityColumn') };
 }
 
@@ -105,7 +109,10 @@ export function parseIdentityColumn(body: unknown): { identityColumn: string | n
  * the CENTRAL configuration surface (identity_column's sibling); the Gateway
  * agent's own local config is separate and still independently enforced.
  */
-export function parseCustomerWriteConfig(body: unknown): { allowCustomerCreate: boolean; writableColumns: string[] } {
+export function parseCustomerWriteConfig(body: unknown): {
+  allowCustomerCreate: boolean;
+  writableColumns: string[];
+} {
   const obj = asObject(body);
   const allowCustomerCreate = obj['allowCustomerCreate'];
   if (typeof allowCustomerCreate !== 'boolean') {
@@ -120,9 +127,11 @@ export function parseCustomerWriteConfig(body: unknown): { allowCustomerCreate: 
   }
   const seen = new Set<string>();
   const writableColumns = raw.map((c) => {
-    if (typeof c !== 'string') throw new BadRequestException('writableColumns must contain only strings.');
+    if (typeof c !== 'string')
+      throw new BadRequestException('writableColumns must contain only strings.');
     const id = parseColumnIdentifier(c, 'writableColumns[]');
-    if (seen.has(id)) throw new BadRequestException(`writableColumns contains a duplicate: "${id}".`);
+    if (seen.has(id))
+      throw new BadRequestException(`writableColumns contains a duplicate: "${id}".`);
     seen.add(id);
     return id;
   });
@@ -162,7 +171,16 @@ export function parseRawAccess(body: unknown): { rowCount: number } {
   }
   // Defensive: refuse anything that even looks like a smuggled value/file, so a
   // caller cannot sneak content into this metadata-only endpoint.
-  for (const forbidden of ['rows', 'data', 'file', 'content', 'values', 'cells', 'fileName', 'payload']) {
+  for (const forbidden of [
+    'rows',
+    'data',
+    'file',
+    'content',
+    'values',
+    'cells',
+    'fileName',
+    'payload',
+  ]) {
     if (forbidden in obj) {
       throw new BadRequestException(
         `The raw-access endpoint accepts metadata only (rowCount). It must never receive "${forbidden}".`,
@@ -180,13 +198,30 @@ export function parseRawAccess(body: unknown): { rowCount: number } {
  * value, or a customer reference — this endpoint's entire job is to record
  * that something happened, never what the value was.
  */
-export function parseGatewayEvent(body: unknown): { action: GatewayCustomerEventAction; rowCount?: number } {
+export function parseGatewayEvent(body: unknown): {
+  action: GatewayCustomerEventAction;
+  rowCount?: number;
+} {
   const obj = asObject(body);
   const action = obj['action'];
-  if (typeof action !== 'string' || !(GATEWAY_CUSTOMER_EVENT_ACTIONS as readonly string[]).includes(action)) {
-    throw new BadRequestException(`action must be one of: ${GATEWAY_CUSTOMER_EVENT_ACTIONS.join(', ')}.`);
+  if (
+    typeof action !== 'string' ||
+    !(GATEWAY_CUSTOMER_EVENT_ACTIONS as readonly string[]).includes(action)
+  ) {
+    throw new BadRequestException(
+      `action must be one of: ${GATEWAY_CUSTOMER_EVENT_ACTIONS.join(', ')}.`,
+    );
   }
-  for (const forbidden of ['identityValue', 'fields', 'customerRef', 'value', 'values', 'row', 'rows', 'columnValue']) {
+  for (const forbidden of [
+    'identityValue',
+    'fields',
+    'customerRef',
+    'value',
+    'values',
+    'row',
+    'rows',
+    'columnValue',
+  ]) {
     if (forbidden in obj) {
       throw new BadRequestException(
         `The Gateway event endpoint accepts metadata only (action, rowCount). It must never receive "${forbidden}".`,
@@ -234,20 +269,32 @@ function asObject(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
-function requireString(obj: Record<string, unknown>, field: string, opts: { min?: number; max?: number } = {}): string {
+function requireString(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { min?: number; max?: number } = {},
+): string {
   const value = obj[field];
-  if (typeof value !== 'string') throw new BadRequestException(`${field} is required and must be a string.`);
+  if (typeof value !== 'string')
+    throw new BadRequestException(`${field} is required and must be a string.`);
   const trimmed = value.trim();
-  if (opts.min !== undefined && trimmed.length < opts.min) throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.min !== undefined && trimmed.length < opts.min)
+    throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed;
 }
 
-function optionalStringOrNull(obj: Record<string, unknown>, field: string, opts: { max?: number } = {}): string | null {
+function optionalStringOrNull(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { max?: number } = {},
+): string | null {
   const value = obj[field];
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') throw new BadRequestException(`${field} must be a string.`);
   const trimmed = value.trim();
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed || null;
 }

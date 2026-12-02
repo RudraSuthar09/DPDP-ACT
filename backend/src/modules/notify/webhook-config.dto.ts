@@ -23,7 +23,9 @@ export function parseWebhookConfigInput(body: unknown): WebhookConfigInput {
     try {
       parsed = new URL(url);
     } catch {
-      throw new BadRequestException('url must be a valid, absolute URL (e.g. https://example.com/webhooks).');
+      throw new BadRequestException(
+        'url must be a valid, absolute URL (e.g. https://example.com/webhooks).',
+      );
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw new BadRequestException('url must use http:// or https://.');

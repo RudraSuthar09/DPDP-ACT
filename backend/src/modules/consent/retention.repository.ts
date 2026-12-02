@@ -69,7 +69,10 @@ export class RetentionRepository {
 
   findOne(id: string): Promise<RetentionRecordRow | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<RetentionRecordRow>('SELECT * FROM retention_records WHERE id = $1', [id]);
+      const { rows } = await client.query<RetentionRecordRow>(
+        'SELECT * FROM retention_records WHERE id = $1',
+        [id],
+      );
       return rows[0] ?? null;
     });
   }
@@ -123,7 +126,11 @@ export class RetentionRepository {
     });
   }
 
-  markReviewed(id: string, reviewedBy: string | null, note: string | null): Promise<RetentionRecordRow | null> {
+  markReviewed(
+    id: string,
+    reviewedBy: string | null,
+    note: string | null,
+  ): Promise<RetentionRecordRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<RetentionRecordRow>(
         `UPDATE retention_records

@@ -34,7 +34,10 @@ export class DataPrincipalService {
    *  for callers that need it for filesystem folder naming (see
    *  ConsentFormsService.submit / EnterpriseStorageSyncService) without a
    *  second round trip. */
-  async resolve(subjectRef: string, displayName: string | null = null): Promise<{ customerId: string; displayName: string | null }> {
+  async resolve(
+    subjectRef: string,
+    displayName: string | null = null,
+  ): Promise<{ customerId: string; displayName: string | null }> {
     const row = await this.repo.resolveOrCreate(subjectRef, displayName);
     return { customerId: row.id, displayName: row.display_name };
   }

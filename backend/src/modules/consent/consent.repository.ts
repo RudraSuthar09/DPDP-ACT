@@ -203,7 +203,9 @@ export class ConsentRepository {
         [purposeId, nextNumber, fields.name, fields.description, actorId],
       );
 
-      await client.query(`UPDATE consent_purposes SET updated_at = now() WHERE id = $1`, [purposeId]);
+      await client.query(`UPDATE consent_purposes SET updated_at = now() WHERE id = $1`, [
+        purposeId,
+      ]);
 
       return { previous, next: nextRows[0]! };
     });

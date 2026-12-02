@@ -56,7 +56,11 @@ import { RetentionDeadlineHandler } from './modules/consent/retention-deadline.h
  */
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../.env'], validate: validateEnv('worker') }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../.env'],
+      validate: validateEnv('worker'),
+    }),
     TenancyModule,
     DatabaseModule,
     AuditModule,

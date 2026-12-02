@@ -9,7 +9,11 @@ const { spawn } = require('node:child_process');
 
 /** Resolves to the CLI's one JSON line, or { ok:false, error }. */
 function runVaultCli(installRoot, args) {
-  if (!installRoot) return Promise.resolve({ ok: false, error: 'Exports are only available in an installed DPDP Gateway.' });
+  if (!installRoot)
+    return Promise.resolve({
+      ok: false,
+      error: 'Exports are only available in an installed DPDP Gateway.',
+    });
   const nodeExe = path.join(installRoot, 'runtime', 'node.exe');
   const cli = path.join(installRoot, 'agent', 'dist', 'vault', 'vault-cli.js');
   return new Promise((resolve) => {
@@ -25,9 +29,15 @@ function runVaultCli(installRoot, args) {
     child.stderr.on('data', (d) => (out += d));
     child.on('error', () => resolve({ ok: false, error: 'Could not start the export.' }));
     child.on('close', () => {
-      const line = out.trim().split('\n').reverse().find((l) => l.trim().startsWith('{'));
+      const line = out
+        .trim()
+        .split('\n')
+        .reverse()
+        .find((l) => l.trim().startsWith('{'));
       try {
-        resolve(line ? JSON.parse(line) : { ok: false, error: 'The export did not report a result.' });
+        resolve(
+          line ? JSON.parse(line) : { ok: false, error: 'The export did not report a result.' },
+        );
       } catch {
         resolve({ ok: false, error: 'The export did not report a result.' });
       }

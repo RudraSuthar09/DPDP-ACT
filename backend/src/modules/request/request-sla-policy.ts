@@ -103,7 +103,9 @@ export function parseLadder(value: unknown): EscalationLadderStep[] {
       throw new BadRequestException('ladder levels must be 1..n with no gaps or duplicates.');
     }
     if (i > 0 && sorted[i]!.atPercent <= sorted[i - 1]!.atPercent) {
-      throw new BadRequestException('ladder steps must escalate: atPercent must strictly increase.');
+      throw new BadRequestException(
+        'ladder steps must escalate: atPercent must strictly increase.',
+      );
     }
   }
   return sorted;

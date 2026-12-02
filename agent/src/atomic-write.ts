@@ -11,7 +11,16 @@
  * pass ciphertext; the short-lived pending hand-off files (enrolment code,
  * new source entries) are plaintext and rely on the state directory's ACL.
  */
-import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
@@ -46,7 +55,10 @@ export function writeFileAtomic(filePath: string, content: string): void {
       return;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      if (attempt >= RENAME_ATTEMPTS || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) {
+      if (
+        attempt >= RENAME_ATTEMPTS ||
+        (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')
+      ) {
         rmSync(tmp, { force: true });
         throw err;
       }

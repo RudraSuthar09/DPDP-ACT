@@ -16,7 +16,11 @@ const PRIMARY = [
 // mapping review, and webhooks — but none of it is part of the everyday flow,
 // so it is de-emphasised rather than removed.
 const ADVANCED = [
-  { href: '/consent', label: 'Purposes & notices', match: (p: string) => p === '/consent' || p.startsWith('/consent/purposes') },
+  {
+    href: '/consent',
+    label: 'Purposes & notices',
+    match: (p: string) => p === '/consent' || p.startsWith('/consent/purposes'),
+  },
   { href: '/consent/purpose-links', label: 'Inventory mapping' },
   { href: '/consent/settings', label: 'Webhooks (optional)' },
 ];
@@ -32,7 +36,9 @@ const ADVANCED = [
 export default function ConsentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isCurrent = (href: string, match?: (p: string) => boolean) =>
-    match ? match(pathname) : pathname === href || pathname.startsWith(href + '/') || pathname.startsWith(href);
+    match
+      ? match(pathname)
+      : pathname === href || pathname.startsWith(href + '/') || pathname.startsWith(href);
 
   return (
     <div>
@@ -59,7 +65,15 @@ export default function ConsentLayout({ children }: { children: React.ReactNode 
           borderTop: '1px solid var(--border)',
         }}
       >
-        <span className="muted" style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', marginRight: 4 }}>
+        <span
+          className="muted"
+          style={{
+            fontSize: '0.72rem',
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            marginRight: 4,
+          }}
+        >
           Advanced
         </span>
         {ADVANCED.map((tab) => (

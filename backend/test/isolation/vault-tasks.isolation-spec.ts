@@ -1,5 +1,13 @@
 import type { Pool, PoolClient } from 'pg';
-import { A_MARKER, B_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  B_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 import { VaultTasksRepository } from '../../src/modules/vault-tasks/vault-tasks.repository';
 import type { TenantDatabaseService } from '../../src/database/database.service';
 
@@ -17,7 +25,9 @@ describe('vault_tasks — withdrawal & erasure queue isolation', () => {
   let deviceA2: string;
 
   const repoFor = (tenantId: string) =>
-    new VaultTasksRepository({ withTenant: <T>(fn: (c: PoolClient) => Promise<T>) => asTenant(pool, tenantId, fn) } as unknown as TenantDatabaseService);
+    new VaultTasksRepository({
+      withTenant: <T>(fn: (c: PoolClient) => Promise<T>) => asTenant(pool, tenantId, fn),
+    } as unknown as TenantDatabaseService);
 
   async function device(tenantId: string): Promise<string> {
     return asTenant(pool, tenantId, async (c) => {
@@ -39,7 +49,15 @@ describe('vault_tasks — withdrawal & erasure queue isolation', () => {
     reason: 'test',
     createdBy: null,
   });
-  const result = { status: 'COMPLETED' as const, holdReason: null, retainUntil: null, recordsMatched: 1, purposesErased: 1, purposesHeld: 0, filesRemoved: 0 };
+  const result = {
+    status: 'COMPLETED' as const,
+    holdReason: null,
+    retainUntil: null,
+    recordsMatched: 1,
+    purposesErased: 1,
+    purposesHeld: 0,
+    filesRemoved: 0,
+  };
 
   beforeAll(async () => {
     pool = getAppPool();
@@ -53,7 +71,7 @@ describe('vault_tasks — withdrawal & erasure queue isolation', () => {
     await pool?.end();
   });
 
-  it('tenant B can neither see nor claim tenant A\'s task (RLS)', async () => {
+  it("tenant B can neither see nor claim tenant A's task (RLS)", async () => {
     const created = await repoFor(A.id).create(erasure(subject('1')));
     expect(created).not.toBeNull();
     expect(await repoFor(B.id).listForSubject(subject('1'))).toEqual([]);
@@ -64,14 +82,24 @@ describe('vault_tasks — withdrawal & erasure queue isolation', () => {
   it('claim is atomic and only the claiming device can report the outcome', async () => {
     const created = (await repoFor(A.id).create(erasure(subject('2'))))!;
     // Drain anything earlier tests left, then race two claims for this one task.
-    for (let r = await repoFor(A.id).claimNext(deviceA); r && r.id !== created.id; r = await repoFor(A.id).claimNext(deviceA)) {
+    for (
+      let r = await repoFor(A.id).claimNext(deviceA);
+      r && r.id !== created.id;
+      r = await repoFor(A.id).claimNext(deviceA)
+    ) {
       await repoFor(A.id).complete(r.id, deviceA, result);
     }
     await repoFor(A.id).fail(created.id, deviceA, 'TEST_RESET');
-    const [one, two] = await Promise.all([repoFor(A.id).claimNext(deviceA), repoFor(A.id).claimNext(deviceA)]);
+    const [one, two] = await Promise.all([
+      repoFor(A.id).claimNext(deviceA),
+      repoFor(A.id).claimNext(deviceA),
+    ]);
     expect([one, two].filter((r) => r?.id === created.id)).toHaveLength(1);
     expect(await repoFor(A.id).complete(created.id, deviceA2, result)).toBeNull();
-    expect(await repoFor(A.id).complete(created.id, deviceA, result)).toMatchObject({ status: 'COMPLETED', result: { purposesErased: 1 } });
+    expect(await repoFor(A.id).complete(created.id, deviceA, result)).toMatchObject({
+      status: 'COMPLETED',
+      result: { purposesErased: 1 },
+    });
     // Done is final: it is never claimed again.
     const again = await repoFor(A.id).claimNext(deviceA);
     expect(again?.id ?? null).not.toBe(created.id);
@@ -85,7 +113,10 @@ describe('vault_tasks — withdrawal & erasure queue isolation', () => {
       claimed = await repoFor(A.id).claimNext(deviceA);
     }
     expect(claimed?.id).toBe(created.id);
-    expect(await repoFor(A.id).fail(created.id, deviceA, 'PERMISSION_DENIED')).toMatchObject({ last_error: 'PERMISSION_DENIED', claimed_at: null });
+    expect(await repoFor(A.id).fail(created.id, deviceA, 'PERMISSION_DENIED')).toMatchObject({
+      last_error: 'PERMISSION_DENIED',
+      claimed_at: null,
+    });
     expect((await repoFor(A.id).claimNext(deviceA))?.id).toBe(created.id);
   });
 
@@ -97,13 +128,24 @@ describe('vault_tasks — withdrawal & erasure queue isolation', () => {
 
   it('the table refuses a held task without a reason and a withdrawal without a purpose', async () => {
     await expect(
-      asTenant(pool, A.id, (c) => c.query(`INSERT INTO vault_tasks (kind, subject_ref, status) VALUES ('ERASURE', $1, 'HELD_BY_STATUTORY_LAW')`, [subject('5')])),
+      asTenant(pool, A.id, (c) =>
+        c.query(
+          `INSERT INTO vault_tasks (kind, subject_ref, status) VALUES ('ERASURE', $1, 'HELD_BY_STATUTORY_LAW')`,
+          [subject('5')],
+        ),
+      ),
     ).rejects.toThrow(/check/i);
     await expect(
-      asTenant(pool, A.id, (c) => c.query(`INSERT INTO vault_tasks (kind, subject_ref) VALUES ('WITHDRAWAL', $1)`, [subject('6')])),
+      asTenant(pool, A.id, (c) =>
+        c.query(`INSERT INTO vault_tasks (kind, subject_ref) VALUES ('WITHDRAWAL', $1)`, [
+          subject('6'),
+        ]),
+      ),
     ).rejects.toThrow(/check/i);
     await expect(
-      asTenant(pool, A.id, (c) => c.query(`INSERT INTO vault_tasks (kind, subject_ref) VALUES ('ERASURE', 'not-a-key')`)),
+      asTenant(pool, A.id, (c) =>
+        c.query(`INSERT INTO vault_tasks (kind, subject_ref) VALUES ('ERASURE', 'not-a-key')`),
+      ),
     ).rejects.toThrow(/check/i);
   });
 });

@@ -279,7 +279,9 @@ function normalise(value: string): string {
  */
 function validateElements(raw: unknown): TemplateElement[] {
   if (!Array.isArray(raw)) {
-    throw new InternalServerErrorException('Sector template elements are malformed (not an array).');
+    throw new InternalServerErrorException(
+      'Sector template elements are malformed (not an array).',
+    );
   }
   return raw.map((el, i) => {
     if (

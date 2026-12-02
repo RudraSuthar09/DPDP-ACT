@@ -33,10 +33,17 @@ export function classifyHealthProbe(probe: HealthProbeResult): 'connected' | 'of
  *  intervals means it is genuinely not connected. */
 export const HEARTBEAT_ONLINE_WINDOW_MS = 3 * 60 * 1000;
 
-export function isHeartbeatRecent(lastHeartbeatAt: string | null | undefined, now: number = Date.now()): boolean {
+export function isHeartbeatRecent(
+  lastHeartbeatAt: string | null | undefined,
+  now: number = Date.now(),
+): boolean {
   if (!lastHeartbeatAt) return false;
   const at = Date.parse(lastHeartbeatAt);
-  return Number.isFinite(at) && now - at <= HEARTBEAT_ONLINE_WINDOW_MS && at - now <= HEARTBEAT_ONLINE_WINDOW_MS;
+  return (
+    Number.isFinite(at) &&
+    now - at <= HEARTBEAT_ONLINE_WINDOW_MS &&
+    at - now <= HEARTBEAT_ONLINE_WINDOW_MS
+  );
 }
 
 /**
@@ -66,7 +73,10 @@ export type BrowserAccessState =
  * for browsing folders/data through the Gateway, which happens directly
  * between the browser and the Gateway, never through the backend.
  */
-export function classifyBrowserAccess(device: { endpoint: string | null } | null, probe: HealthProbeResult | null): BrowserAccessState {
+export function classifyBrowserAccess(
+  device: { endpoint: string | null } | null,
+  probe: HealthProbeResult | null,
+): BrowserAccessState {
   if (!device || !device.endpoint) return 'no_endpoint';
   if (!probe) return 'unreachable';
   const r = classifyHealthProbe(probe);
@@ -84,7 +94,9 @@ export async function probeGatewayHealth(endpoint: string): Promise<HealthProbeR
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await fetch(`${endpoint.replace(/\/+$/, '')}/health`, { signal: controller.signal });
+    const res = await fetch(`${endpoint.replace(/\/+$/, '')}/health`, {
+      signal: controller.signal,
+    });
     if (!res.ok) return { reached: true, body: null };
     const body = (await res.json().catch(() => null)) as HealthProbeResult['body'];
     return { reached: true, body };

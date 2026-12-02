@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { HttpException, HttpStatus, Injectable, NestMiddleware, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NestMiddleware,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import type { TenantContext } from '@dpdp/shared';
 import { TenantContextService } from './tenant-context.service';

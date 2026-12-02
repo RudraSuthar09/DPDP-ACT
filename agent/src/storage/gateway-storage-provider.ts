@@ -10,7 +10,15 @@ import type {
   GatewayStorageWriteResponse,
   StorageConnector,
 } from '@dpdp/shared';
-import { createSubdirectory, isRealDirectory, listSubdirectories, resolveContainedDir, resolveWriteDir, assertSafeFilename, StorageSecurityError } from './path-safety';
+import {
+  createSubdirectory,
+  isRealDirectory,
+  listSubdirectories,
+  resolveContainedDir,
+  resolveWriteDir,
+  assertSafeFilename,
+  StorageSecurityError,
+} from './path-safety';
 import { AGENT_VERSION } from '../version';
 
 /** Matches connectors/filesystem-connector.ts's own cap for a single file —
@@ -40,7 +48,10 @@ export class GatewayStorageProvider implements StorageConnector {
     return { entries: listSubdirectories(dir).map((name) => ({ name })) };
   }
 
-  async createFolder(path: GatewayStoragePath, name: string): Promise<GatewayStorageCreateFolderResponse> {
+  async createFolder(
+    path: GatewayStoragePath,
+    name: string,
+  ): Promise<GatewayStorageCreateFolderResponse> {
     const parentDir = resolveContainedDir(this.rootPath, path, true);
     createSubdirectory(parentDir, name);
     return { created: true };
@@ -60,7 +71,12 @@ export class GatewayStorageProvider implements StorageConnector {
    * See StorageConnector.writeFile's doc for the full contract. Every check
    * below runs in order and fails closed; none is skippable by a caller.
    */
-  async writeFile(path: GatewayStoragePath, filename: string, contentBase64: string, overwrite = false): Promise<GatewayStorageWriteResponse> {
+  async writeFile(
+    path: GatewayStoragePath,
+    filename: string,
+    contentBase64: string,
+    overwrite = false,
+  ): Promise<GatewayStorageWriteResponse> {
     // 1. Containment: the folder must already exist inside this root (never
     //    auto-created; symlinks resolved before the check, same as browse).
     const dir = resolveWriteDir(this.rootPath, path);

@@ -36,6 +36,8 @@ export class RetentionDeadlineHandler implements DeadlineHandler {
   ): Promise<void> {
     // workflowId IS the retention record id (see RetentionService.scheduleExpiry).
     await this.repo.flagExpired(client, context.workflowId);
-    this.logger.log(`Retention record ${context.workflowId}: retention period reached, flagged past.`);
+    this.logger.log(
+      `Retention record ${context.workflowId}: retention period reached, flagged past.`,
+    );
   }
 }

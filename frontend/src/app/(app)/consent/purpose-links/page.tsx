@@ -119,7 +119,10 @@ export default function PurposeLinksPage() {
     setBusyKey(link.id);
     setError(null);
     try {
-      await apiFetch(`/dprequest/purpose-links/${link.id}`, { method: 'DELETE', body: { reason: reason.trim() } });
+      await apiFetch(`/dprequest/purpose-links/${link.id}`, {
+        method: 'DELETE',
+        body: { reason: reason.trim() },
+      });
       showToast('Mapping removed.');
       await load();
     } catch (err) {
@@ -136,9 +139,9 @@ export default function PurposeLinksPage() {
       <h1>Consent ↔ Inventory mapping</h1>
       <p className="muted">
         Which inventory purposes each consent purpose reaches — the mapping Tier 1 Personal Data
-        Summaries use to attribute data categories to a subject&apos;s consent. A
-        pairing here is only ever a suggestion by name similarity; nothing is added to a summary
-        until a person accepts it.
+        Summaries use to attribute data categories to a subject&apos;s consent. A pairing here is
+        only ever a suggestion by name similarity; nothing is added to a summary until a person
+        accepts it.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -225,7 +228,11 @@ export default function PurposeLinksPage() {
                   <td className="muted">{new Date(l.linkedAt).toLocaleString()}</td>
                   <td>
                     {canManage && (
-                      <button type="button" disabled={busyKey === l.id} onClick={() => void onRemove(l)}>
+                      <button
+                        type="button"
+                        disabled={busyKey === l.id}
+                        onClick={() => void onRemove(l)}
+                      >
                         Remove
                       </button>
                     )}

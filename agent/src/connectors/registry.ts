@@ -103,7 +103,10 @@ export class ConnectorRegistry {
   }
 }
 
-function createConnector(cfg: GatewaySourceConfig, dbClientFactory: DbClientFactory): DataConnector {
+function createConnector(
+  cfg: GatewaySourceConfig,
+  dbClientFactory: DbClientFactory,
+): DataConnector {
   if (FILE_KINDS.has(cfg.kind)) {
     if (!cfg.roots || cfg.roots.length === 0) throw new ConnectorError('SOURCE_NOT_AUTHORIZED');
     return new FilesystemConnector(cfg.kind, cfg.roots);
@@ -154,7 +157,8 @@ export function parseSourceConfigEntries(parsed: unknown, label: string): Gatewa
     // Phase 3G-2: identity/writable-column/creation config + the SEPARATE
     // privileged write credential — all agent-local, all optional.
     if (typeof e.identityColumn === 'string') cfg.identityColumn = e.identityColumn;
-    if (e.allowCustomerCreate !== undefined) cfg.allowCustomerCreate = Boolean(e.allowCustomerCreate);
+    if (e.allowCustomerCreate !== undefined)
+      cfg.allowCustomerCreate = Boolean(e.allowCustomerCreate);
     if (Array.isArray(e.writableColumns)) cfg.writableColumns = e.writableColumns.map(String);
     if (e.writeConnection && typeof e.writeConnection === 'object') {
       cfg.writeConnection = parseConnection(e.writeConnection as Record<string, unknown>);
@@ -175,15 +179,19 @@ function parseAccess(e: Record<string, unknown>, cfg: GatewaySourceConfig, label
     cfg.access = e.access as SourceAccess;
   }
   if (!canWrite(cfg)) {
-    if (e.storageRootId !== undefined) throw new Error(`"storageRootId" for ${where} is only allowed with write access.`);
+    if (e.storageRootId !== undefined)
+      throw new Error(`"storageRootId" for ${where} is only allowed with write access.`);
     return;
   }
-  if (!FILE_KINDS.has(cfg.kind)) throw new Error(`Write access for ${where} is only possible for a folder, not a database.`);
+  if (!FILE_KINDS.has(cfg.kind))
+    throw new Error(`Write access for ${where} is only possible for a folder, not a database.`);
   if (!cfg.roots || cfg.roots.length !== 1 || !cfg.roots[0]!.trim()) {
     throw new Error(`Write access for ${where} needs exactly one folder.`);
   }
   if (typeof e.storageRootId !== 'string' || !ID_PATTERN.test(e.storageRootId)) {
-    throw new Error(`Write access for ${where} needs the DPDP storage location ID ("storageRootId").`);
+    throw new Error(
+      `Write access for ${where} needs the DPDP storage location ID ("storageRootId").`,
+    );
   }
   cfg.storageRootId = e.storageRootId;
 }
@@ -217,7 +225,8 @@ function parseConnection(c: Record<string, unknown>): DbConnection {
       throw new Error('"sslCaFile" must be a non-empty file name.');
     }
     // A CA without TLS would be silently meaningless; refuse rather than guess.
-    if (conn.ssl !== true) throw new Error('"sslCaFile" requires "ssl": true on the same connection.');
+    if (conn.ssl !== true)
+      throw new Error('"sslCaFile" requires "ssl": true on the same connection.');
     conn.sslCaFile = c.sslCaFile.trim();
   }
   return conn;

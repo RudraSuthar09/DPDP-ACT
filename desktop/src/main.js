@@ -109,17 +109,20 @@ function createMainWindow() {
   });
 
   let loadFailed = false;
-  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
-    // -3 (ERR_ABORTED) is a navigation the app itself replaced; not a failure.
-    if (!isMainFrame || errorCode === -3 || mainWindow.isVisible()) return;
-    loadFailed = true;
-    mainWindow.destroy();
-    mainWindow = null;
-    setError(
-      `Could not reach DPDP at ${TRUSTED_ORIGIN}.\n\n${errorDescription || 'Network error'} (${errorCode})\n\n` +
-        'Check this computer’s internet connection (and proxy/firewall), then open DPDP Platform again.',
-    );
-  });
+  mainWindow.webContents.on(
+    'did-fail-load',
+    (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
+      // -3 (ERR_ABORTED) is a navigation the app itself replaced; not a failure.
+      if (!isMainFrame || errorCode === -3 || mainWindow.isVisible()) return;
+      loadFailed = true;
+      mainWindow.destroy();
+      mainWindow = null;
+      setError(
+        `Could not reach DPDP at ${TRUSTED_ORIGIN}.\n\n${errorDescription || 'Network error'} (${errorCode})\n\n` +
+          'Check this computer’s internet connection (and proxy/firewall), then open DPDP Platform again.',
+      );
+    },
+  );
 
   mainWindow.webContents.once('did-finish-load', () => {
     if (loadFailed || !mainWindow) return;

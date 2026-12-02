@@ -25,9 +25,27 @@ const SUGGESTION_FLOOR = 0.35;
  *  this, "Customer data processing" and "Marketing data processing" score 0.66
  *  on the strength of two words that appear in half the register. */
 const STOP_WORDS = new Set([
-  'the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with',
-  'data', 'personal', 'information', 'processing', 'purpose', 'purposes',
-  'customer', 'user', 'service', 'services',
+  'the',
+  'a',
+  'an',
+  'and',
+  'or',
+  'of',
+  'for',
+  'to',
+  'in',
+  'on',
+  'with',
+  'data',
+  'personal',
+  'information',
+  'processing',
+  'purpose',
+  'purposes',
+  'customer',
+  'user',
+  'service',
+  'services',
 ]);
 
 function tokenise(name: string): Set<string> {
@@ -48,7 +66,10 @@ function tokenise(name: string): Set<string> {
  * perfect match — "Billing" would match "Billing, fraud and credit scoring" at
  * 1.0, and those are not the same processing.
  */
-export function scoreCandidate(consentName: string, inventoryName: string): { score: number; reason: string } {
+export function scoreCandidate(
+  consentName: string,
+  inventoryName: string,
+): { score: number; reason: string } {
   const a = consentName.trim().toLowerCase();
   const b = inventoryName.trim().toLowerCase();
   if (a === b && a.length > 0) {

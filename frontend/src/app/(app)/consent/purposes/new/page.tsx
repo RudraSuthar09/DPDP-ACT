@@ -37,8 +37,8 @@ export default function NewConsentPurposePage() {
     <div>
       <h1>New consent purpose</h1>
       <p className="muted">
-        e.g. &ldquo;appointment reminders&rdquo;, &ldquo;marketing email&rdquo; — you&apos;ll add the
-        notice text next.
+        e.g. &ldquo;appointment reminders&rdquo;, &ldquo;marketing email&rdquo; — you&apos;ll add
+        the notice text next.
       </p>
 
       <form onSubmit={onSubmit} style={{ maxWidth: 480 }}>

@@ -26,7 +26,9 @@ export function GatewayStorageLocations({ canManage }: { canManage: boolean }) {
     try {
       const [r, d] = await Promise.all([
         apiFetch<{ roots: StorageRoot[] }>('/storage/roots'),
-        apiFetch<{ device: { id: string; status: string } | null }>('/gateway/devices/active').catch(() => ({ device: null })),
+        apiFetch<{ device: { id: string; status: string } | null }>(
+          '/gateway/devices/active',
+        ).catch(() => ({ device: null })),
       ]);
       setRoots(gatewayStorageRoots(r.roots));
       setDeviceId(d.device && d.device.status === 'active' ? d.device.id : null);
@@ -44,7 +46,10 @@ export function GatewayStorageLocations({ canManage }: { canManage: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch('/storage/roots', { method: 'POST', body: { name: name.trim(), provider: 'gateway', gatewayDeviceId: deviceId } });
+      await apiFetch('/storage/roots', {
+        method: 'POST',
+        body: { name: name.trim(), provider: 'gateway', gatewayDeviceId: deviceId },
+      });
       setName('');
       await load();
     } catch (err) {
@@ -67,15 +72,17 @@ export function GatewayStorageLocations({ canManage }: { canManage: boolean }) {
     <div className="panel" style={{ marginBottom: 16 }}>
       <h2 style={{ marginTop: 0 }}>Gateway storage locations</h2>
       <p className="muted" style={{ fontSize: '0.85rem' }}>
-        Folders inside your own network that the Gateway may write to (consent-form submissions themselves go to
-        the local vault). For each location, a Gateway administrator opens{' '}
-        <strong>DPDP Gateway Setup → Manage sources</strong> on the Gateway computer, chooses the folder, picks{' '}
-        <strong>Write</strong> (or Read and write), and pastes the storage location ID below. DPDP can only add new
-        files there; it never changes or deletes existing ones.
+        Folders inside your own network that the Gateway may write to (consent-form submissions
+        themselves go to the local vault). For each location, a Gateway administrator opens{' '}
+        <strong>DPDP Gateway Setup → Manage sources</strong> on the Gateway computer, chooses the
+        folder, picks <strong>Write</strong> (or Read and write), and pastes the storage location ID
+        below. DPDP can only add new files there; it never changes or deletes existing ones.
       </p>
       {error && <div className="error">{error}</div>}
       {roots.length === 0 ? (
-        <p className="muted" style={{ fontSize: '0.85rem' }}>No Gateway storage locations yet.</p>
+        <p className="muted" style={{ fontSize: '0.85rem' }}>
+          No Gateway storage locations yet.
+        </p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -103,14 +110,35 @@ export function GatewayStorageLocations({ canManage }: { canManage: boolean }) {
       )}
       {canManage &&
         (deviceId === null ? (
-          <p className="muted" style={{ fontSize: '0.85rem' }}>Pair a DPDP Gateway first (Data Sources) to add a location.</p>
+          <p className="muted" style={{ fontSize: '0.85rem' }}>
+            Pair a DPDP Gateway first (Data Sources) to add a location.
+          </p>
         ) : (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 8 }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'flex-end',
+              flexWrap: 'wrap',
+              marginTop: 8,
+            }}
+          >
             <div style={{ flex: '1 1 240px' }}>
               <label htmlFor="gw-loc-name">New location name</label>
-              <input id="gw-loc-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Head office consent copies" disabled={busy} />
+              <input
+                id="gw-loc-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Head office consent copies"
+                disabled={busy}
+              />
             </div>
-            <button className="primary" type="button" disabled={busy || deviceId === undefined || name.trim().length < 2} onClick={() => void create()}>
+            <button
+              className="primary"
+              type="button"
+              disabled={busy || deviceId === undefined || name.trim().length < 2}
+              onClick={() => void create()}
+            >
               {busy ? 'Adding…' : 'Add location'}
             </button>
           </div>

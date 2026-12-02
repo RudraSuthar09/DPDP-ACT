@@ -109,17 +109,19 @@ const ENROLLMENT_ERROR_TEXT = {
   CODE_REJECTED:
     'DPDP rejected the enrolment code. It may be mistyped, expired (codes last about 15 minutes), already used, or your workspace may already have an active Gateway (revoke it in the dashboard first). Generate a new code and try again.',
   BACKEND_UNREACHABLE:
-    'The Gateway could not reach DPDP at the server address you entered. Check the address, this computer\'s internet connection and any proxy, then click Try again.',
+    "The Gateway could not reach DPDP at the server address you entered. Check the address, this computer's internet connection and any proxy, then click Try again.",
   WRONG_SERVER:
-    'The address you entered answered, but it is not the DPDP server (it may be the dashboard\'s web address). Go Back and enter the server address shown in your DPDP dashboard next to the enrolment code.',
-  CREDENTIAL_UNREADABLE: 'The saved Gateway credential cannot be read on this computer. Use Remove Gateway, then pair again with a new code.',
-  CREDENTIAL_REVOKED: 'This Gateway was revoked or its credential expired in DPDP. Use Remove Gateway, then pair again with a new code.',
+    "The address you entered answered, but it is not the DPDP server (it may be the dashboard's web address). Go Back and enter the server address shown in your DPDP dashboard next to the enrolment code.",
+  CREDENTIAL_UNREADABLE:
+    'The saved Gateway credential cannot be read on this computer. Use Remove Gateway, then pair again with a new code.',
+  CREDENTIAL_REVOKED:
+    'This Gateway was revoked or its credential expired in DPDP. Use Remove Gateway, then pair again with a new code.',
   PROXY_AUTH_FAILED:
-    'Your network\'s proxy server rejected the Gateway\'s proxy credentials. An administrator needs to check proxy-credentials.json (see the DPDP Gateway README) and restart the service.',
+    "Your network's proxy server rejected the Gateway's proxy credentials. An administrator needs to check proxy-credentials.json (see the DPDP Gateway README) and restart the service.",
   PROXY_UNREACHABLE:
     'The proxy server configured for the Gateway could not be reached or refused the connection. The Gateway never bypasses a configured proxy; an administrator needs to check the proxy settings.',
   TLS_CERTIFICATE_REJECTED:
-    'The DPDP workspace\'s security certificate was not trusted. If your network inspects HTTPS traffic, an administrator must add your organisation\'s CA certificate to the Gateway configuration (see the DPDP Gateway README).',
+    "The DPDP workspace's security certificate was not trusted. If your network inspects HTTPS traffic, an administrator must add your organisation's CA certificate to the Gateway configuration (see the DPDP Gateway README).",
   PROTECTION_UNAVAILABLE:
     'Windows credential protection (DPAPI) is not working for the Gateway service account, so credentials cannot be stored. Reinstall DPDP Gateway; if it persists, contact support.',
 };
@@ -134,10 +136,13 @@ const NETWORK_ERROR_TO_TEXT_KEY = {
   TLS_FAILED: 'TLS_CERTIFICATE_REJECTED',
 };
 const SOURCES_ERROR_TEXT = {
-  UNDECRYPTABLE: 'Saved source credentials cannot be decrypted (the service account changed). Re-add the affected sources.',
+  UNDECRYPTABLE:
+    'Saved source credentials cannot be decrypted (the service account changed). Re-add the affected sources.',
   CORRUPT: 'The sources file is damaged. It was left unchanged; contact support.',
-  UNSUPPORTED_VERSION: 'The sources file was written by a newer Gateway version. Upgrade instead of downgrading.',
-  PROTECTION_UNAVAILABLE: 'Source credentials are encrypted but Windows credential protection is unavailable.',
+  UNSUPPORTED_VERSION:
+    'The sources file was written by a newer Gateway version. Upgrade instead of downgrading.',
+  PROTECTION_UNAVAILABLE:
+    'Source credentials are encrypted but Windows credential protection is unavailable.',
   TLS_CA_INVALID:
     'A database source\'s CA certificate file could not be used, so that source is disabled. An administrator needs to fix its "sslCaFile" (see the DPDP Gateway README) and restart the service.',
 };
@@ -152,7 +157,12 @@ let lastVerifyFailure = null;
 const VERIFY_MAX_ATTEMPTS = 100;
 const VERIFY_INTERVAL_MS = 1500;
 // Failures that retrying with the same address and code cannot fix.
-const VERIFY_NO_RETRY = new Set(['CODE_REJECTED', 'WRONG_SERVER', 'CREDENTIAL_UNREADABLE', 'PROTECTION_UNAVAILABLE']);
+const VERIFY_NO_RETRY = new Set([
+  'CODE_REJECTED',
+  'WRONG_SERVER',
+  'CREDENTIAL_UNREADABLE',
+  'PROTECTION_UNAVAILABLE',
+]);
 
 function setCheck(id, done) {
   const el = document.getElementById(id);
@@ -190,18 +200,27 @@ async function verifyTick() {
     stopVerification();
     lastVerifyFailure = result.problem;
     setError('verify-error', result.error);
-    document.getElementById('btn-verify-retry').style.display = result.problem === 'PORT_IN_USE' ? '' : 'none';
+    document.getElementById('btn-verify-retry').style.display =
+      result.problem === 'PORT_IN_USE' ? '' : 'none';
     return;
   }
 
   // The service reports WHY pairing failed (after its own bounded retries);
   // stop waiting and say so.
-  const failure = gw && (gw.enrollmentError || (gw.credentialProtection === 'unavailable' ? 'PROTECTION_UNAVAILABLE' : null));
+  const failure =
+    gw &&
+    (gw.enrollmentError ||
+      (gw.credentialProtection === 'unavailable' ? 'PROTECTION_UNAVAILABLE' : null));
   if (failure) {
     stopVerification();
     lastVerifyFailure = failure;
-    setError('verify-error', ENROLLMENT_ERROR_TEXT[failure] || 'Pairing failed. Check the Gateway logs.');
-    document.getElementById('btn-verify-retry').style.display = VERIFY_NO_RETRY.has(failure) ? 'none' : '';
+    setError(
+      'verify-error',
+      ENROLLMENT_ERROR_TEXT[failure] || 'Pairing failed. Check the Gateway logs.',
+    );
+    document.getElementById('btn-verify-retry').style.display = VERIFY_NO_RETRY.has(failure)
+      ? 'none'
+      : '';
     return;
   }
 
@@ -212,7 +231,8 @@ async function verifyTick() {
       'verify-error',
       reachable
         ? 'The Gateway has not finished connecting to DPDP yet. Click Try again to restart the connection attempt, or go Back to check the server address and code.'
-        : result.error || 'The Gateway service is not responding on this computer. Click Try again to restart it; if this keeps happening, reinstall DPDP Gateway.',
+        : result.error ||
+            'The Gateway service is not responding on this computer. Click Try again to restart it; if this keeps happening, reinstall DPDP Gateway.',
     );
     document.getElementById('btn-verify-retry').style.display = '';
     return;
@@ -311,27 +331,41 @@ let lastKnownReachable = false;
 let lastKnownPendingAuthorizations = 0;
 
 async function refreshStatus() {
-  const [status, config] = await Promise.all([window.gateway.getStatus(), window.gateway.getConfig()]);
+  const [status, config] = await Promise.all([
+    window.gateway.getStatus(),
+    window.gateway.getConfig(),
+  ]);
   const gw = status.reachable && status.health ? status.health.gateway : null;
 
   renderBadge('status-badge', gw ? gw.heartbeat : null, status.reachable);
-  document.getElementById('status-workspace').textContent = config.controlPlaneUrl || 'Not configured';
-  document.getElementById('status-device').textContent = (gw && gw.enrolled && gw.deviceId) || 'Not enrolled';
-  document.getElementById('status-heartbeat').textContent = gw ? formatRelativeTime(gw.lastHeartbeatAt) : '-';
-  document.getElementById('status-version').textContent = (status.health && status.health.agentVersion) || '-';
+  document.getElementById('status-workspace').textContent =
+    config.controlPlaneUrl || 'Not configured';
+  document.getElementById('status-device').textContent =
+    (gw && gw.enrolled && gw.deviceId) || 'Not enrolled';
+  document.getElementById('status-heartbeat').textContent = gw
+    ? formatRelativeTime(gw.lastHeartbeatAt)
+    : '-';
+  document.getElementById('status-version').textContent =
+    (status.health && status.health.agentVersion) || '-';
   document.getElementById('status-sources').textContent = gw ? String(gw.sourcesConfigured) : '-';
 
   const problems = [];
   if (!status.reachable) problems.push(status.error);
-  if (gw && gw.credentialProtection === 'unavailable') problems.push(ENROLLMENT_ERROR_TEXT.PROTECTION_UNAVAILABLE);
-  if (gw && gw.enrollmentError && ENROLLMENT_ERROR_TEXT[gw.enrollmentError]) problems.push(ENROLLMENT_ERROR_TEXT[gw.enrollmentError]);
+  if (gw && gw.credentialProtection === 'unavailable')
+    problems.push(ENROLLMENT_ERROR_TEXT.PROTECTION_UNAVAILABLE);
+  if (gw && gw.enrollmentError && ENROLLMENT_ERROR_TEXT[gw.enrollmentError])
+    problems.push(ENROLLMENT_ERROR_TEXT[gw.enrollmentError]);
   const net = gw && gw.network;
   if (net && net.proxyCredentialsError) {
-    problems.push('The Gateway\'s proxy credentials file could not be used. An administrator needs to write it again in plain form and restart the service (see the DPDP Gateway README).');
+    problems.push(
+      "The Gateway's proxy credentials file could not be used. An administrator needs to write it again in plain form and restart the service (see the DPDP Gateway README).",
+    );
   }
   const heartbeatProblem = net && NETWORK_ERROR_TO_TEXT_KEY[net.lastErrorCode];
-  if (heartbeatProblem && heartbeatProblem !== gw.enrollmentError) problems.push(ENROLLMENT_ERROR_TEXT[heartbeatProblem]);
-  if (gw && gw.sourcesError) problems.push(SOURCES_ERROR_TEXT[gw.sourcesError] || 'Data sources could not be loaded.');
+  if (heartbeatProblem && heartbeatProblem !== gw.enrollmentError)
+    problems.push(ENROLLMENT_ERROR_TEXT[heartbeatProblem]);
+  if (gw && gw.sourcesError)
+    problems.push(SOURCES_ERROR_TEXT[gw.sourcesError] || 'Data sources could not be loaded.');
   setError('status-error', problems.length ? problems.join(' ') : null);
 
   workspaceUrl = config.controlPlaneUrl || workspaceUrl;
@@ -354,7 +388,10 @@ document.getElementById('btn-status-reconnect').addEventListener('click', async 
   try {
     const result = await window.gateway.reconnect();
     if (!result.ok) {
-      setError('status-error', result.cancelled ? 'Permission was not granted.' : result.error || 'Could not reconnect.');
+      setError(
+        'status-error',
+        result.cancelled ? 'Permission was not granted.' : result.error || 'Could not reconnect.',
+      );
     } else {
       setTimeout(refreshStatus, 2000);
     }
@@ -381,7 +418,12 @@ document.getElementById('btn-status-remove').addEventListener('click', async () 
   try {
     const result = await window.gateway.remove();
     if (!result.ok) {
-      setError('status-error', result.cancelled ? 'Permission was not granted.' : result.error || 'Could not remove the Gateway.');
+      setError(
+        'status-error',
+        result.cancelled
+          ? 'Permission was not granted.'
+          : result.error || 'Could not remove the Gateway.',
+      );
       return;
     }
     if (statusTimer) clearInterval(statusTimer);
@@ -419,7 +461,10 @@ function renderSourcesList() {
   for (const [kind, count] of entries) {
     const li = document.createElement('li');
     li.className = 'done';
-    li.textContent = kind === '__write__' ? `Folders DPDP may write to × ${Number(count)}` : `${KIND_LABEL[kind] || kind} × ${Number(count)}`;
+    li.textContent =
+      kind === '__write__'
+        ? `Folders DPDP may write to × ${Number(count)}`
+        : `${KIND_LABEL[kind] || kind} × ${Number(count)}`;
     list.appendChild(li);
   }
 }
@@ -433,7 +478,15 @@ function updateSourceFieldVisibility() {
 }
 
 function clearSourceForm() {
-  for (const id of ['source-id', 'source-host', 'source-port', 'source-user', 'source-password', 'source-database', 'source-root-advanced']) {
+  for (const id of [
+    'source-id',
+    'source-host',
+    'source-port',
+    'source-user',
+    'source-password',
+    'source-database',
+    'source-root-advanced',
+  ]) {
     document.getElementById(id).value = '';
   }
   updateSourceFieldVisibility();
@@ -475,7 +528,12 @@ document.getElementById('btn-sources-approve').addEventListener('click', async (
   try {
     const result = await window.gateway.authorizeFolder(root, access);
     if (!result.ok) {
-      setError('sources-error', result.cancelled ? 'Permission was not granted.' : result.error || 'Could not allow this folder.');
+      setError(
+        'sources-error',
+        result.cancelled
+          ? 'Permission was not granted.'
+          : result.error || 'Could not allow this folder.',
+      );
       return;
     }
     clearFolderForm();
@@ -523,7 +581,12 @@ document.getElementById('btn-sources-add').addEventListener('click', async () =>
     // Validated (again) in the main process, then in the agent itself.
     const result = await window.gateway.addSource(input);
     if (!result.ok) {
-      setError('sources-error', result.cancelled ? 'Permission was not granted.' : result.error || 'Could not add this source.');
+      setError(
+        'sources-error',
+        result.cancelled
+          ? 'Permission was not granted.'
+          : result.error || 'Could not add this source.',
+      );
       return;
     }
     clearSourceForm();
@@ -538,7 +601,12 @@ document.getElementById('btn-sources-add').addEventListener('click', async () =>
 
 (async () => {
   const status = await window.gateway.getStatus();
-  const enrolled = !!(status.reachable && status.health && status.health.gateway && status.health.gateway.enrolled);
+  const enrolled = !!(
+    status.reachable &&
+    status.health &&
+    status.health.gateway &&
+    status.health.gateway.enrolled
+  );
   // The status screen is the ONLY place with Reconnect and Remove Gateway, so
   // anything other than a fresh, healthy, unpaired install belongs there:
   //
@@ -597,7 +665,12 @@ document.getElementById('btn-vault-save').addEventListener('click', async () => 
   try {
     const result = await window.gateway.setVault(document.getElementById('vault-path').value);
     if (!result.ok) {
-      setError('vault-error', result.cancelled ? 'Permission was not granted.' : result.error || 'Could not set the vault folder.');
+      setError(
+        'vault-error',
+        result.cancelled
+          ? 'Permission was not granted.'
+          : result.error || 'Could not set the vault folder.',
+      );
       return;
     }
     setNotice('vault-notice', 'Vault folder ready. New consent records will be saved here.');
@@ -625,7 +698,9 @@ async function runExport(request, btn, idleLabel) {
 
 for (const btn of document.querySelectorAll('[data-export-format]')) {
   const label = btn.textContent;
-  btn.addEventListener('click', () => runExport({ kind: 'register', format: btn.getAttribute('data-export-format') }, btn, label));
+  btn.addEventListener('click', () =>
+    runExport({ kind: 'register', format: btn.getAttribute('data-export-format') }, btn, label),
+  );
 }
 
 document.getElementById('btn-vault-person').addEventListener('click', () => {

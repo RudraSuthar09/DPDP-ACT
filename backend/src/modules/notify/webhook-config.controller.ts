@@ -46,7 +46,11 @@ export class WebhookConfigController {
     if (input.url) {
       await this.secrets.getOrCreate(ctx.tenantId);
     }
-    const row = await this.config.upsert({ url: input.url, enabled: input.enabled, actorId: ctx.userId });
+    const row = await this.config.upsert({
+      url: input.url,
+      enabled: input.enabled,
+      actorId: ctx.userId,
+    });
     return { url: row.url, enabled: row.enabled, updatedAt: row.updated_at };
   }
 

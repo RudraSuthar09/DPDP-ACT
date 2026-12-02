@@ -1,10 +1,23 @@
-import { BadRequestException, Body, Controller, HttpCode, HttpStatus, NotFoundException, Post, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { Roles } from '../identity/rbac/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 import { AuditContextService } from '../audit/audit-context.service';
-import { CustomerRecordsService, LOOKUP_KEYS, type LookupKey } from '../consent/customer-records.service';
+import {
+  CustomerRecordsService,
+  LOOKUP_KEYS,
+  type LookupKey,
+} from '../consent/customer-records.service';
 import { DPRequestService } from '../dprequest/dprequest.service';
 import { VaultTasksService } from '../vault-tasks/vault-tasks.service';
 
@@ -65,11 +78,14 @@ export class CustomerLookupController {
   async requestErasure(@Body() body: unknown) {
     const obj = asObject(body);
     const subjectKey = typeof obj['subjectKey'] === 'string' ? obj['subjectKey'].toLowerCase() : '';
-    if (!/^[0-9a-f]{64}$/.test(subjectKey)) throw new BadRequestException('subjectKey must be a 64-character subject key.');
+    if (!/^[0-9a-f]{64}$/.test(subjectKey))
+      throw new BadRequestException('subjectKey must be a 64-character subject key.');
     const reason = typeof obj['reason'] === 'string' ? obj['reason'].trim().slice(0, 500) : '';
     if (reason.length < 3) throw new BadRequestException('Give a short reason for the erasure.');
     if (!(await this.records.hasVaultRecords(subjectKey))) {
-      throw new NotFoundException('No form submission is recorded for this person, so the vault holds nothing to erase.');
+      throw new NotFoundException(
+        'No form submission is recorded for this person, so the vault holds nothing to erase.',
+      );
     }
     const task = await this.vaultTasks.queueErasure({
       subjectRef: subjectKey,
@@ -89,7 +105,9 @@ export class CustomerLookupController {
 }
 
 function asObject(body: unknown): Record<string, unknown> {
-  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  return typeof body === 'object' && body !== null && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : {};
 }
 
 function parseLookup(body: unknown): { by: LookupKey; value: string } {

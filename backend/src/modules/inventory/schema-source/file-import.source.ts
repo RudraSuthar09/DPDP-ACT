@@ -84,6 +84,11 @@ function parseHeaderRow(csvText: string): string[] {
   }
   return firstLine
     .split(',')
-    .map((cell) => cell.trim().replace(/^"(.*)"$/, '$1').trim())
+    .map((cell) =>
+      cell
+        .trim()
+        .replace(/^"(.*)"$/, '$1')
+        .trim(),
+    )
     .filter((name) => name.length > 0);
 }

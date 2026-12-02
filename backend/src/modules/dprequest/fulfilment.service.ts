@@ -380,7 +380,11 @@ export class FulfilmentService {
     return Buffer.concat(chunks).toString('utf8');
   }
 
-  private async fail(fulfilmentId: string, statusCode: number | null, reason: string): Promise<void> {
+  private async fail(
+    fulfilmentId: string,
+    statusCode: number | null,
+    reason: string,
+  ): Promise<void> {
     await this.fulfilments.complete(fulfilmentId, {
       status: 'failed',
       responseKind: null,

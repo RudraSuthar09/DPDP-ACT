@@ -103,13 +103,18 @@ export function PlatformAdminLicensePanel({
     try {
       const data = await platformAdminFetch<{ licenseKey: string }>(
         `/platform-admin/organisations/${tenantId}/licenses`,
-        { method: 'POST', body: { plan, deploymentType, features: {}, expiresAt: expiresAtFromMonths(months) } },
+        {
+          method: 'POST',
+          body: { plan, deploymentType, features: {}, expiresAt: expiresAtFromMonths(months) },
+        },
       );
       setNewKey(data.licenseKey);
       await refresh();
       onChanged?.();
     } catch (err) {
-      setError(err instanceof PlatformAdminApiError ? err.message : 'Could not issue a license key.');
+      setError(
+        err instanceof PlatformAdminApiError ? err.message : 'Could not issue a license key.',
+      );
     } finally {
       setIssuing(false);
     }
@@ -129,13 +134,18 @@ export function PlatformAdminLicensePanel({
     <div className="panel" style={{ marginTop: 16 }}>
       <h2 style={{ marginTop: 0 }}>License keys — {tenantName}</h2>
       <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
-        Issue a license key to activate an installation (e.g. the Electron app) for this organisation. Each
-        key is shown exactly once, right after issuing it — it is never stored and can&apos;t be retrieved
-        later. If this client lost theirs, issue a new one here; it works the same way.
-        A license cannot activate anything until you approve it below, regardless of who issued it.
+        Issue a license key to activate an installation (e.g. the Electron app) for this
+        organisation. Each key is shown exactly once, right after issuing it — it is never stored
+        and can&apos;t be retrieved later. If this client lost theirs, issue a new one here; it
+        works the same way. A license cannot activate anything until you approve it below,
+        regardless of who issued it.
       </p>
 
-      {loadError && <p className="muted" style={{ color: 'var(--color-danger, #b91c1c)', fontSize: '0.85rem' }}>{loadError}</p>}
+      {loadError && (
+        <p className="muted" style={{ color: 'var(--color-danger, #b91c1c)', fontSize: '0.85rem' }}>
+          {loadError}
+        </p>
+      )}
 
       {licenses && licenses.length > 0 && (
         <div className="table-wrap" style={{ marginBottom: 16 }}>
@@ -159,7 +169,9 @@ export function PlatformAdminLicensePanel({
                   <td>{PLAN_LABEL[l.plan] ?? l.plan}</td>
                   <td>{DEPLOYMENT_LABEL[l.deploymentType] ?? l.deploymentType}</td>
                   <td>
-                    <span className={BUCKET_BADGE[licenseBucket(l)]}>{BUCKET_LABEL[licenseBucket(l)]}</span>
+                    <span className={BUCKET_BADGE[licenseBucket(l)]}>
+                      {BUCKET_LABEL[licenseBucket(l)]}
+                    </span>
                     {l.revokeReason && (
                       <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>
                         {l.revokeReason}
@@ -191,9 +203,16 @@ export function PlatformAdminLicensePanel({
           </table>
         </div>
       )}
-      {licenses && licenses.length === 0 && <p className="muted" style={{ fontSize: '0.85rem' }}>No licenses issued yet.</p>}
+      {licenses && licenses.length === 0 && (
+        <p className="muted" style={{ fontSize: '0.85rem' }}>
+          No licenses issued yet.
+        </p>
+      )}
 
-      <form onSubmit={handleIssue} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <form
+        onSubmit={handleIssue}
+        style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
+      >
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           Plan
           <select value={plan} onChange={(e) => setPlan(e.target.value as 'saas' | 'enterprise')}>
@@ -203,7 +222,10 @@ export function PlatformAdminLicensePanel({
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           Deployment type
-          <select value={deploymentType} onChange={(e) => setDeploymentType(e.target.value as 'hosted' | 'client_server')}>
+          <select
+            value={deploymentType}
+            onChange={(e) => setDeploymentType(e.target.value as 'hosted' | 'client_server')}
+          >
             <option value="hosted">Hosted</option>
             <option value="client_server">Client server</option>
           </select>
@@ -237,7 +259,12 @@ export function PlatformAdminLicensePanel({
             />
           </label>
         )}
-        <button type="submit" className="primary" disabled={issuing} data-testid="license-issue-submit">
+        <button
+          type="submit"
+          className="primary"
+          disabled={issuing}
+          data-testid="license-issue-submit"
+        >
           {issuing ? 'Issuing…' : 'Issue new license key'}
         </button>
       </form>
@@ -250,8 +277,24 @@ export function PlatformAdminLicensePanel({
       {newKey && (
         <div className="notice" style={{ marginTop: 16, borderRadius: 6 }}>
           <strong>New license key — copy it now, it won&apos;t be shown again:</strong>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-            <code className="mono" style={{ padding: '4px 8px', background: 'var(--color-surface-2, #f1f5f9)', borderRadius: 4 }} data-testid="license-new-key">
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              marginTop: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <code
+              className="mono"
+              style={{
+                padding: '4px 8px',
+                background: 'var(--color-surface-2, #f1f5f9)',
+                borderRadius: 4,
+              }}
+              data-testid="license-new-key"
+            >
               {newKey}
             </code>
             <button type="button" onClick={handleCopy}>

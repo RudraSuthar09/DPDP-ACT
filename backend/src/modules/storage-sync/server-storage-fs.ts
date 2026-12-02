@@ -114,20 +114,35 @@ export async function ensureDir(rootPath: string, segments: string[]): Promise<v
   await fs.mkdir(resolveUnder(rootPath, segments), { recursive: true });
 }
 
-export async function writeTextFile(rootPath: string, segments: string[], filename: string, content: string): Promise<void> {
+export async function writeTextFile(
+  rootPath: string,
+  segments: string[],
+  filename: string,
+  content: string,
+): Promise<void> {
   const dir = resolveUnder(rootPath, segments);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, sanitizeLabel(filename) || 'value.txt'), content, 'utf8');
 }
 
-export async function writeJsonFile(rootPath: string, segments: string[], filename: string, value: unknown): Promise<void> {
+export async function writeJsonFile(
+  rootPath: string,
+  segments: string[],
+  filename: string,
+  value: unknown,
+): Promise<void> {
   const dir = resolveUnder(rootPath, segments);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, filename), JSON.stringify(value, null, 2), 'utf8');
 }
 
 /** Original bytes, original filename — never re-encoded, never wrapped. */
-export async function writeRawFile(rootPath: string, segments: string[], filename: string, bytes: Buffer): Promise<void> {
+export async function writeRawFile(
+  rootPath: string,
+  segments: string[],
+  filename: string,
+  bytes: Buffer,
+): Promise<void> {
   const dir = resolveUnder(rootPath, segments);
   await fs.mkdir(dir, { recursive: true });
   const safeName = filename.replace(/[\\/]/g, '_').slice(0, 200) || 'value';
@@ -152,6 +167,16 @@ export async function ensureTopLevelFoldersOnDisk(rootPath: string): Promise<voi
   }
 }
 
-export function fieldValueSegments(customerFolderName: string, templateName: string, fieldLabel: string): string[] {
-  return [CUSTOMERS_FOLDER_NAME, customerFolderName, CONSENT_REGISTER_FOLDER_NAME, templateName, fieldLabel];
+export function fieldValueSegments(
+  customerFolderName: string,
+  templateName: string,
+  fieldLabel: string,
+): string[] {
+  return [
+    CUSTOMERS_FOLDER_NAME,
+    customerFolderName,
+    CONSENT_REGISTER_FOLDER_NAME,
+    templateName,
+    fieldLabel,
+  ];
 }

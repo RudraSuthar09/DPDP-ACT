@@ -1,5 +1,11 @@
 import { AgentConfigError } from './config';
-import { matchesNoProxy, parseNoProxy, parseProxyUrl, resolveProxySettings, selectProxy } from './network-config';
+import {
+  matchesNoProxy,
+  parseNoProxy,
+  parseProxyUrl,
+  resolveProxySettings,
+  selectProxy,
+} from './network-config';
 
 const SECRET = 'S3cr3t-Pr0xy-PW';
 
@@ -7,10 +13,17 @@ describe('parseProxyUrl', () => {
   const opts = { label: 'TEST', allowCredentials: true };
 
   it('accepts http/https proxies, fills default ports, strips user info from the URI', () => {
-    expect(parseProxyUrl('http://proxy.corp:3128', opts)).toEqual({ uri: 'http://proxy.corp:3128', protocol: 'http:', credentials: null });
+    expect(parseProxyUrl('http://proxy.corp:3128', opts)).toEqual({
+      uri: 'http://proxy.corp:3128',
+      protocol: 'http:',
+      credentials: null,
+    });
     expect(parseProxyUrl('https://proxy.corp', opts).uri).toBe('https://proxy.corp:443');
     expect(parseProxyUrl('http://proxy.corp/', opts).uri).toBe('http://proxy.corp:80');
-    const withCreds = parseProxyUrl(`http://svc%40corp:${encodeURIComponent(SECRET)}@proxy.corp:8080`, opts);
+    const withCreds = parseProxyUrl(
+      `http://svc%40corp:${encodeURIComponent(SECRET)}@proxy.corp:8080`,
+      opts,
+    );
     expect(withCreds.uri).toBe('http://proxy.corp:8080');
     expect(withCreds.credentials).toEqual({ username: 'svc@corp', password: SECRET });
   });
@@ -38,7 +51,10 @@ describe('parseProxyUrl', () => {
   it('rejects user info where credentials are not allowed (config.json), without echoing it', () => {
     let err: unknown;
     try {
-      parseProxyUrl(`http://user:${SECRET}@proxy.corp:8080`, { label: '"proxy.url"', allowCredentials: false });
+      parseProxyUrl(`http://user:${SECRET}@proxy.corp:8080`, {
+        label: '"proxy.url"',
+        allowCredentials: false,
+      });
     } catch (e) {
       err = e;
     }
@@ -65,7 +81,10 @@ describe('parseProxyUrl', () => {
 });
 
 describe('NO_PROXY matching', () => {
-  const rules = parseNoProxy('internal.corp, .svc.example  *.wild.example,10.0.0.0/8,192.168.1.5,[fd00::1]:8443,api.only:8443,<local>', 'NO_PROXY');
+  const rules = parseNoProxy(
+    'internal.corp, .svc.example  *.wild.example,10.0.0.0/8,192.168.1.5,[fd00::1]:8443,api.only:8443,<local>',
+    'NO_PROXY',
+  );
   const m = (url: string): boolean => matchesNoProxy(new URL(url), rules);
 
   it('a domain matches itself and its subdomains, not look-alikes', () => {
@@ -107,21 +126,32 @@ describe('NO_PROXY matching', () => {
   });
 
   it('"*" alone bypasses everything', () => {
-    expect(matchesNoProxy(new URL('https://anything.example'), parseNoProxy('*', 'NO_PROXY'))).toBe(true);
+    expect(matchesNoProxy(new URL('https://anything.example'), parseNoProxy('*', 'NO_PROXY'))).toBe(
+      true,
+    );
   });
 
-  it.each(['10.0.0.0/33', 'bad host!', 'host:0', 'host:abc'])('rejects invalid entry %s', (entry) => {
-    expect(() => parseNoProxy(entry, 'NO_PROXY')).toThrow(AgentConfigError);
-  });
+  it.each(['10.0.0.0/33', 'bad host!', 'host:0', 'host:abc'])(
+    'rejects invalid entry %s',
+    (entry) => {
+      expect(() => parseNoProxy(entry, 'NO_PROXY')).toThrow(AgentConfigError);
+    },
+  );
 });
 
 describe('GATEWAY_NO_PROXY (full-stack Docker: keep the internal backend direct)', () => {
   // What the Docker CLI injects into a container when ~/.docker/config.json
   // has "proxies" (only for variables the Compose service does not set).
-  const INJECTED = { HTTP_PROXY: 'http://corp-proxy.example:3128', HTTPS_PROXY: 'http://corp-proxy.example:3128', NO_PROXY: 'localhost,.corp.example' };
+  const INJECTED = {
+    HTTP_PROXY: 'http://corp-proxy.example:3128',
+    HTTPS_PROXY: 'http://corp-proxy.example:3128',
+    NO_PROXY: 'localhost,.corp.example',
+  };
 
   it('PROBLEM CONFIRMED: without it, an injected proxy captures http://backend:3001', () => {
-    expect(selectProxy(resolveProxySettings(undefined, INJECTED), 'http://backend:3001')?.uri).toBe('http://corp-proxy.example:3128');
+    expect(selectProxy(resolveProxySettings(undefined, INJECTED), 'http://backend:3001')?.uri).toBe(
+      'http://corp-proxy.example:3128',
+    );
   });
 
   it('with GATEWAY_NO_PROXY=backend the backend is direct, injected exclusions still apply, external traffic still proxied', () => {
@@ -129,7 +159,9 @@ describe('GATEWAY_NO_PROXY (full-stack Docker: keep the internal backend direct)
     expect(selectProxy(s, 'http://backend:3001')).toBeNull();
     expect(selectProxy(s, 'https://intranet.corp.example')).toBeNull(); // customer/Docker NO_PROXY preserved
     expect(selectProxy(s, 'https://dpdp.example')?.uri).toBe('http://corp-proxy.example:3128');
-    expect(selectProxy(s, 'http://backend.evil.example')?.uri).toBe('http://corp-proxy.example:3128'); // exact-domain semantics
+    expect(selectProxy(s, 'http://backend.evil.example')?.uri).toBe(
+      'http://corp-proxy.example:3128',
+    ); // exact-domain semantics
   });
 
   it('does not create a proxy when none is configured', () => {
@@ -138,19 +170,31 @@ describe('GATEWAY_NO_PROXY (full-stack Docker: keep the internal backend direct)
     expect(selectProxy(s, 'https://dpdp.example')).toBeNull();
   });
 
-  it('is also added to a config.json proxy\'s noProxy list, and invalid values fail loudly', () => {
-    const s = resolveProxySettings({ url: 'http://p.corp:1', noProxy: ['a.example'] }, { GATEWAY_NO_PROXY: 'backend' });
+  it("is also added to a config.json proxy's noProxy list, and invalid values fail loudly", () => {
+    const s = resolveProxySettings(
+      { url: 'http://p.corp:1', noProxy: ['a.example'] },
+      { GATEWAY_NO_PROXY: 'backend' },
+    );
     expect(selectProxy(s, 'http://backend:3001')).toBeNull();
     expect(selectProxy(s, 'https://a.example')).toBeNull();
-    expect(() => resolveProxySettings(undefined, { GATEWAY_NO_PROXY: 'bad host!' })).toThrow(/GATEWAY_NO_PROXY/);
+    expect(() => resolveProxySettings(undefined, { GATEWAY_NO_PROXY: 'bad host!' })).toThrow(
+      /GATEWAY_NO_PROXY/,
+    );
   });
 });
 
 describe('resolveProxySettings precedence', () => {
-  const ENV = { HTTPS_PROXY: 'http://env-proxy.corp:8080', HTTP_PROXY: 'http://env-http.corp:8080', NO_PROXY: 'skip.example' };
+  const ENV = {
+    HTTPS_PROXY: 'http://env-proxy.corp:8080',
+    HTTP_PROXY: 'http://env-http.corp:8080',
+    NO_PROXY: 'skip.example',
+  };
 
   it('config.json "proxy" wins over environment variables (and says so)', () => {
-    const s = resolveProxySettings({ url: 'http://file-proxy.corp:3128', noProxy: ['file-skip.example'] }, ENV);
+    const s = resolveProxySettings(
+      { url: 'http://file-proxy.corp:3128', noProxy: ['file-skip.example'] },
+      ENV,
+    );
     expect(s.source).toBe('config');
     expect(s.httpsProxy?.uri).toBe('http://file-proxy.corp:3128');
     expect(s.httpProxy?.uri).toBe('http://file-proxy.corp:3128');
@@ -194,19 +238,29 @@ describe('resolveProxySettings precedence', () => {
 
   it('proxy-credentials.json applies only to the config.json proxy', () => {
     const creds = { username: 'svc', password: SECRET };
-    expect(resolveProxySettings({ url: 'http://p.corp:1' }, {}, creds).httpsProxy?.credentials).toEqual(creds);
+    expect(
+      resolveProxySettings({ url: 'http://p.corp:1' }, {}, creds).httpsProxy?.credentials,
+    ).toEqual(creds);
     const envOnly = resolveProxySettings(undefined, { HTTPS_PROXY: 'http://p.corp:1' }, creds);
     expect(envOnly.httpsProxy?.credentials).toBeNull();
     expect(envOnly.warnings.join(' ')).toMatch(/proxy-credentials\.json is present/);
   });
 
   it('an invalid environment proxy is a configuration error, never silently ignored', () => {
-    expect(() => resolveProxySettings(undefined, { HTTPS_PROXY: 'socks5://p.corp:1080' })).toThrow(/HTTPS_PROXY must use http/);
+    expect(() => resolveProxySettings(undefined, { HTTPS_PROXY: 'socks5://p.corp:1080' })).toThrow(
+      /HTTPS_PROXY must use http/,
+    );
   });
 
   it('loopback destinations are always direct, even with a catch-all proxy', () => {
     const s = resolveProxySettings({ url: 'http://p.corp:1' }, {});
-    for (const url of ['http://localhost:3001', 'https://127.0.0.1', 'http://127.8.9.10:1', 'http://[::1]:7071', 'http://app.localhost']) {
+    for (const url of [
+      'http://localhost:3001',
+      'https://127.0.0.1',
+      'http://127.8.9.10:1',
+      'http://[::1]:7071',
+      'http://app.localhost',
+    ]) {
       expect(selectProxy(s, url)).toBeNull();
     }
     expect(selectProxy(s, 'https://dpdp.example')?.uri).toBe('http://p.corp:1');

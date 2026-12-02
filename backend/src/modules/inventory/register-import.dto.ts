@@ -103,7 +103,9 @@ function requireString(
   // Not trimmed for csvText (its content is the payload); trimmed for names.
   const measured = field === 'csvText' ? value : value.trim();
   if (measured.length < bounds.min || measured.length > bounds.max) {
-    throw new BadRequestException(`${field} must be between ${bounds.min} and ${bounds.max} characters.`);
+    throw new BadRequestException(
+      `${field} must be between ${bounds.min} and ${bounds.max} characters.`,
+    );
   }
   return measured;
 }

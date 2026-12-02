@@ -50,7 +50,12 @@ function record(ref = 'CR-ABCD2345'): VaultSubmissionRecord {
   } as VaultSubmissionRecord;
 }
 
-const READY = (r = record()): Extract<ClaimedSubmission, { ready: true }> => ({ ready: true, target: 'vault', deliveryId: 'delivery-1', record: r });
+const READY = (r = record()): Extract<ClaimedSubmission, { ready: true }> => ({
+  ready: true,
+  target: 'vault',
+  deliveryId: 'delivery-1',
+  record: r,
+});
 
 function fakeClient(overrides: Partial<GatewayControlPlaneClient> = {}): GatewayControlPlaneClient {
   return {
@@ -84,15 +89,26 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
   it('claims (reporting a vault), writes into the vault, and acks — runs once immediately', async () => {
     await ensureVaultLayout(root);
     const client = fakeClient({
-      claimSubmission: jest.fn().mockResolvedValueOnce(READY()).mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
+      claimSubmission: jest
+        .fn()
+        .mockResolvedValueOnce(READY())
+        .mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     });
-    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 60, vaultRoot: root, log: () => {} });
+    const stop = startDeliveryPoller({
+      client,
+      deviceToken: 'device-token',
+      pollIntervalSeconds: 60,
+      vaultRoot: root,
+      log: () => {},
+    });
     await waitUntil(() => (client.ackSubmission as jest.Mock).mock.calls.length > 0);
     expect(client.claimSubmission).toHaveBeenCalledWith('device-token', { vault: true });
     expect(client.ackSubmission).toHaveBeenCalledWith('device-token', 'delivery-1');
     const receipt = path.join(root, '01_consent_records', 'receipts', 'CR-ABCD2345.json');
     expect(existsSync(receipt)).toBe(true);
-    expect(JSON.parse(readFileSync(receipt, 'utf8'))).toMatchObject({ consentRefId: 'CR-ABCD2345' });
+    expect(JSON.parse(readFileSync(receipt, 'utf8'))).toMatchObject({
+      consentRefId: 'CR-ABCD2345',
+    });
     stop();
   });
 
@@ -100,7 +116,13 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
     jest.useFakeTimers();
     const client = fakeClient();
     const logs: string[] = [];
-    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 5, vaultRoot: null, log: (l) => logs.push(l) });
+    const stop = startDeliveryPoller({
+      client,
+      deviceToken: 'device-token',
+      pollIntervalSeconds: 5,
+      vaultRoot: null,
+      log: (l) => logs.push(l),
+    });
     await jest.advanceTimersByTimeAsync(20_000);
     expect(client.claimSubmission).not.toHaveBeenCalled();
     expect(logs.filter((l) => l.includes('No vault folder'))).toHaveLength(1); // warned once, not every tick
@@ -110,9 +132,20 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
   it('never overlaps: a slow claim is not joined by a second concurrent tick', async () => {
     jest.useFakeTimers();
     let resolveClaim: ((v: ClaimedSubmission) => void) | undefined;
-    const claimSubmission = jest.fn(() => new Promise<ClaimedSubmission>((resolve) => { resolveClaim = resolve; }));
+    const claimSubmission = jest.fn(
+      () =>
+        new Promise<ClaimedSubmission>((resolve) => {
+          resolveClaim = resolve;
+        }),
+    );
     const client = fakeClient({ claimSubmission });
-    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 5, vaultRoot: root, log: () => {} });
+    const stop = startDeliveryPoller({
+      client,
+      deviceToken: 'device-token',
+      pollIntervalSeconds: 5,
+      vaultRoot: root,
+      log: () => {},
+    });
     await jest.advanceTimersByTimeAsync(0);
     expect(claimSubmission).toHaveBeenCalledTimes(1);
     await jest.advanceTimersByTimeAsync(20_000);
@@ -127,9 +160,18 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
     await ensureVaultLayout(root);
     const bad = { ...record(), consentRefId: '../escape' } as VaultSubmissionRecord;
     const client = fakeClient({
-      claimSubmission: jest.fn().mockResolvedValueOnce(READY(bad)).mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
+      claimSubmission: jest
+        .fn()
+        .mockResolvedValueOnce(READY(bad))
+        .mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     });
-    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 60, vaultRoot: root, log: () => {} });
+    const stop = startDeliveryPoller({
+      client,
+      deviceToken: 'device-token',
+      pollIntervalSeconds: 60,
+      vaultRoot: root,
+      log: () => {},
+    });
     await waitUntil(() => (client.failSubmission as jest.Mock).mock.calls.length > 0);
     const [deviceToken, deliveryId, reason] = (client.failSubmission as jest.Mock).mock.calls[0];
     expect(deviceToken).toBe('device-token');
@@ -142,7 +184,13 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
   it('stop() prevents any further ticks', async () => {
     jest.useFakeTimers();
     const client = fakeClient();
-    const stop = startDeliveryPoller({ client, deviceToken: 'device-token', pollIntervalSeconds: 5, vaultRoot: root, log: () => {} });
+    const stop = startDeliveryPoller({
+      client,
+      deviceToken: 'device-token',
+      pollIntervalSeconds: 5,
+      vaultRoot: root,
+      log: () => {},
+    });
     await jest.advanceTimersByTimeAsync(0);
     const callsBeforeStop = (client.claimSubmission as jest.Mock).mock.calls.length;
     stop();

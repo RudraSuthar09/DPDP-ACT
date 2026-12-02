@@ -59,7 +59,12 @@ export function renderProofOfConsentPdf(input: {
 
     doc.fontSize(9.5).fillColor('#333').font('Helvetica-Bold').text('Consent status');
     doc.moveDown(0.15);
-    const statusColor = input.event.status === 'GRANTED' ? '#067647' : input.event.status === 'WITHDRAWN' ? '#b42318' : '#666';
+    const statusColor =
+      input.event.status === 'GRANTED'
+        ? '#067647'
+        : input.event.status === 'WITHDRAWN'
+          ? '#b42318'
+          : '#666';
     doc.fontSize(13).fillColor(statusColor).font('Helvetica-Bold').text(input.event.status);
     doc.moveDown(0.3);
 

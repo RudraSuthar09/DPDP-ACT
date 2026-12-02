@@ -53,7 +53,11 @@ export function renderRopaPdf(input: {
     drawCoverHeader(doc, input.organisationName, input.generatedAt, input.entries.length);
 
     if (input.entries.length === 0) {
-      doc.moveDown(2).fontSize(11).fillColor('#555').text('No active data elements are recorded yet.');
+      doc
+        .moveDown(2)
+        .fontSize(11)
+        .fillColor('#555')
+        .text('No active data elements are recorded yet.');
     } else {
       for (const entry of input.entries) {
         ensureSpace(doc, estimateEntryHeight(entry));
@@ -66,7 +70,12 @@ export function renderRopaPdf(input: {
   });
 }
 
-function drawCoverHeader(doc: PDFKit.PDFDocument, orgName: string, generatedAt: Date, count: number) {
+function drawCoverHeader(
+  doc: PDFKit.PDFDocument,
+  orgName: string,
+  generatedAt: Date,
+  count: number,
+) {
   drawBrandedCoverHeader(doc, {
     orgName,
     title: 'Record of Processing Activities',
@@ -89,7 +98,11 @@ function drawEntry(doc: PDFKit.PDFDocument, entry: RopaEntryRow) {
   labelValue(doc, 'PII classification', piiSummary(entry));
 
   const systemsText = entry.systems.length
-    ? entry.systems.map((s) => `${s.name} (${s.systemType}${s.hostingLocation ? `, ${s.hostingLocation}` : ''})`).join('; ')
+    ? entry.systems
+        .map(
+          (s) => `${s.name} (${s.systemType}${s.hostingLocation ? `, ${s.hostingLocation}` : ''})`,
+        )
+        .join('; ')
     : 'None recorded';
   labelValue(doc, 'Systems', systemsText);
 
@@ -105,7 +118,10 @@ function drawEntry(doc: PDFKit.PDFDocument, entry: RopaEntryRow) {
 
   const vendorsText = entry.vendors.length
     ? entry.vendors
-        .map((v) => `${v.name}${v.country ? ` (${v.country})` : ''}${v.transferNotes ? ` — ${v.transferNotes}` : ''}`)
+        .map(
+          (v) =>
+            `${v.name}${v.country ? ` (${v.country})` : ''}${v.transferNotes ? ` — ${v.transferNotes}` : ''}`,
+        )
         .join('; ')
     : 'None recorded';
   labelValue(doc, 'Vendors / recipients', vendorsText);
@@ -115,7 +131,11 @@ function drawEntry(doc: PDFKit.PDFDocument, entry: RopaEntryRow) {
   doc.moveDown(0.1);
 
   if (entry.purposes.length === 0) {
-    doc.fontSize(9.5).fillColor('#999').font('Helvetica-Oblique').text('No processing purpose recorded yet.');
+    doc
+      .fontSize(9.5)
+      .fillColor('#999')
+      .font('Helvetica-Oblique')
+      .text('No processing purpose recorded yet.');
   } else {
     drawPurposeTable(doc, entry.purposes);
   }
@@ -142,9 +162,14 @@ function drawPurposeTable(doc: PDFKit.PDFDocument, purposes: RopaEntryRow['purpo
     doc.fontSize(9).fillColor('#222').font('Helvetica');
     doc.text(p.purposeName, colX.purpose, rowY, { width: colW.purpose });
     const basisText = LEGAL_BASIS_LABELS[p.legalBasis] ?? p.legalBasis;
-    doc.text(p.legalBasisNote ? `${basisText} (${p.legalBasisNote})` : basisText, colX.basis, rowY, {
-      width: colW.basis,
-    });
+    doc.text(
+      p.legalBasisNote ? `${basisText} (${p.legalBasisNote})` : basisText,
+      colX.basis,
+      rowY,
+      {
+        width: colW.basis,
+      },
+    );
     doc.text(p.retentionPeriod, colX.retention, rowY, { width: colW.retention });
     doc.moveDown(0.4);
   }

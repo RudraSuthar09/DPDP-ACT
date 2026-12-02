@@ -146,9 +146,11 @@ export class WorkflowJobsRepository {
    */
   dueAcrossAllTenants(): Promise<DueJob[]> {
     return this.db.runUntenanted(async (client) => {
-      const { rows } = await client.query<{ tenant_id: string; workflow_id: string; kind: WorkflowKind }>(
-        'SELECT tenant_id, workflow_id, kind FROM app.workflow_due_all()',
-      );
+      const { rows } = await client.query<{
+        tenant_id: string;
+        workflow_id: string;
+        kind: WorkflowKind;
+      }>('SELECT tenant_id, workflow_id, kind FROM app.workflow_due_all()');
       return rows.map((r) => ({ tenantId: r.tenant_id, workflowId: r.workflow_id, kind: r.kind }));
     });
   }

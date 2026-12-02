@@ -26,7 +26,13 @@ interface VendorOption {
  * linked from the entry detail page. The vendor register itself is managed
  * at /inventory/vendors.
  */
-export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; canManage: boolean }) {
+export function LinkedVendorsPanel({
+  entryId,
+  canManage,
+}: {
+  entryId: string;
+  canManage: boolean;
+}) {
   const [linked, setLinked] = useState<LinkedVendor[]>([]);
   const [options, setOptions] = useState<VendorOption[]>([]);
   const [selected, setSelected] = useState('');
@@ -89,7 +95,14 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
   }
 
   async function onUnlink(linkId: string, name: string) {
-    if (!(await confirm({ message: `Unlink "${name}" from this data element?`, confirmLabel: 'Unlink', danger: true }))) return;
+    if (
+      !(await confirm({
+        message: `Unlink "${name}" from this data element?`,
+        confirmLabel: 'Unlink',
+        danger: true,
+      }))
+    )
+      return;
     setBusy(true);
     setError(null);
     try {
@@ -114,7 +127,10 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
       // 1. Create it in the real Vendors register (same endpoint as /inventory/vendors).
       const created = await apiFetch<{ id: string }>('/inventory/vendors', {
         method: 'POST',
-        body: { name: newName.trim(), ...(newCountry.trim() ? { country: newCountry.trim() } : {}) },
+        body: {
+          name: newName.trim(),
+          ...(newCountry.trim() ? { country: newCountry.trim() } : {}),
+        },
       });
       // 2. Link the brand-new vendor to this entry (carrying any transfer notes typed above).
       await apiFetch(`/inventory/register/${entryId}/vendors`, {
@@ -150,11 +166,20 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
         linked.map((v) => (
           <div
             key={v.linkId}
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', padding: '6px 0' }}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'start',
+              padding: '6px 0',
+            }}
           >
             <div>
               <strong>{v.name}</strong> {v.country && <span className="muted">({v.country})</span>}
-              {v.transferNotes && <div className="muted" style={{ fontSize: '0.85rem' }}>{v.transferNotes}</div>}
+              {v.transferNotes && (
+                <div className="muted" style={{ fontSize: '0.85rem' }}>
+                  {v.transferNotes}
+                </div>
+              )}
             </div>
             {canManage && (
               <button disabled={busy} onClick={() => void onUnlink(v.linkId, v.name)}>
@@ -167,9 +192,15 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
       {canManage && !loading && !adding && (
         <div style={{ marginTop: 12 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <select value={selected} onChange={(e) => setSelected(e.target.value)} style={{ flex: 1 }}>
+            <select
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+              style={{ flex: 1 }}
+            >
               <option value="">
-                {available.length === 0 ? 'No existing vendors to link' : 'Select a vendor to link…'}
+                {available.length === 0
+                  ? 'No existing vendors to link'
+                  : 'Select a vendor to link…'}
               </option>
               {available.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -189,7 +220,14 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
             <button className="primary" disabled={busy || !selected} onClick={() => void onLink()}>
               Link
             </button>
-            <button disabled={busy} onClick={() => { setAdding(true); setSelected(''); setError(null); }}>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setAdding(true);
+                setSelected('');
+                setError(null);
+              }}
+            >
               + Add new vendor
             </button>
           </div>
@@ -197,8 +235,13 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
       )}
 
       {canManage && !loading && adding && (
-        <div className="reveal" style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-          <label htmlFor="new-vendor-name" style={{ marginTop: 0 }}>New vendor name</label>
+        <div
+          className="reveal"
+          style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}
+        >
+          <label htmlFor="new-vendor-name" style={{ marginTop: 0 }}>
+            New vendor name
+          </label>
           <input
             id="new-vendor-name"
             value={newName}
@@ -222,10 +265,22 @@ export function LinkedVendorsPanel({ entryId, canManage }: { entryId: string; ca
             disabled={busy}
           />
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button className="primary" disabled={busy || !newName.trim()} onClick={() => void onCreateAndLink()}>
+            <button
+              className="primary"
+              disabled={busy || !newName.trim()}
+              onClick={() => void onCreateAndLink()}
+            >
               {busy ? 'Adding…' : 'Create & link'}
             </button>
-            <button disabled={busy} onClick={() => { setAdding(false); setNewName(''); setNewCountry(''); setError(null); }}>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                setNewName('');
+                setNewCountry('');
+                setError(null);
+              }}
+            >
               Cancel
             </button>
           </div>

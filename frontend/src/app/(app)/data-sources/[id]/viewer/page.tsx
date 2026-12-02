@@ -44,7 +44,8 @@ const FILE_PICKER_TYPES = [
  *   unsupported     — this browser has no File System Access API at all; never
  *                      pretend a persistent connection exists here.
  */
-type ConnectionState = 'checking' | 'idle' | 'auto_loading' | 'needs_reconnect' | 'unavailable' | 'unsupported';
+type ConnectionState =
+  'checking' | 'idle' | 'auto_loading' | 'needs_reconnect' | 'unavailable' | 'unsupported';
 
 /**
  * Phase-2 raw-data viewer (Mode-B proof), extended with a persistent LOCAL file
@@ -100,7 +101,10 @@ export default function RawDataViewerPage() {
         const s = await apiFetch<DataSource>(`/data-sources/${id}`);
         if (!cancelled) setSource(s);
       } catch (err) {
-        if (!cancelled) setSourceError(err instanceof ApiError ? err.message : 'Failed to load this data source.');
+        if (!cancelled)
+          setSourceError(
+            err instanceof ApiError ? err.message : 'Failed to load this data source.',
+          );
       }
     })();
     return () => {
@@ -182,7 +186,9 @@ export default function RawDataViewerPage() {
         if (!cancelled) setConnection('idle');
       } catch {
         if (!cancelled) {
-          setError('The original file could not be accessed. It may have been moved, renamed, or deleted.');
+          setError(
+            'The original file could not be accessed. It may have been moved, renamed, or deleted.',
+          );
           setConnection('unavailable');
         }
       }
@@ -211,13 +217,17 @@ export default function RawDataViewerPage() {
       const permission = await requestHandlePermission(handle);
       if (permission !== 'granted') {
         setConnection('needs_reconnect');
-        setError('Permission was not granted. Click Reconnect to try again, or choose a file below.');
+        setError(
+          'Permission was not granted. Click Reconnect to try again, or choose a file below.',
+        );
         return;
       }
       const file = await handle.getFile().catch(() => null);
       if (!file) {
         setConnection('unavailable');
-        setError('The original file could not be accessed. It may have been moved, renamed, or deleted.');
+        setError(
+          'The original file could not be accessed. It may have been moved, renamed, or deleted.',
+        );
         return;
       }
       await loadParsedFile(file);
@@ -291,7 +301,9 @@ export default function RawDataViewerPage() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h1 style={{ margin: 0 }}>Data viewer</h1>
         <span className="badge warning">Gateway-connected</span>
-        <Link href="/data-sources" className="nav-item" style={{ marginLeft: 'auto' }}>← Back to sources</Link>
+        <Link href="/data-sources" className="nav-item" style={{ marginLeft: 'auto' }}>
+          ← Back to sources
+        </Link>
       </div>
       <p className="muted">
         <strong>{source.name}</strong> ({source.sourceKind}). This viewer reads the file you choose
@@ -311,18 +323,28 @@ export default function RawDataViewerPage() {
           <div className="panel">
             {!supported && (
               <p className="muted" style={{ fontSize: '0.78rem', marginBottom: 8 }}>
-                Your browser cannot keep a local file connected between visits. Choose the file again
-                each time you open this viewer.
+                Your browser cannot keep a local file connected between visits. Choose the file
+                again each time you open this viewer.
               </p>
             )}
 
-            {connection === 'checking' && <p className="muted">Checking for a connected local file…</p>}
-            {connection === 'auto_loading' && <p className="muted">Reopening your connected file…</p>}
+            {connection === 'checking' && (
+              <p className="muted">Checking for a connected local file…</p>
+            )}
+            {connection === 'auto_loading' && (
+              <p className="muted">Reopening your connected file…</p>
+            )}
 
             {connection === 'needs_reconnect' && (
               <div className="notice" style={{ marginBottom: 10 }}>
-                {fileName ? <>Reconnect to <strong>{fileName}</strong></> : 'Reconnect to the local file'} —
-                your browser needs you to confirm access again before this file can be reopened.
+                {fileName ? (
+                  <>
+                    Reconnect to <strong>{fileName}</strong>
+                  </>
+                ) : (
+                  'Reconnect to the local file'
+                )}{' '}
+                — your browser needs you to confirm access again before this file can be reopened.
                 <div style={{ marginTop: 8 }}>
                   <button type="button" onClick={() => void onReconnectClick()} disabled={busy}>
                     {busy ? 'Reconnecting…' : 'Reconnect'}
@@ -333,8 +355,8 @@ export default function RawDataViewerPage() {
 
             {connection === 'unavailable' && (
               <div className="notice" style={{ marginBottom: 10 }}>
-                The original file{fileName ? ` (${fileName})` : ''} could not be accessed. It may have
-                been moved, renamed, or deleted. Choose another file below.
+                The original file{fileName ? ` (${fileName})` : ''} could not be accessed. It may
+                have been moved, renamed, or deleted. Choose another file below.
               </div>
             )}
 
@@ -356,17 +378,27 @@ export default function RawDataViewerPage() {
               />
             )}
             <p className="muted" style={{ fontSize: '0.78rem', marginTop: 6 }}>
-              The file stays on your computer and in this browser only. Sensitive-looking columns are
-              masked by default.
+              The file stays on your computer and in this browser only. Sensitive-looking columns
+              are masked by default.
             </p>
 
-            {busy && connection !== 'auto_loading' && <p className="muted">Reading in your browser…</p>}
+            {busy && connection !== 'auto_loading' && (
+              <p className="muted">Reading in your browser…</p>
+            )}
             {error && <div className="error">{error}</div>}
           </div>
 
           {parsed && (
             <div className="panel" style={{ marginTop: 16 }}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 12,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  marginBottom: 12,
+                }}
+              >
                 <strong style={{ flex: 1, minWidth: 0 }}>{fileName}</strong>
                 {showConnectedBadge && <span className="badge success">Connected</span>}
                 <input
@@ -375,11 +407,26 @@ export default function RawDataViewerPage() {
                   placeholder="Search…"
                   style={{ width: 'auto', flex: '0 1 240px' }}
                 />
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0, fontSize: '0.85rem' }}>
-                  <input type="checkbox" style={{ width: 'auto' }} checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    margin: 0,
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ width: 'auto' }}
+                    checked={reveal}
+                    onChange={(e) => setReveal(e.target.checked)}
+                  />
                   Show sensitive values
                 </label>
-                <button type="button" onClick={clearView}>Close &amp; clear</button>
+                <button type="button" onClick={clearView}>
+                  Close &amp; clear
+                </button>
               </div>
               <p className="muted" style={{ fontSize: '0.8rem', marginTop: 0 }}>
                 {parsed.rows.length} row{parsed.rows.length === 1 ? '' : 's'} in browser
@@ -392,7 +439,11 @@ export default function RawDataViewerPage() {
                       {columns.map((c, i) => (
                         <th key={i}>
                           {c.header || <span className="muted">(col {i + 1})</span>}
-                          {c.sensitive && <span className="badge warning" style={{ marginLeft: 6 }}>{c.label}</span>}
+                          {c.sensitive && (
+                            <span className="badge warning" style={{ marginLeft: 6 }}>
+                              {c.label}
+                            </span>
+                          )}
                         </th>
                       ))}
                     </tr>
@@ -411,7 +462,9 @@ export default function RawDataViewerPage() {
                 </table>
               </div>
               {visibleRows.length > 500 && (
-                <p className="muted" style={{ fontSize: '0.8rem' }}>Showing the first 500 matching rows.</p>
+                <p className="muted" style={{ fontSize: '0.8rem' }}>
+                  Showing the first 500 matching rows.
+                </p>
               )}
             </div>
           )}

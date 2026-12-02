@@ -34,7 +34,9 @@ export function LicenseDecisionButtons({
       setReason('');
       await onDone();
     } catch (err) {
-      setError(err instanceof PlatformAdminApiError ? err.message : `Could not ${kind} this licence.`);
+      setError(
+        err instanceof PlatformAdminApiError ? err.message : `Could not ${kind} this licence.`,
+      );
     } finally {
       setBusy(null);
     }
@@ -52,7 +54,11 @@ export function LicenseDecisionButtons({
           >
             {busy === 'approve' ? 'Approving…' : 'Approve'}
           </button>
-          <button onClick={() => setRejecting(true)} disabled={busy !== null} data-testid={`reject-license-${licenseId}`}>
+          <button
+            onClick={() => setRejecting(true)}
+            disabled={busy !== null}
+            data-testid={`reject-license-${licenseId}`}
+          >
             Reject
           </button>
         </div>

@@ -45,7 +45,10 @@ export const GATEWAY_DEVICE_PATHS = new Set([
  *  strings above — matched by prefix instead. Still exactly two routes,
  *  still device-only, still gated by the same verified device token. */
 function isSubmissionDeliveryActionPath(path: string): boolean {
-  return /^\/gateway\/submissions\/[^/]+\/(ack|fail)$/.test(path) || /^\/gateway\/vault-tasks\/[^/]+\/(complete|fail)$/.test(path);
+  return (
+    /^\/gateway\/submissions\/[^/]+\/(ack|fail)$/.test(path) ||
+    /^\/gateway\/vault-tasks\/[^/]+\/(complete|fail)$/.test(path)
+  );
 }
 
 const DEVICE_TOKEN_HEADER = 'x-gateway-device-token';

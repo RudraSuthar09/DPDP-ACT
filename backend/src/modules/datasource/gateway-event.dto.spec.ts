@@ -30,22 +30,39 @@ describe('Phase 3G-2 — parseGatewayEvent: metadata-only, strict action allowli
   });
 
   it('rejects an action outside the fixed allowlist — no arbitrary audit action string', () => {
-    for (const bad of ['gateway.session.created', 'gateway.raw_access.viewed', 'gateway.customer.deleted', 'anything', '']) {
+    for (const bad of [
+      'gateway.session.created',
+      'gateway.raw_access.viewed',
+      'gateway.customer.deleted',
+      'anything',
+      '',
+    ]) {
       expect(() => parseGatewayEvent({ action: bad })).toThrow(BadRequestException);
     }
   });
 
   it('rejects a negative or non-integer rowCount', () => {
     for (const bad of [-1, 1.5, 'five' as unknown as number]) {
-      expect(() => parseGatewayEvent({ action: 'gateway.customer.resolved', rowCount: bad })).toThrow(BadRequestException);
+      expect(() =>
+        parseGatewayEvent({ action: 'gateway.customer.resolved', rowCount: bad }),
+      ).toThrow(BadRequestException);
     }
   });
 
   it('rejects any field that looks like an identity value, a field value, or a customer reference', () => {
-    for (const forbidden of ['identityValue', 'fields', 'customerRef', 'value', 'values', 'row', 'rows', 'columnValue']) {
-      expect(() => parseGatewayEvent({ action: 'gateway.customer.resolved', [forbidden]: 'anything' })).toThrow(
-        BadRequestException,
-      );
+    for (const forbidden of [
+      'identityValue',
+      'fields',
+      'customerRef',
+      'value',
+      'values',
+      'row',
+      'rows',
+      'columnValue',
+    ]) {
+      expect(() =>
+        parseGatewayEvent({ action: 'gateway.customer.resolved', [forbidden]: 'anything' }),
+      ).toThrow(BadRequestException);
     }
   });
 

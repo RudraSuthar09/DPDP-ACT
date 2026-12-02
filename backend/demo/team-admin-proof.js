@@ -84,9 +84,15 @@ async function main() {
   line('\n== 4. Teammate ACCEPTS the invite (must join the SAME tenant) ==');
   const accepted = await call('/auth/invitations/accept', {
     method: 'POST',
-    body: { inviteToken: invite.inviteToken, fullName: 'Rahul Teammate', password: teammatePassword },
+    body: {
+      inviteToken: invite.inviteToken,
+      fullName: 'Rahul Teammate',
+      password: teammatePassword,
+    },
   });
-  ok(`accepted -> tenantId ${accepted.tenantId} (matches owner's tenant? ${accepted.tenantId === reg.tenantId})`);
+  ok(
+    `accepted -> tenantId ${accepted.tenantId} (matches owner's tenant? ${accepted.tenantId === reg.tenantId})`,
+  );
   ok(`role granted: ${accepted.role}`);
 
   line('\n== 5. Teammate enrols MFA and gets a session ==');
@@ -98,21 +104,26 @@ async function main() {
 
   line('\n== 6. GET /users as Owner — the team list now shows both people ==');
   const team1 = await call('/users', { token: ownerMfa.accessToken });
-  for (const m of team1) line(`     ${m.fullName.padEnd(16)} ${m.email.padEnd(34)} ${m.role.padEnd(20)} ${m.status}`);
+  for (const m of team1)
+    line(`     ${m.fullName.padEnd(16)} ${m.email.padEnd(34)} ${m.role.padEnd(20)} ${m.status}`);
 
   line('\n== 7. Owner designates the teammate as DPO (FR-IDN-04) ==');
   const teammateId = team1.find((m) => m.email === teammateEmail).userId;
   const designation = await call('/users/designations', {
     method: 'POST',
     token: ownerMfa.accessToken,
-    body: { designation: 'dpo', userId: teammateId, reason: 'Rahul is our named DPO for the pilot' },
+    body: {
+      designation: 'dpo',
+      userId: teammateId,
+      reason: 'Rahul is our named DPO for the pilot',
+    },
   });
   ok(`designation set: dpo -> userId ${designation.userId}`);
 
   const designations = await call('/users/designations', { token: ownerMfa.accessToken });
   ok(`GET /users/designations -> ${JSON.stringify(designations.designations)}`);
 
-  line('\n== 8. Owner changes the teammate\'s role (compliance_officer -> dpo) ==');
+  line("\n== 8. Owner changes the teammate's role (compliance_officer -> dpo) ==");
   const roleChange = await call(`/users/${teammateId}/role`, {
     method: 'POST',
     token: ownerMfa.accessToken,
@@ -138,15 +149,19 @@ async function main() {
   const audit = await call('/audit?limit=200', { token: ownerMfa.accessToken });
   ok(`${audit.entries.length} entries. Newest first:`);
   for (const e of audit.entries) {
-    line(`     seq ${String(e.seq).padStart(2)}  ${e.action.padEnd(34)} ${e.outcome.padEnd(8)} ${e.reason ?? ''}`);
+    line(
+      `     seq ${String(e.seq).padStart(2)}  ${e.action.padEnd(34)} ${e.outcome.padEnd(8)} ${e.reason ?? ''}`,
+    );
   }
 
   const chain = await call('/audit/verify', { token: ownerMfa.accessToken });
   ok(`chain intact=${chain.intact}, entriesChecked=${chain.entriesChecked}`);
 
-  line('\n== 11. Cross-tenant sanity: teammate cannot see another tenant\'s team ==');
+  line("\n== 11. Cross-tenant sanity: teammate cannot see another tenant's team ==");
   const team2 = await call('/users', { token: teammateMfa.accessToken });
-  ok(`teammate's own GET /users still returns ${team2.length} members of the SAME tenant (RLS-scoped)`);
+  ok(
+    `teammate's own GET /users still returns ${team2.length} members of the SAME tenant (RLS-scoped)`,
+  );
 
   line('\nLIVE PROOF COMPLETE: invite -> accept (same tenant) -> role assignment ->');
   line('designation -> suspend/reactivate all worked against the real API, and every');

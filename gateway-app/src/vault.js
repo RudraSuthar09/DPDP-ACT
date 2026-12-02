@@ -11,10 +11,15 @@ function validateVaultRoot(raw) {
   const value = typeof raw === 'string' ? raw.trim().replace(/[\\/]+$/, '') : '';
   if (!value) return { ok: false, reason: 'Choose a folder for the vault.' };
   if (!/^([a-zA-Z]:\\|\\\\[^\\]+\\[^\\]+)/.test(value + '\\')) {
-    return { ok: false, reason: 'Choose a full folder path on this computer, e.g. C:\\DPDP_Vault.' };
+    return {
+      ok: false,
+      reason: 'Choose a full folder path on this computer, e.g. C:\\DPDP_Vault.',
+    };
   }
-  if (/^[a-zA-Z]:$/.test(value)) return { ok: false, reason: 'Choose a folder, not the root of a drive (e.g. D:\\DPDP_Vault).' };
-  if (value.length > 200 || value.includes('\0')) return { ok: false, reason: 'That folder path is too long.' };
+  if (/^[a-zA-Z]:$/.test(value))
+    return { ok: false, reason: 'Choose a folder, not the root of a drive (e.g. D:\\DPDP_Vault).' };
+  if (value.length > 200 || value.includes('\0'))
+    return { ok: false, reason: 'That folder path is too long.' };
   return { ok: true, vaultRoot: value };
 }
 
@@ -32,8 +37,10 @@ function buildExportArgs(request) {
   if (r.kind === 'person') {
     const flag = PERSON_FLAGS[r.by];
     const value = typeof r.value === 'string' ? r.value.trim() : '';
-    if (!flag) return { ok: false, reason: 'Search by consent reference, mobile/email or local reference.' };
-    if (!value || value.length > 254 || /^-/.test(value)) return { ok: false, reason: 'Enter what to search for.' };
+    if (!flag)
+      return { ok: false, reason: 'Search by consent reference, mobile/email or local reference.' };
+    if (!value || value.length > 254 || /^-/.test(value))
+      return { ok: false, reason: 'Enter what to search for.' };
     return { ok: true, args: ['export', 'person', flag, value] };
   }
   return { ok: false, reason: 'Unknown export.' };

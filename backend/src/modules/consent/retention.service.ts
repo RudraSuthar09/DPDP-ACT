@@ -6,7 +6,11 @@ import { WORKFLOW_RUNNER } from '../workflow/pg-boss-workflow-runner';
 import { EntryPurposesService } from '../inventory/entry-purposes.service';
 import { SubjectRefHasher } from './subject-ref';
 import { ConsentInventoryLinkRepository } from './consent-inventory-link.repository';
-import { RetentionRepository, type RetentionRecordRow, type RetentionRecordView } from './retention.repository';
+import {
+  RetentionRepository,
+  type RetentionRecordRow,
+  type RetentionRecordView,
+} from './retention.repository';
 
 /** How near retention_end counts as "approaching" on the dashboard. A Stage-1
  *  constant; a versioned policy is overkill until a tenant asks to tune it. */
@@ -46,7 +50,11 @@ export class RetentionService {
    * dashboard reads retention_end directly, so an un-scheduled deadline still
    * shows up as past when its time comes.
    */
-  async onConsentGrant(subjectRef: string, consentPurposeId: string, occurredAt: string): Promise<void> {
+  async onConsentGrant(
+    subjectRef: string,
+    consentPurposeId: string,
+    occurredAt: string,
+  ): Promise<void> {
     const ctx = this.tenantContext.getOrThrow();
     try {
       const targets = await this.links.linkedRetainableInventoryPurposes(consentPurposeId);
@@ -109,7 +117,10 @@ export class RetentionService {
         afterState: { retentionEnd: created.retention_end, source: 'manual_collection' },
       });
     }
-    return { created: !!created, retentionEnd: created ? created.retention_end.toISOString() : null };
+    return {
+      created: !!created,
+      retentionEnd: created ? created.retention_end.toISOString() : null,
+    };
   }
 
   async markReviewed(id: string, note: string | null): Promise<RetentionRecordRow> {

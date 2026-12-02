@@ -9,7 +9,13 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import PDFDocument from 'pdfkit';
 import * as XLSX from 'xlsx';
-import { listReceipts, readPurposeRecord, safeName, vaultPath, type VaultReceipt } from './vault-store';
+import {
+  listReceipts,
+  readPurposeRecord,
+  safeName,
+  vaultPath,
+  type VaultReceipt,
+} from './vault-store';
 
 export type RegisterFormat = 'xlsx' | 'csv' | 'pdf';
 
@@ -61,7 +67,9 @@ export async function registerRows(root: string): Promise<RegisterRow[]> {
     for (const p of r.purposes) {
       // Current status comes from the purpose record when one exists (it is
       // updated on withdrawal / erasure); otherwise from the receipt outcome.
-      const rec = p.recordFolder ? await readPurposeRecord(root, p.purposeKey, r.consentRefId) : null;
+      const rec = p.recordFolder
+        ? await readPurposeRecord(root, p.purposeKey, r.consentRefId)
+        : null;
       rows.push({
         consentRefId: r.consentRefId,
         submittedAt: r.submittedAt,
@@ -72,9 +80,12 @@ export async function registerRows(root: string): Promise<RegisterRow[]> {
         purpose: p.label,
         purposeKey: p.purposeKey,
         legalBasis: p.legalBasis,
-        status: rec && rec.status !== 'ACTIVE' ? rec.status : (STATUS_LABEL[p.outcome] ?? p.outcome),
+        status:
+          rec && rec.status !== 'ACTIVE' ? rec.status : (STATUS_LABEL[p.outcome] ?? p.outcome),
         retentionUntil: (rec?.retentionUntil ?? p.retentionUntil ?? '') || '',
-        files: rec ? (rec.files ?? []).filter((f) => !(f as { erasedAt?: string }).erasedAt).length : (p.fileCount ?? 0),
+        files: rec
+          ? (rec.files ?? []).filter((f) => !(f as { erasedAt?: string }).erasedAt).length
+          : (p.fileCount ?? 0),
       });
     }
   }
@@ -82,7 +93,10 @@ export async function registerRows(root: string): Promise<RegisterRow[]> {
 }
 
 function toSheet(rows: RegisterRow[]): XLSX.WorkSheet {
-  return XLSX.utils.aoa_to_sheet([COLUMNS.map(([, h]) => h), ...rows.map((r) => COLUMNS.map(([k]) => r[k]))]);
+  return XLSX.utils.aoa_to_sheet([
+    COLUMNS.map(([, h]) => h),
+    ...rows.map((r) => COLUMNS.map(([k]) => r[k])),
+  ]);
 }
 
 function csvCell(v: unknown): string {
@@ -93,7 +107,12 @@ function csvCell(v: unknown): string {
 }
 
 export function rowsToCsv(rows: RegisterRow[]): string {
-  return [COLUMNS.map(([, h]) => csvCell(h)).join(','), ...rows.map((r) => COLUMNS.map(([k]) => csvCell(r[k])).join(','))].join('\r\n') + '\r\n';
+  return (
+    [
+      COLUMNS.map(([, h]) => csvCell(h)).join(','),
+      ...rows.map((r) => COLUMNS.map(([k]) => csvCell(r[k])).join(',')),
+    ].join('\r\n') + '\r\n'
+  );
 }
 
 function pdfBuffer(build: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
@@ -111,11 +130,18 @@ function pdfBuffer(build: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
 function registerPdf(rows: RegisterRow[], title: string, now: Date): Promise<Buffer> {
   return pdfBuffer((doc) => {
     doc.fontSize(16).text(title);
-    doc.fontSize(9).fillColor('#555').text(`Generated ${now.toISOString()} from the local DPDP vault. ${rows.length} purpose entr${rows.length === 1 ? 'y' : 'ies'}.`);
+    doc
+      .fontSize(9)
+      .fillColor('#555')
+      .text(
+        `Generated ${now.toISOString()} from the local DPDP vault. ${rows.length} purpose entr${rows.length === 1 ? 'y' : 'ies'}.`,
+      );
     doc.moveDown();
     doc.fillColor('#000');
     for (const r of rows) {
-      doc.fontSize(10).text(`${r.consentRefId}  ·  ${r.purpose}  ·  ${r.status}`, { continued: false });
+      doc
+        .fontSize(10)
+        .text(`${r.consentRefId}  ·  ${r.purpose}  ·  ${r.status}`, { continued: false });
       doc
         .fontSize(8)
         .fillColor('#444')
@@ -133,7 +159,11 @@ function registerPdf(rows: RegisterRow[], title: string, now: Date): Promise<Buf
 }
 
 /** Consent register export. Returns the absolute path written. */
-export async function exportRegister(root: string, format: RegisterFormat, now = new Date()): Promise<string> {
+export async function exportRegister(
+  root: string,
+  format: RegisterFormat,
+  now = new Date(),
+): Promise<string> {
   const rows = await registerRows(root);
   const name = `consent_register_${stamp(now)}.${format}`;
   const target = vaultPath(root, '05_exports', name);
@@ -161,7 +191,8 @@ export function matchReceipt(r: VaultReceipt, q: SubjectQuery): boolean {
   if (q.consentRefId) return r.consentRefId === q.consentRefId.trim().toUpperCase();
   if (q.subjectKey) return r.subjectKey === q.subjectKey.trim();
   if (q.contact) return (r.contact ?? '') === q.contact.trim().toLowerCase();
-  if (q.localReference) return (r.localReference ?? '').toLowerCase() === q.localReference.trim().toLowerCase();
+  if (q.localReference)
+    return (r.localReference ?? '').toLowerCase() === q.localReference.trim().toLowerCase();
   return false;
 }
 
@@ -171,7 +202,11 @@ export function matchReceipt(r: VaultReceipt, q: SubjectQuery): boolean {
  * consent_ref_id, subject_key, contact or local reference; a contact or
  * subject key finds every submission of that person.
  */
-export async function exportSubject(root: string, q: SubjectQuery, now = new Date()): Promise<{ folder: string; receipts: number; files: number }> {
+export async function exportSubject(
+  root: string,
+  q: SubjectQuery,
+  now = new Date(),
+): Promise<{ folder: string; receipts: number; files: number }> {
   const receipts = (await listReceipts(root)).filter((r) => matchReceipt(r, q));
   if (receipts.length === 0) throw new Error('NO_MATCHING_RECORDS');
   const label = safeName(q.consentRefId ?? q.localReference ?? receipts[0]!.consentRefId, 'person');
@@ -189,17 +224,25 @@ export async function exportSubject(root: string, q: SubjectQuery, now = new Dat
       if (!p.recordFolder) continue;
       const rec = await readPurposeRecord(root, p.purposeKey, r.consentRefId);
       if (!rec) continue;
-      for (const v of rec.values ?? []) details.push(`${r.consentRefId} · ${rec.purposeLabel} · ${v.label}: ${v.value}`);
+      for (const v of rec.values ?? [])
+        details.push(`${r.consentRefId} · ${rec.purposeLabel} · ${v.label}: ${v.value}`);
       const filesDir = vaultPath(root, ...rel, 'files', p.purposeKey);
       for (const f of rec.files ?? []) {
         // An erased record keeps its file list as a tombstone; there is nothing to copy.
         if ((f as { erasedAt?: string }).erasedAt) {
-          details.push(`${r.consentRefId} · ${rec.purposeLabel} · file ${f.originalFilename} — erased`);
+          details.push(
+            `${r.consentRefId} · ${rec.purposeLabel} · file ${f.originalFilename} — erased`,
+          );
           continue;
         }
         await mkdir(filesDir, { recursive: true });
-        await copyFile(vaultPath(root, '03_purpose_records', p.purposeKey, r.consentRefId, f.storedFilename), vaultPath(root, ...rel, 'files', p.purposeKey, f.storedFilename));
-        details.push(`${r.consentRefId} · ${rec.purposeLabel} · file ${f.originalFilename} (sha256 ${f.sha256.slice(0, 16)}…)`);
+        await copyFile(
+          vaultPath(root, '03_purpose_records', p.purposeKey, r.consentRefId, f.storedFilename),
+          vaultPath(root, ...rel, 'files', p.purposeKey, f.storedFilename),
+        );
+        details.push(
+          `${r.consentRefId} · ${rec.purposeLabel} · file ${f.originalFilename} (sha256 ${f.sha256.slice(0, 16)}…)`,
+        );
         fileCount += 1;
       }
     }
@@ -207,15 +250,30 @@ export async function exportSubject(root: string, q: SubjectQuery, now = new Dat
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, toSheet(rows), 'Purposes');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Detail'], ...details.map((d) => [d])]), 'Details');
-  await writeFile(vaultPath(root, ...rel, 'summary.xlsx'), XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([['Detail'], ...details.map((d) => [d])]),
+    'Details',
+  );
+  await writeFile(
+    vaultPath(root, ...rel, 'summary.xlsx'),
+    XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer,
+  );
   await writeFile(
     vaultPath(root, ...rel, 'summary.pdf'),
     await pdfBuffer((doc) => {
       doc.fontSize(16).text('Personal data summary (local vault)');
-      doc.fontSize(9).fillColor('#555').text(`Generated ${now.toISOString()}. Submissions: ${[...refs].join(', ')}`);
+      doc
+        .fontSize(9)
+        .fillColor('#555')
+        .text(`Generated ${now.toISOString()}. Submissions: ${[...refs].join(', ')}`);
       doc.moveDown().fillColor('#000');
-      for (const row of rows) doc.fontSize(10).text(`${row.consentRefId} · ${row.purpose} · ${row.status}${row.retentionUntil ? ` · keep until ${row.retentionUntil.slice(0, 10)}` : ''}`);
+      for (const row of rows)
+        doc
+          .fontSize(10)
+          .text(
+            `${row.consentRefId} · ${row.purpose} · ${row.status}${row.retentionUntil ? ` · keep until ${row.retentionUntil.slice(0, 10)}` : ''}`,
+          );
       doc.moveDown();
       for (const d of details) doc.fontSize(9).text(d);
     }),

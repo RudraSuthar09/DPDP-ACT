@@ -62,7 +62,10 @@ export class GatewayFolderService {
     private readonly audit: AuditContextService,
   ) {}
 
-  async authorize(deviceId: string, input: GatewayAuthorizeFolderRequest): Promise<GatewayAuthorizeFolderResponse> {
+  async authorize(
+    deviceId: string,
+    input: GatewayAuthorizeFolderRequest,
+  ): Promise<GatewayAuthorizeFolderResponse> {
     // 1. The device must be one of THIS tenant's, and still active. listDevices
     //    runs under the token's tenant (RLS), so another tenant's device id is
     //    indistinguishable from a nonexistent one.
@@ -84,7 +87,11 @@ export class GatewayFolderService {
       targetType: 'gateway_device',
       targetId: deviceId,
       reason: `Gateway folder "${input.label}" authorized for ${input.access} by its administrator; DPDP records resolved automatically.`,
-      afterState: { access: input.access, ...(sourceId ? { sourceId } : {}), ...(storageRootId ? { storageRootId } : {}) },
+      afterState: {
+        access: input.access,
+        ...(sourceId ? { sourceId } : {}),
+        ...(storageRootId ? { storageRootId } : {}),
+      },
     });
     this.logger.log(`Gateway folder authorized (device=${deviceId}, access=${input.access}).`);
     return { sourceId, storageRootId, label: input.label };
@@ -94,13 +101,20 @@ export class GatewayFolderService {
    *  create one and put it in gateway_connected mode (the same two steps a
    *  staff member performs by hand today). */
   private async resolveReadSource(label: string): Promise<string> {
-    const existing = (await this.dataSources.list()).find((s) => s.status === 'active' && s.sourceKind === 'filesystem' && s.name === label);
+    const existing = (await this.dataSources.list()).find(
+      (s) => s.status === 'active' && s.sourceKind === 'filesystem' && s.name === label,
+    );
     if (existing) {
-      if (existing.dataAccessMode !== 'gateway_connected') await this.dataSources.setMode(existing.id, true);
+      if (existing.dataAccessMode !== 'gateway_connected')
+        await this.dataSources.setMode(existing.id, true);
       return existing.id;
     }
     await this.assertUnderFolderCap();
-    const created = await this.dataSources.create({ name: label, sourceKind: 'filesystem', connectionHint: null });
+    const created = await this.dataSources.create({
+      name: label,
+      sourceKind: 'filesystem',
+      connectionHint: null,
+    });
     await this.dataSources.setMode(created.id, true);
     return created.id;
   }
@@ -121,7 +135,12 @@ export class GatewayFolderService {
       return sameName.id;
     }
     await this.assertUnderFolderCap();
-    const created = await this.storage.createRoot({ name: label, provider: 'gateway', gatewayDeviceId: deviceId, rootPath: null });
+    const created = await this.storage.createRoot({
+      name: label,
+      provider: 'gateway',
+      gatewayDeviceId: deviceId,
+      rootPath: null,
+    });
     return created.id;
   }
 
@@ -168,7 +187,13 @@ export class GatewayFolderService {
     if (!root && !source) {
       // Idempotent: already removed, or never existed under this name. Not an
       // error — the customer asked for a state that already holds.
-      return { label, revokedSourceId: null, revokedStorageRootId: null, gatewayPending: false, affectedFormFields: 0 };
+      return {
+        label,
+        revokedSourceId: null,
+        revokedStorageRootId: null,
+        gatewayPending: false,
+        affectedFormFields: 0,
+      };
     }
 
     // Count what loses its destination BEFORE the root goes, so the number is
@@ -180,10 +205,16 @@ export class GatewayFolderService {
       // already blocks raw access; both together mean no ordering of
       // concurrent requests leaves a window open.
       await this.dataSources.setMode(source.id, false);
-      await this.dataSources.remove(source.id, `Gateway folder "${label}" removed by this organisation.`);
+      await this.dataSources.remove(
+        source.id,
+        `Gateway folder "${label}" removed by this organisation.`,
+      );
     }
     if (root) {
-      await this.storage.revokeGatewayRoot(root.id, `Gateway folder "${label}" removed by this organisation.`);
+      await this.storage.revokeGatewayRoot(
+        root.id,
+        `Gateway folder "${label}" removed by this organisation.`,
+      );
     }
 
     // Is the Gateway even reachable to hear about it? It picks revocations up
@@ -196,12 +227,16 @@ export class GatewayFolderService {
       targetType: 'gateway_device',
       targetId: device?.id ?? null,
       reason: `Gateway folder "${label}" removed by this organisation; read and write access revoked centrally.${
-        gatewayPending ? ' The Gateway has not checked in since, so it will apply the removal on reconnect.' : ''
+        gatewayPending
+          ? ' The Gateway has not checked in since, so it will apply the removal on reconnect.'
+          : ''
       }`,
       beforeState: { sourceId: source?.id ?? null, storageRootId: root?.id ?? null },
       afterState: { revoked: true, gatewayPending, affectedFormFields },
     });
-    this.logger.log(`Gateway folder revoked (read=${!!source}, write=${!!root}, pending=${gatewayPending}).`);
+    this.logger.log(
+      `Gateway folder revoked (read=${!!source}, write=${!!root}, pending=${gatewayPending}).`,
+    );
     return {
       label,
       revokedSourceId: source?.id ?? null,
@@ -227,11 +262,19 @@ export class GatewayFolderService {
     if (!device || device.status !== 'active') {
       throw new ForbiddenException('This Gateway is not active for this workspace.');
     }
-    const [roots, sources] = await Promise.all([this.storage.listRoots(true), this.dataSources.list(true)]);
+    const [roots, sources] = await Promise.all([
+      this.storage.listRoots(true),
+      this.dataSources.list(true),
+    ]);
     return {
-      revokedSourceIds: sources.filter((s) => s.status !== 'active' && s.sourceKind === 'filesystem').map((s) => s.id),
+      revokedSourceIds: sources
+        .filter((s) => s.status !== 'active' && s.sourceKind === 'filesystem')
+        .map((s) => s.id),
       revokedStorageRootIds: roots
-        .filter((r) => r.status !== 'active' && r.provider === 'gateway' && r.gatewayDeviceId === deviceId)
+        .filter(
+          (r) =>
+            r.status !== 'active' && r.provider === 'gateway' && r.gatewayDeviceId === deviceId,
+        )
         .map((r) => r.id),
     };
   }
@@ -243,7 +286,10 @@ export class GatewayFolderService {
    */
   async pendingRemovals(): Promise<GatewayPendingFolderRemoval[]> {
     const device = (await this.gateway.listDevices()).find((d) => d.status === 'active') ?? null;
-    const [roots, sources] = await Promise.all([this.storage.listRoots(true), this.dataSources.list(true)]);
+    const [roots, sources] = await Promise.all([
+      this.storage.listRoots(true),
+      this.dataSources.list(true),
+    ]);
     // The watermark is the device's last check-in: anything revoked after it
     // cannot have reached the Gateway yet. Once the Gateway checks in again
     // (which is when it fetches revocations), these clear by themselves —
@@ -253,10 +299,16 @@ export class GatewayFolderService {
       since === null || Date.parse(updatedAt) > since;
     const labels = new Set<string>();
     for (const r of roots) {
-      if (r.status !== 'active' && r.provider === 'gateway' && removedAfterLastCheckIn(r.updatedAt)) labels.add(r.name);
+      if (r.status !== 'active' && r.provider === 'gateway' && removedAfterLastCheckIn(r.updatedAt))
+        labels.add(r.name);
     }
     for (const s of sources) {
-      if (s.status !== 'active' && s.sourceKind === 'filesystem' && removedAfterLastCheckIn(s.updatedAt)) labels.add(s.name);
+      if (
+        s.status !== 'active' &&
+        s.sourceKind === 'filesystem' &&
+        removedAfterLastCheckIn(s.updatedAt)
+      )
+        labels.add(s.name);
     }
     return [...labels].sort().map((label) => ({ label }));
   }
@@ -286,7 +338,9 @@ export class GatewayFolderService {
 
   private async assertUnderFolderCap(): Promise<void> {
     const [sources, roots] = await Promise.all([this.dataSources.list(), this.storage.listRoots()]);
-    const sourceCount = sources.filter((s) => s.status === 'active' && s.sourceKind === 'filesystem').length;
+    const sourceCount = sources.filter(
+      (s) => s.status === 'active' && s.sourceKind === 'filesystem',
+    ).length;
     const rootCount = roots.filter((r) => r.status === 'active' && r.provider === 'gateway').length;
     if (Math.max(sourceCount, rootCount) >= GatewayFolderService.MAX_FOLDERS_PER_DEVICE) {
       throw new ConflictException(

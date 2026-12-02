@@ -35,7 +35,9 @@ interface PublicFormDefinition {
 }
 
 /** ?ch= on the share link -> how the consent was captured. */
-function captureChannelFor(ch: string | string[] | undefined): 'WEB_LINK' | 'QR_DESK' | 'CA_ONBOARDING' {
+function captureChannelFor(
+  ch: string | string[] | undefined,
+): 'WEB_LINK' | 'QR_DESK' | 'CA_ONBOARDING' {
   const v = Array.isArray(ch) ? ch[0] : ch;
   if (v === 'qr') return 'QR_DESK';
   if (v === 'ca') return 'CA_ONBOARDING';
@@ -56,7 +58,9 @@ export default async function FormPortalPage({
 }) {
   const { slug } = await params;
   const query = await searchParams;
-  const lookup = await formPortalFetchServer<PublicFormDefinition>(`/forms/${encodeURIComponent(slug)}`);
+  const lookup = await formPortalFetchServer<PublicFormDefinition>(
+    `/forms/${encodeURIComponent(slug)}`,
+  );
   if (!lookup.ok) {
     return lookup.kind === 'unavailable' ? (
       <FormUnavailable reason={lookup.reason} />

@@ -28,14 +28,28 @@ const CRED: PersistedCredential = {
 
 function fakeClient(overrides: Partial<GatewayControlPlaneClient> = {}): GatewayControlPlaneClient {
   return {
-    enroll: jest.fn().mockResolvedValue({ deviceId: CRED.deviceId, tenantId: CRED.tenantId, deviceToken: CRED.deviceToken }),
+    enroll: jest.fn().mockResolvedValue({
+      deviceId: CRED.deviceId,
+      tenantId: CRED.tenantId,
+      deviceToken: CRED.deviceToken,
+    }),
     heartbeat: jest.fn().mockResolvedValue(undefined),
-    refreshSession: jest.fn().mockResolvedValue({ sessionToken: 'x', expiresAt: '2026-01-01T00:00:00.000Z' }),
+    refreshSession: jest
+      .fn()
+      .mockResolvedValue({ sessionToken: 'x', expiresAt: '2026-01-01T00:00:00.000Z' }),
     deenroll: jest.fn().mockResolvedValue(undefined),
-    redeemPairing: jest.fn().mockResolvedValue({ sessionToken: 'x', expiresAt: '2026-01-01T00:00:00.000Z' }),
-    redeemStoragePairing: jest.fn().mockResolvedValue({ sessionToken: 'x', expiresAt: '2026-01-01T00:00:00.000Z' }),
-    authorizeFolder: jest.fn().mockResolvedValue({ sourceId: 'src-1', storageRootId: null, label: 'Folder' }),
-    listFolderRevocations: jest.fn().mockResolvedValue({ revokedSourceIds: [], revokedStorageRootIds: [] }),
+    redeemPairing: jest
+      .fn()
+      .mockResolvedValue({ sessionToken: 'x', expiresAt: '2026-01-01T00:00:00.000Z' }),
+    redeemStoragePairing: jest
+      .fn()
+      .mockResolvedValue({ sessionToken: 'x', expiresAt: '2026-01-01T00:00:00.000Z' }),
+    authorizeFolder: jest
+      .fn()
+      .mockResolvedValue({ sourceId: 'src-1', storageRootId: null, label: 'Folder' }),
+    listFolderRevocations: jest
+      .fn()
+      .mockResolvedValue({ revokedSourceIds: [], revokedStorageRootIds: [] }),
     listPendingSubmissions: jest.fn().mockResolvedValue({ submissions: [] }),
     claimSubmission: jest.fn().mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
     ackSubmission: jest.fn().mockResolvedValue({ ok: true }),
@@ -77,7 +91,10 @@ describe('Phase 3C — local credential persistence (agent-side enrollment)', ()
   });
 
   it('a corrupt/incomplete credential file throws (never silently treated as "not enrolled")', () => {
-    writeFileSync(path.join(stateDir, 'device-credential.json'), JSON.stringify({ tenantId: 'only-this' }));
+    writeFileSync(
+      path.join(stateDir, 'device-credential.json'),
+      JSON.stringify({ tenantId: 'only-this' }),
+    );
     expect(() => loadPersistedCredential(stateDir)).toThrow(/Corrupt Gateway credential file/);
   });
 });
@@ -149,7 +166,9 @@ describe('Phase 3C — ensureEnrolled (the missing enrollment handshake)', () =>
   });
 
   it('9. a used-up/rejected enrollment code surfaces as a clear failure, and nothing is persisted', async () => {
-    const client = fakeClient({ enroll: jest.fn().mockRejectedValue(new ControlPlaneHttpError(401, { error: 'INVALID' })) });
+    const client = fakeClient({
+      enroll: jest.fn().mockRejectedValue(new ControlPlaneHttpError(401, { error: 'INVALID' })),
+    });
     await expect(
       ensureEnrolled({
         stateDir,
@@ -171,7 +190,14 @@ describe('Phase 3C — heartbeat lifecycle', () => {
 
   it('6. heartbeat fires immediately (Phase 6), then on the configured interval, using the persisted credential', async () => {
     const client = fakeClient();
-    const stop = startHeartbeat(client, CRED, '1.0.0', 30, () => {}, () => {});
+    const stop = startHeartbeat(
+      client,
+      CRED,
+      '1.0.0',
+      30,
+      () => {},
+      () => {},
+    );
     expect(client.heartbeat).not.toHaveBeenCalled(); // asynchronous: never inside startHeartbeat itself
     await jest.advanceTimersByTimeAsync(0);
     expect(client.heartbeat).toHaveBeenCalledTimes(1);
@@ -190,13 +216,23 @@ describe('Phase 3C — heartbeat lifecycle', () => {
     expect(client.heartbeat).toHaveBeenCalledTimes(2); // no more ticks after stop()
   });
 
-  it('(Phase 6) reports the local endpoint on every heartbeat and hands the reply\'s dashboard origins over', async () => {
-    const heartbeat = jest.fn().mockResolvedValue({ dashboardOrigins: ['https://app.dpdp.example'] });
+  it("(Phase 6) reports the local endpoint on every heartbeat and hands the reply's dashboard origins over", async () => {
+    const heartbeat = jest
+      .fn()
+      .mockResolvedValue({ dashboardOrigins: ['https://app.dpdp.example'] });
     const onDashboardOrigins = jest.fn();
-    const handle = startHeartbeat(fakeClient({ heartbeat }), CRED, '1.0.0', 10, () => {}, () => {}, {
-      localEndpoint: 'http://loopback.test:7071',
-      onDashboardOrigins,
-    });
+    const handle = startHeartbeat(
+      fakeClient({ heartbeat }),
+      CRED,
+      '1.0.0',
+      10,
+      () => {},
+      () => {},
+      {
+        localEndpoint: 'http://loopback.test:7071',
+        onDashboardOrigins,
+      },
+    );
     await jest.advanceTimersByTimeAsync(0);
     expect(heartbeat).toHaveBeenCalledWith(CRED.deviceToken, '1.0.0', 'http://loopback.test:7071');
     expect(onDashboardOrigins).toHaveBeenCalledWith(['https://app.dpdp.example']);
@@ -207,7 +243,15 @@ describe('Phase 3C — heartbeat lifecycle', () => {
 
   it('(Phase 6) an older backend that returns nothing is fine: no origins callback, still connected', async () => {
     const onDashboardOrigins = jest.fn();
-    const handle = startHeartbeat(fakeClient({ heartbeat: jest.fn().mockResolvedValue(undefined) }), CRED, '1.0.0', 10, () => {}, () => {}, { onDashboardOrigins });
+    const handle = startHeartbeat(
+      fakeClient({ heartbeat: jest.fn().mockResolvedValue(undefined) }),
+      CRED,
+      '1.0.0',
+      10,
+      () => {},
+      () => {},
+      { onDashboardOrigins },
+    );
     await jest.advanceTimersByTimeAsync(0);
     expect(handle.getState()).toBe('connected');
     expect(onDashboardOrigins).not.toHaveBeenCalled();
@@ -215,7 +259,14 @@ describe('Phase 3C — heartbeat lifecycle', () => {
   });
 
   it('(Phase 6) a freshly started heartbeat reports "connected" within moments, not after a full interval', async () => {
-    const handle = startHeartbeat(fakeClient(), CRED, '1.0.0', 60, () => {}, () => {});
+    const handle = startHeartbeat(
+      fakeClient(),
+      CRED,
+      '1.0.0',
+      60,
+      () => {},
+      () => {},
+    );
     await jest.advanceTimersByTimeAsync(0);
     expect(handle.getState()).toBe('connected');
     expect(handle.getLastSuccessAt()).not.toBeNull();
@@ -231,7 +282,14 @@ describe('Phase 3C — heartbeat lifecycle', () => {
         }),
     );
     const client = fakeClient({ heartbeat: slowHeartbeat });
-    const stop = startHeartbeat(client, CRED, '1.0.0', 10, () => {}, () => {});
+    const stop = startHeartbeat(
+      client,
+      CRED,
+      '1.0.0',
+      10,
+      () => {},
+      () => {},
+    );
 
     await jest.advanceTimersByTimeAsync(10_000);
     expect(slowHeartbeat).toHaveBeenCalledTimes(1);
@@ -250,7 +308,11 @@ describe('Phase 3C — heartbeat lifecycle', () => {
 
   it('a revoked/expired credential (401/403) triggers onAuthFailure; a transient failure does not', async () => {
     const authFailure = jest.fn();
-    const rejecting = fakeClient({ heartbeat: jest.fn().mockRejectedValue(new ControlPlaneHttpError(403, { error: 'AGENT_REVOKED' })) });
+    const rejecting = fakeClient({
+      heartbeat: jest
+        .fn()
+        .mockRejectedValue(new ControlPlaneHttpError(403, { error: 'AGENT_REVOKED' })),
+    });
     const handle = startHeartbeat(rejecting, CRED, '1.0.0', 10, () => {}, authFailure);
     await jest.advanceTimersByTimeAsync(10_000);
     expect(authFailure).toHaveBeenCalledTimes(1);
@@ -266,7 +328,14 @@ describe('Phase 3C — heartbeat lifecycle', () => {
 
   it('getState() reports connecting before the first tick and connected after a successful one', async () => {
     const client = fakeClient();
-    const handle = startHeartbeat(client, CRED, '1.0.0', 10, () => {}, () => {});
+    const handle = startHeartbeat(
+      client,
+      CRED,
+      '1.0.0',
+      10,
+      () => {},
+      () => {},
+    );
     expect(handle.getState()).toBe('connecting');
     await jest.advanceTimersByTimeAsync(10_000);
     expect(handle.getState()).toBe('connected');
@@ -275,9 +344,19 @@ describe('Phase 3C — heartbeat lifecycle', () => {
   });
 
   it('getLastSuccessAt() is null before any successful heartbeat, then an ISO timestamp after one — and is never cleared by a later transient failure', async () => {
-    const heartbeat = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('network blip'));
+    const heartbeat = jest
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('network blip'));
     const client = fakeClient({ heartbeat });
-    const handle = startHeartbeat(client, CRED, '1.0.0', 10, () => {}, () => {});
+    const handle = startHeartbeat(
+      client,
+      CRED,
+      '1.0.0',
+      10,
+      () => {},
+      () => {},
+    );
     expect(handle.getLastSuccessAt()).toBeNull();
 
     await jest.advanceTimersByTimeAsync(0);
@@ -296,7 +375,9 @@ describe('Phase 3C — heartbeat lifecycle', () => {
   it('(Phase 4) records the failure code during a proxy/network outage and recovers when it ends', async () => {
     const heartbeat = jest
       .fn()
-      .mockRejectedValueOnce(new TransportError('PROXY_UNREACHABLE', 'proxy down', true, true, 'ECONNREFUSED'))
+      .mockRejectedValueOnce(
+        new TransportError('PROXY_UNREACHABLE', 'proxy down', true, true, 'ECONNREFUSED'),
+      )
       .mockRejectedValueOnce(new ControlPlaneHttpError(503, null))
       .mockResolvedValue(undefined);
     const log = jest.fn();

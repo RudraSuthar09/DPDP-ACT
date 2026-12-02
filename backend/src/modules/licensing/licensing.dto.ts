@@ -22,19 +22,27 @@ export function parseIssueLicense(body: unknown): IssueLicenseInput {
     throw new BadRequestException(`plan must be one of: ${PLANS.join(', ')}.`);
   }
   const deploymentType = obj['deploymentType'];
-  if (typeof deploymentType !== 'string' || !(DEPLOYMENT_TYPES as readonly string[]).includes(deploymentType)) {
+  if (
+    typeof deploymentType !== 'string' ||
+    !(DEPLOYMENT_TYPES as readonly string[]).includes(deploymentType)
+  ) {
     throw new BadRequestException(`deploymentType must be one of: ${DEPLOYMENT_TYPES.join(', ')}.`);
   }
   const featuresRaw = obj['features'];
-  if (featuresRaw !== undefined && (typeof featuresRaw !== 'object' || featuresRaw === null || Array.isArray(featuresRaw))) {
+  if (
+    featuresRaw !== undefined &&
+    (typeof featuresRaw !== 'object' || featuresRaw === null || Array.isArray(featuresRaw))
+  ) {
     throw new BadRequestException('features must be an object.');
   }
   const expiresAtRaw = obj['expiresAt'];
   let expiresAt: Date | null = null;
   if (expiresAtRaw !== undefined && expiresAtRaw !== null) {
-    if (typeof expiresAtRaw !== 'string') throw new BadRequestException('expiresAt must be an ISO date string or null.');
+    if (typeof expiresAtRaw !== 'string')
+      throw new BadRequestException('expiresAt must be an ISO date string or null.');
     const parsed = new Date(expiresAtRaw);
-    if (Number.isNaN(parsed.getTime())) throw new BadRequestException('expiresAt must be a valid ISO date string.');
+    if (Number.isNaN(parsed.getTime()))
+      throw new BadRequestException('expiresAt must be a valid ISO date string.');
     expiresAt = parsed;
   }
   return {

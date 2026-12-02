@@ -46,16 +46,16 @@ below) and is unchanged by this phase.
 
 ## Plan / Deployment Type / Installation / License / Gateway / Data Source — kept separate
 
-| Concept | What it is | Where it lives |
-| --- | --- | --- |
-| Organisation | The customer/company | `organisations` |
-| Tenant | The isolated DPDP workspace | `organisations.id` (== `tenant_id`, one org = one tenant, S1) |
-| Plan | Commercial offering: `saas` \| `enterprise` | `organisations.plan` (descriptive default) or a `licenses.plan` (the actual entitlement once licensed) |
+| Concept         | What it is                                   | Where it lives                                                                                                                                              |
+| --------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organisation    | The customer/company                         | `organisations`                                                                                                                                             |
+| Tenant          | The isolated DPDP workspace                  | `organisations.id` (== `tenant_id`, one org = one tenant, S1)                                                                                               |
+| Plan            | Commercial offering: `saas` \| `enterprise`  | `organisations.plan` (descriptive default) or a `licenses.plan` (the actual entitlement once licensed)                                                      |
 | Deployment Type | Technical model: `hosted` \| `client_server` | `organisations.deployment_type` (descriptive default) or `licenses.deployment_type` / `installations.deployment_type` (the actual entitlement/runtime fact) |
-| Installation | A concrete deployed/running DPDP instance | `installations` (new — see below) |
-| License | The central, server-enforced entitlement | `licenses` (new — see below) |
-| Gateway | A registered device running the Gateway Core | `gateway_devices` (existing, now optionally linked to an `installations` row) |
-| Data Source | A registered customer system, metadata only | `data_sources` (existing, untouched) |
+| Installation    | A concrete deployed/running DPDP instance    | `installations` (new — see below)                                                                                                                           |
+| License         | The central, server-enforced entitlement     | `licenses` (new — see below)                                                                                                                                |
+| Gateway         | A registered device running the Gateway Core | `gateway_devices` (existing, now optionally linked to an `installations` row)                                                                               |
+| Data Source     | A registered customer system, metadata only  | `data_sources` (existing, untouched)                                                                                                                        |
 
 ```
 Tenant (organisations)

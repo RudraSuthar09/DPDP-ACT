@@ -26,9 +26,15 @@ export class ConsentInventoryLinkRepository {
    *  relates consent and inventory rows; resolving the link's inventory side is
    *  its whole job). Returns retention months + the element category + entry id
    *  for display; never a customer value. */
-  linkedRetainableInventoryPurposes(
-    consentPurposeId: string,
-  ): Promise<Array<{ inventoryPurposeId: string; retentionMonths: number; legalBasis: string; entryId: string; category: string }>> {
+  linkedRetainableInventoryPurposes(consentPurposeId: string): Promise<
+    Array<{
+      inventoryPurposeId: string;
+      retentionMonths: number;
+      legalBasis: string;
+      entryId: string;
+      category: string;
+    }>
+  > {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<{
         inventoryPurposeId: string;

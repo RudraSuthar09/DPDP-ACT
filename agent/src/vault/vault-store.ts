@@ -104,7 +104,8 @@ export interface VaultWriteResult {
 }
 
 export function validateRecord(record: VaultSubmissionRecord): void {
-  if (record?.format !== 'dpdp-vault-submission' || record.version !== 1) throw new Error('VAULT_RECORD_FORMAT');
+  if (record?.format !== 'dpdp-vault-submission' || record.version !== 1)
+    throw new Error('VAULT_RECORD_FORMAT');
   if (!CONSENT_REF_RE.test(record.consentRefId)) throw new Error('VAULT_RECORD_REF');
   for (const p of record.purposes) {
     if (!PURPOSE_KEY_RE.test(p.purposeKey)) throw new Error('VAULT_RECORD_PURPOSE_KEY');
@@ -116,13 +117,28 @@ export function validateRecord(record: VaultSubmissionRecord): void {
  * Writes one submission into the vault. Order: notice snapshots, purpose
  * records + files, consent event lines, receipt (last — it marks "done").
  */
-export async function writeVaultSubmission(root: string, record: VaultSubmissionRecord, now = new Date()): Promise<VaultWriteResult> {
+export async function writeVaultSubmission(
+  root: string,
+  record: VaultSubmissionRecord,
+  now = new Date(),
+): Promise<VaultWriteResult> {
   validateRecord(record);
   await ensureVaultLayout(root);
   const writtenAt = now.toISOString();
-  const receiptPath = vaultPath(root, '01_consent_records', 'receipts', `${record.consentRefId}.json`);
+  const receiptPath = vaultPath(
+    root,
+    '01_consent_records',
+    'receipts',
+    `${record.consentRefId}.json`,
+  );
   if (await exists(receiptPath)) {
-    return { alreadyWritten: true, purposeFolders: [], files: [], discardedFields: 0, eventsAppended: 0 };
+    return {
+      alreadyWritten: true,
+      purposeFolders: [],
+      files: [],
+      discardedFields: 0,
+      eventsAppended: 0,
+    };
   }
 
   // 1. Notice snapshots — exactly what was shown, once per notice version.
@@ -158,11 +174,20 @@ export async function writeVaultSubmission(root: string, record: VaultSubmission
   for (const p of record.purposes) {
     if (!purposeIsKept(p)) {
       discardedFields += p.fields.length;
-      outcomes.push({ purposeId: p.purposeId, purposeKey: p.purposeKey, label: p.label, legalBasis: p.legalBasis, outcome: 'NOT_GRANTED', noticeVersionId: p.noticeVersionId, recordFolder: null });
+      outcomes.push({
+        purposeId: p.purposeId,
+        purposeKey: p.purposeKey,
+        label: p.label,
+        legalBasis: p.legalBasis,
+        outcome: 'NOT_GRANTED',
+        noticeVersionId: p.noticeVersionId,
+        recordFolder: null,
+      });
       continue;
     }
     const statutory = p.legalBasis === 'STATUTORY_OR_SERVICE';
-    const retentionUntil = statutory && p.retentionMonths ? addMonths(record.submittedAt, p.retentionMonths) : null;
+    const retentionUntil =
+      statutory && p.retentionMonths ? addMonths(record.submittedAt, p.retentionMonths) : null;
     const rel = ['03_purpose_records', p.purposeKey, record.consentRefId];
     const dir = vaultPath(root, ...rel);
     await mkdir(dir, { recursive: true });
@@ -214,7 +239,15 @@ export async function writeVaultSubmission(root: string, record: VaultSubmission
           createdAt: writtenAt,
           values,
           files,
-          history: [{ at: writtenAt, status: 'ACTIVE', note: statutory ? 'Recorded (required for service / by law).' : 'Recorded with consent.' }],
+          history: [
+            {
+              at: writtenAt,
+              status: 'ACTIVE',
+              note: statutory
+                ? 'Recorded (required for service / by law).'
+                : 'Recorded with consent.',
+            },
+          ],
         },
         null,
         2,
@@ -254,7 +287,10 @@ export async function writeVaultSubmission(root: string, record: VaultSubmission
       writtenAt,
     }));
   if (lines.length > 0) {
-    await appendFile(vaultPath(root, '01_consent_records', EVENTS_FILE), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    await appendFile(
+      vaultPath(root, '01_consent_records', EVENTS_FILE),
+      lines.map((l) => JSON.stringify(l)).join('\n') + '\n',
+    );
     eventsAppended = lines.length;
   }
 
@@ -281,7 +317,13 @@ export async function writeVaultSubmission(root: string, record: VaultSubmission
       2,
     ),
   );
-  return { alreadyWritten: false, purposeFolders, files: allFiles, discardedFields, eventsAppended };
+  return {
+    alreadyWritten: false,
+    purposeFolders,
+    files: allFiles,
+    discardedFields,
+    eventsAppended,
+  };
 }
 
 // --- reading (lookup + exports) -------------------------------------------------
@@ -340,10 +382,19 @@ export interface VaultPurposeRecord {
   files: VaultFileMetadata[];
 }
 
-export async function readPurposeRecord(root: string, purposeKey: string, consentRefId: string): Promise<VaultPurposeRecord | null> {
+export async function readPurposeRecord(
+  root: string,
+  purposeKey: string,
+  consentRefId: string,
+): Promise<VaultPurposeRecord | null> {
   if (!PURPOSE_KEY_RE.test(purposeKey) || !CONSENT_REF_RE.test(consentRefId)) return null;
   try {
-    return JSON.parse(await readFile(vaultPath(root, '03_purpose_records', purposeKey, consentRefId, 'record.json'), 'utf8')) as VaultPurposeRecord;
+    return JSON.parse(
+      await readFile(
+        vaultPath(root, '03_purpose_records', purposeKey, consentRefId, 'record.json'),
+        'utf8',
+      ),
+    ) as VaultPurposeRecord;
   } catch {
     return null;
   }

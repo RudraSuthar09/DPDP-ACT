@@ -118,27 +118,40 @@ export default function GrievanceTicketDetailPage() {
       <div className="portal-kicker">{ticket.referenceCode}</div>
       <h1>{ticket.subject}</h1>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0 4px' }}>
-        <span className={`badge ${statusBadge(ticket.status)}`}>{ticket.status.replace(/_/g, ' ')}</span>
-        <span className={`badge ${slaBadgeClass(urgency)}`}>{slaCountdownLabel(ticket.slaDueAt, closed)}</span>
-        {ticket.escalationLevel > 0 && <span className="badge info">Escalation level {ticket.escalationLevel}</span>}
+        <span className={`badge ${statusBadge(ticket.status)}`}>
+          {ticket.status.replace(/_/g, ' ')}
+        </span>
+        <span className={`badge ${slaBadgeClass(urgency)}`}>
+          {slaCountdownLabel(ticket.slaDueAt, closed)}
+        </span>
+        {ticket.escalationLevel > 0 && (
+          <span className="badge info">Escalation level {ticket.escalationLevel}</span>
+        )}
         <span className="badge neutral">
           {detail.category ? GRIEVANCE_CATEGORY_LABELS[detail.category] : 'Uncategorised'}
         </span>
       </div>
       <p className="muted" style={{ fontSize: '0.85rem' }}>
-        {ticket.contactChannel} · {ticket.contactValue} · filed {new Date(ticket.createdAt).toLocaleString()}
+        {ticket.contactChannel} · {ticket.contactValue} · filed{' '}
+        {new Date(ticket.createdAt).toLocaleString()}
         {ticket.assignedTo && <> · assigned to {nameFor(ticket.assignedTo)}</>}
       </p>
 
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-        {canHandle && <CategoryControl ticketId={ticket.id} current={detail.category} onDone={load} />}
-        {closed && <ResolutionExportButton ticketId={ticket.id} referenceCode={ticket.referenceCode} />}
+      <div
+        style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}
+      >
+        {canHandle && (
+          <CategoryControl ticketId={ticket.id} current={detail.category} onDone={load} />
+        )}
+        {closed && (
+          <ResolutionExportButton ticketId={ticket.id} referenceCode={ticket.referenceCode} />
+        )}
       </div>
 
       {!canHandle && (
         <p className="notice">
-          Your role ({user?.role}) can view this request but not act on it. Handling requires
-          Owner, DPO, Compliance Officer, or Grievance Officer.
+          Your role ({user?.role}) can view this request but not act on it. Handling requires Owner,
+          DPO, Compliance Officer, or Grievance Officer.
         </p>
       )}
 
@@ -155,8 +168,13 @@ export default function GrievanceTicketDetailPage() {
             {detail.correspondence.map((c) => (
               <li key={c.id} className="timeline-item">
                 <div className="muted" style={{ fontSize: '0.78rem' }}>
-                  {directionLabel(c.direction, c.authorType, c.authorLabel, nameFor(c.authorUserId))} ·{' '}
-                  {new Date(c.createdAt).toLocaleString()}
+                  {directionLabel(
+                    c.direction,
+                    c.authorType,
+                    c.authorLabel,
+                    nameFor(c.authorUserId),
+                  )}{' '}
+                  · {new Date(c.createdAt).toLocaleString()}
                 </div>
                 <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{c.body}</div>
               </li>
@@ -167,16 +185,23 @@ export default function GrievanceTicketDetailPage() {
       </div>
 
       {canHandle && (ticket.status === 'assigned' || ticket.status === 'in_progress') && (
-        <AssignPanel ticketId={ticket.id} staff={handlerStaff} currentAssignee={ticket.assignedTo} onDone={load} />
+        <AssignPanel
+          ticketId={ticket.id}
+          staff={handlerStaff}
+          currentAssignee={ticket.assignedTo}
+          onDone={load}
+        />
       )}
 
-      {canHandle && !closed && <StatusPanel ticketId={ticket.id} status={ticket.status} onDone={load} />}
+      {canHandle && !closed && (
+        <StatusPanel ticketId={ticket.id} status={ticket.status} onDone={load} />
+      )}
 
       <div className="panel" style={{ marginTop: 20 }}>
         <h2 style={{ marginTop: 0 }}>Escalation ladder</h2>
         <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
-          Grievance Officer → DPO → escalation contact. Climbed automatically as the SLA clock
-          runs, or manually below — one ladder, two ways of reaching the next rung.
+          Grievance Officer → DPO → escalation contact. Climbed automatically as the SLA clock runs,
+          or manually below — one ladder, two ways of reaching the next rung.
         </p>
 
         {detail.timers.length === 0 ? (
@@ -218,10 +243,15 @@ export default function GrievanceTicketDetailPage() {
                     Level {e.level} · {e.rung.replace(/_/g, ' ')} · {e.trigger.replace(/_/g, ' ')}
                     {e.notifiedContact && (
                       <div className="muted" style={{ fontSize: '0.8rem' }}>
-                        Notified {e.notifiedContact} — {e.notifiedOk ? 'delivered' : 'not confirmed'}
+                        Notified {e.notifiedContact} —{' '}
+                        {e.notifiedOk ? 'delivered' : 'not confirmed'}
                       </div>
                     )}
-                    {e.reason && <div className="muted" style={{ fontSize: '0.8rem' }}>{e.reason}</div>}
+                    {e.reason && (
+                      <div className="muted" style={{ fontSize: '0.8rem' }}>
+                        {e.reason}
+                      </div>
+                    )}
                   </div>
                   <div className="activity-when">{new Date(e.occurredAt).toLocaleString()}</div>
                 </li>
@@ -259,7 +289,10 @@ function CategoryControl({
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/grievance/tickets/${ticketId}/category`, { method: 'POST', body: { category: value } });
+      await apiFetch(`/grievance/tickets/${ticketId}/category`, {
+        method: 'POST',
+        body: { category: value },
+      });
       setEditing(false);
       showToast('Category updated.');
       await onDone();
@@ -292,7 +325,13 @@ function CategoryControl({
           </option>
         ))}
       </select>
-      <button className="primary" type="button" onClick={() => void onSave()} disabled={busy} data-testid="recategorise-save">
+      <button
+        className="primary"
+        type="button"
+        onClick={() => void onSave()}
+        disabled={busy}
+        data-testid="recategorise-save"
+      >
         {busy ? 'Saving…' : 'Save'}
       </button>
       <button type="button" onClick={() => setEditing(false)} disabled={busy}>
@@ -303,7 +342,13 @@ function CategoryControl({
   );
 }
 
-function ResolutionExportButton({ ticketId, referenceCode }: { ticketId: string; referenceCode: string }) {
+function ResolutionExportButton({
+  ticketId,
+  referenceCode,
+}: {
+  ticketId: string;
+  referenceCode: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -325,15 +370,30 @@ function ResolutionExportButton({ ticketId, referenceCode }: { ticketId: string;
 
   return (
     <span>
-      <button type="button" onClick={() => void onDownload()} disabled={busy} data-testid="resolution-export">
+      <button
+        type="button"
+        onClick={() => void onDownload()}
+        disabled={busy}
+        data-testid="resolution-export"
+      >
         {busy ? 'Generating…' : 'Download resolution PDF'}
       </button>
-      {error && <span className="error" style={{ marginLeft: 8 }}>{error}</span>}
+      {error && (
+        <span className="error" style={{ marginLeft: 8 }}>
+          {error}
+        </span>
+      )}
     </span>
   );
 }
 
-function IdentityVerificationPanel({ ticketId, onDone }: { ticketId: string; onDone: () => Promise<void> }) {
+function IdentityVerificationPanel({
+  ticketId,
+  onDone,
+}: {
+  ticketId: string;
+  onDone: () => Promise<void>;
+}) {
   const [outcome, setOutcome] = useState<IdentityVerificationOutcome>('matched');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -360,11 +420,16 @@ function IdentityVerificationPanel({ ticketId, onDone }: { ticketId: string; onD
   }
 
   return (
-    <form className="panel" onSubmit={onSubmit} style={{ marginTop: 16 }} data-testid="identity-verification-form">
+    <form
+      className="panel"
+      onSubmit={onSubmit}
+      style={{ marginTop: 16 }}
+      data-testid="identity-verification-form"
+    >
       <h2 style={{ marginTop: 0 }}>Identity verification</h2>
       <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
-        The platform proved the requester controls the contact channel above. It cannot tell you
-        who they are — that is a lookup in your own customer records. Record what you found.
+        The platform proved the requester controls the contact channel above. It cannot tell you who
+        they are — that is a lookup in your own customer records. Record what you found.
       </p>
 
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', margin: '10px 0' }}>
@@ -404,7 +469,13 @@ function IdentityVerificationPanel({ ticketId, onDone }: { ticketId: string; onD
   );
 }
 
-function CorrespondenceForm({ ticketId, onDone }: { ticketId: string; onDone: () => Promise<void> }) {
+function CorrespondenceForm({
+  ticketId,
+  onDone,
+}: {
+  ticketId: string;
+  onDone: () => Promise<void>;
+}) {
   const [direction, setDirection] = useState<'outbound' | 'internal_note'>('outbound');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
@@ -416,7 +487,10 @@ function CorrespondenceForm({ ticketId, onDone }: { ticketId: string; onDone: ()
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/requests/${ticketId}/correspondence`, { method: 'POST', body: { direction, body } });
+      await apiFetch(`/requests/${ticketId}/correspondence`, {
+        method: 'POST',
+        body: { direction, body },
+      });
       setBody('');
       showToast(direction === 'outbound' ? 'Reply sent.' : 'Note added.');
       await onDone();
@@ -443,7 +517,13 @@ function CorrespondenceForm({ ticketId, onDone }: { ticketId: string; onDone: ()
         </div>
         <div style={{ flex: '1 1 260px' }}>
           <label htmlFor="corr-body">Message</label>
-          <textarea id="corr-body" value={body} onChange={(e) => setBody(e.target.value)} rows={2} maxLength={10000} />
+          <textarea
+            id="corr-body"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={2}
+            maxLength={10000}
+          />
         </div>
       </div>
       {error && <div className="error">{error}</div>}
@@ -498,7 +578,11 @@ function AssignPanel({
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 220px' }}>
           <label htmlFor="assignee">Assignee</label>
-          <select id="assignee" value={assigneeUserId} onChange={(e) => setAssigneeUserId(e.target.value)}>
+          <select
+            id="assignee"
+            value={assigneeUserId}
+            onChange={(e) => setAssigneeUserId(e.target.value)}
+          >
             <option value="">Select…</option>
             {staff.map((m) => (
               <option key={m.userId} value={m.userId}>
@@ -509,7 +593,13 @@ function AssignPanel({
         </div>
         <div style={{ flex: '1 1 220px' }}>
           <label htmlFor="assign-reason">Reason (min 5 characters)</label>
-          <input id="assign-reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} maxLength={1000} />
+          <input
+            id="assign-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            minLength={5}
+            maxLength={1000}
+          />
         </div>
         <button type="submit" disabled={busy || !assigneeUserId || reason.trim().length < 5}>
           {busy ? 'Assigning…' : 'Reassign'}
@@ -536,7 +626,11 @@ function StatusPanel({
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
 
-  const targets: Array<'in_progress' | 'resolved' | 'closed'> = ['in_progress', 'resolved', 'closed'];
+  const targets: Array<'in_progress' | 'resolved' | 'closed'> = [
+    'in_progress',
+    'resolved',
+    'closed',
+  ];
   const needsResolution = target === 'resolved' || target === 'closed';
 
   async function onSubmit(e: React.FormEvent) {
@@ -590,7 +684,13 @@ function StatusPanel({
       {target && (
         <>
           <label htmlFor="status-reason">Reason (min 5 characters)</label>
-          <input id="status-reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} maxLength={1000} />
+          <input
+            id="status-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            minLength={5}
+            maxLength={1000}
+          />
 
           {needsResolution && (
             <>
@@ -607,7 +707,12 @@ function StatusPanel({
 
           {error && <div className="error">{error}</div>}
           <div style={{ marginTop: 10 }}>
-            <button className="primary" type="submit" disabled={busy || reason.trim().length < 5} data-testid="status-confirm">
+            <button
+              className="primary"
+              type="submit"
+              disabled={busy || reason.trim().length < 5}
+              data-testid="status-confirm"
+            >
               {busy ? 'Saving…' : `Confirm: mark ${target.replace('_', ' ')}`}
             </button>
           </div>
@@ -617,7 +722,15 @@ function StatusPanel({
   );
 }
 
-function EscalateForm({ ticketId, disabled, onDone }: { ticketId: string; disabled: boolean; onDone: () => Promise<void> }) {
+function EscalateForm({
+  ticketId,
+  disabled,
+  onDone,
+}: {
+  ticketId: string;
+  disabled: boolean;
+  onDone: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -629,7 +742,10 @@ function EscalateForm({ ticketId, disabled, onDone }: { ticketId: string; disabl
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/requests/${ticketId}/escalate`, { method: 'POST', body: { reason: reason.trim() } });
+      await apiFetch(`/requests/${ticketId}/escalate`, {
+        method: 'POST',
+        body: { reason: reason.trim() },
+      });
       setReason('');
       setOpen(false);
       showToast('Request escalated.');
@@ -644,7 +760,12 @@ function EscalateForm({ ticketId, disabled, onDone }: { ticketId: string; disabl
   if (!open) {
     return (
       <div style={{ marginTop: 14 }}>
-        <button type="button" disabled={disabled} onClick={() => setOpen(true)} data-testid="escalate-now">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          data-testid="escalate-now"
+        >
           {disabled ? 'Already at top of ladder' : 'Escalate now'}
         </button>
       </div>
@@ -652,7 +773,12 @@ function EscalateForm({ ticketId, disabled, onDone }: { ticketId: string; disabl
   }
 
   return (
-    <form className="reveal" onSubmit={onSubmit} style={{ marginTop: 14 }} data-testid="escalate-form">
+    <form
+      className="reveal"
+      onSubmit={onSubmit}
+      style={{ marginTop: 14 }}
+      data-testid="escalate-form"
+    >
       <label htmlFor="escalate-reason">Reason for escalating now (min 10 characters)</label>
       <textarea
         id="escalate-reason"
@@ -664,7 +790,12 @@ function EscalateForm({ ticketId, disabled, onDone }: { ticketId: string; disabl
       />
       {error && <div className="error">{error}</div>}
       <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-        <button className="primary" type="submit" disabled={busy || reason.trim().length < 10} data-testid="escalate-confirm">
+        <button
+          className="primary"
+          type="submit"
+          disabled={busy || reason.trim().length < 10}
+          data-testid="escalate-confirm"
+        >
           {busy ? 'Escalating…' : 'Confirm escalation'}
         </button>
         <button type="button" onClick={() => setOpen(false)} disabled={busy}>

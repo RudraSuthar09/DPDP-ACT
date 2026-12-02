@@ -40,7 +40,9 @@ export class PgBossWorkflowRunner implements WorkflowRunner {
     if (superseded) {
       await this.pgboss.instance
         .cancel(WORKFLOW_QUEUE, superseded)
-        .catch((err) => this.logger.warn(`Could not retire superseded job ${superseded}: ${String(err)}`));
+        .catch((err) =>
+          this.logger.warn(`Could not retire superseded job ${superseded}: ${String(err)}`),
+        );
     }
 
     // We mint the engine job id ourselves so both stores reference the same id

@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { BREACH_GATES, breachPolicyKey, type BreachGate, type EscalationLadderStep } from '@dpdp/shared';
+import {
+  BREACH_GATES,
+  breachPolicyKey,
+  type BreachGate,
+  type EscalationLadderStep,
+} from '@dpdp/shared';
 
 /**
  * The workflow id for one rung of one gate's ladder.

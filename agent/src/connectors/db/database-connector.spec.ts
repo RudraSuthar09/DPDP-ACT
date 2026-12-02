@@ -40,7 +40,10 @@ function fakeClient(cfg: {
         return { columns: ['schema', 'table'], rows: cfg.tablesRef.value };
       }
       if (/SELECT 1/i.test(sql)) return { columns: ['ok'], rows: [['1']] };
-      return { columns: cfg.readColumns ?? ['Name', 'Aadhaar'], rows: cfg.readRows ?? [['Asha', '999988887777']] };
+      return {
+        columns: cfg.readColumns ?? ['Name', 'Aadhaar'],
+        rows: cfg.readRows ?? [['Asha', '999988887777']],
+      };
     },
     async close() {},
   };
@@ -48,7 +51,12 @@ function fakeClient(cfg: {
 
 function make(dialectKind: DataSourceKind, over: Partial<Parameters<typeof fakeClient>[0]> = {}) {
   const calls: Call[] = [];
-  const tablesRef = over.tablesRef ?? { value: [['public', 'customers'], ['public', 'orders']] };
+  const tablesRef = over.tablesRef ?? {
+    value: [
+      ['public', 'customers'],
+      ['public', 'orders'],
+    ],
+  };
   const client = fakeClient({
     tablesRef,
     calls,
@@ -72,7 +80,10 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
     const { connector } = make(kind);
     expect(await connector.healthCheck()).toMatchObject({ status: 'ok' });
     const disc = await connector.discover();
-    expect(disc.handles.map((h) => h.descriptor.label)).toEqual(['public.customers', 'public.orders']);
+    expect(disc.handles.map((h) => h.descriptor.label)).toEqual([
+      'public.customers',
+      'public.orders',
+    ]);
     expect(disc.handles.every((h) => h.descriptor.resourceKind === 'table')).toBe(true);
     // opaque — not the table name
     expect(disc.handles.every((h) => !h.handle.includes('customers'))).toBe(true);
@@ -104,7 +115,9 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
       { name: 'pan_number', type: 'text', nullable: false },
     ]);
     // it queries information_schema.columns with the table PARAMETERIZED, not concatenated
-    const fieldsCall = calls.find((c) => /information_schema\.columns|INFORMATION_SCHEMA\.COLUMNS/i.test(c.sql))!;
+    const fieldsCall = calls.find((c) =>
+      /information_schema\.columns|INFORMATION_SCHEMA\.COLUMNS/i.test(c.sql),
+    )!;
     expect(fieldsCall.params).toContain('customers');
     expect(fieldsCall.sql).not.toContain('customers'); // the table name is bound, not inlined
     // no customer VALUE anywhere in the response
@@ -114,7 +127,9 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
   it('listFields on an invalid/tampered handle fails closed', async () => {
     const { connector } = make(kind);
     await connector.discover();
-    await expect(connector.listFields('tampered-handle-xyz')).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+    await expect(connector.listFields('tampered-handle-xyz')).rejects.toMatchObject({
+      code: 'FILE_NOT_FOUND',
+    });
   });
 
   it('enforces the row limit (a huge limit is clamped)', async () => {
@@ -129,7 +144,9 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
   it('rejects an invalid / tampered handle (fail closed)', async () => {
     const { connector } = make(kind);
     await connector.discover();
-    await expect(connector.read('tampered-handle-xyz')).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+    await expect(connector.read('tampered-handle-xyz')).rejects.toMatchObject({
+      code: 'FILE_NOT_FOUND',
+    });
   });
 
   it('rejects a handle for a table no longer authorized', async () => {
@@ -139,7 +156,9 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
     // Re-discovery no longer includes customers → its handle is unauthorized now.
     tablesRef.value = [['public', 'orders']];
     await connector.discover();
-    await expect(connector.read(customers)).rejects.toMatchObject({ code: 'SOURCE_NOT_AUTHORIZED' });
+    await expect(connector.read(customers)).rejects.toMatchObject({
+      code: 'SOURCE_NOT_AUTHORIZED',
+    });
   });
 
   it('search filters table names in memory — a SQL-injection term never reaches a query', async () => {
@@ -157,7 +176,9 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
   });
 
   it('sanitizes invalid-credentials errors — the driver message never escapes', async () => {
-    const { connector } = make(kind, { throwErr: new Error('FATAL: password authentication failed for user "admin"') });
+    const { connector } = make(kind, {
+      throwErr: new Error('FATAL: password authentication failed for user "admin"'),
+    });
     try {
       await connector.healthCheck();
       throw new Error('should have thrown');
@@ -169,7 +190,9 @@ describe.each(DIALECTS)('Phase 3E — %s connector', (_name, kind) => {
   });
 
   it('sanitizes unreachable-database errors', async () => {
-    const { connector } = make(kind, { throwErr: new Error('connect ECONNREFUSED 10.20.30.40:5432') });
+    const { connector } = make(kind, {
+      throwErr: new Error('connect ECONNREFUSED 10.20.30.40:5432'),
+    });
     await expect(connector.discover()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     try {
       await connector.discover();
@@ -216,11 +239,22 @@ describe('Phase 3E — the dialects parameterize values and quote identifiers', 
 });
 
 describe('Phase 3E — ConnectorRegistry supports databases + fails closed', () => {
-  const factory: DbClientFactory = () => ({ async query() { return { columns: [], rows: [] }; }, async close() {} });
+  const factory: DbClientFactory = () => ({
+    async query() {
+      return { columns: [], rows: [] };
+    },
+    async close() {},
+  });
 
   it.each(DIALECTS)('builds a %s connector from a source with a connection', (_n, kind) => {
     const reg = new ConnectorRegistry(
-      [{ sourceId: 'db1', kind, connection: { host: 'h', port: 1, user: 'u', password: 'p', database: 'd' } }],
+      [
+        {
+          sourceId: 'db1',
+          kind,
+          connection: { host: 'h', port: 1, user: 'u', password: 'p', database: 'd' },
+        },
+      ],
       factory,
     );
     expect(reg.get('db1')).toBeInstanceOf(DatabaseConnector);
@@ -233,7 +267,16 @@ describe('Phase 3E — ConnectorRegistry supports databases + fails closed', () 
   });
 
   it('an unsupported future kind (e.g. oracle) fails closed', () => {
-    const reg = new ConnectorRegistry([{ sourceId: 'x', kind: 'oracle' as DataSourceKind, connection: { host: 'h', port: 1, user: 'u', password: 'p', database: 'd' } }], factory);
+    const reg = new ConnectorRegistry(
+      [
+        {
+          sourceId: 'x',
+          kind: 'oracle' as DataSourceKind,
+          connection: { host: 'h', port: 1, user: 'u', password: 'p', database: 'd' },
+        },
+      ],
+      factory,
+    );
     try {
       reg.get('x');
       throw new Error('should have thrown');
@@ -243,7 +286,10 @@ describe('Phase 3E — ConnectorRegistry supports databases + fails closed', () 
   });
 
   it('still builds file connectors (CSV/XLSX/filesystem unchanged)', () => {
-    const reg = new ConnectorRegistry([{ sourceId: 'f', kind: 'csv', roots: [process.cwd()] }], factory);
+    const reg = new ConnectorRegistry(
+      [{ sourceId: 'f', kind: 'csv', roots: [process.cwd()] }],
+      factory,
+    );
     expect(reg.get('f').sourceKind).toBe('csv');
   });
 });
@@ -252,11 +298,29 @@ describe('Phase 3F — DB/network config is fully config-driven (nothing hardcod
   it('parses host/port/user/password/database/ssl from configuration', () => {
     const env = {
       GATEWAY_SOURCES: JSON.stringify([
-        { sourceId: 'pg1', kind: 'postgresql', connection: { host: 'db.customer.example', port: 6543, user: 'ro', password: 'pw', database: 'app', ssl: true } },
+        {
+          sourceId: 'pg1',
+          kind: 'postgresql',
+          connection: {
+            host: 'db.customer.example',
+            port: 6543,
+            user: 'ro',
+            password: 'pw',
+            database: 'app',
+            ssl: true,
+          },
+        },
       ]),
     } as NodeJS.ProcessEnv;
     const [cfg] = loadSourceConfig(env);
-    expect(cfg!.connection).toEqual({ host: 'db.customer.example', port: 6543, user: 'ro', password: 'pw', database: 'app', ssl: true });
+    expect(cfg!.connection).toEqual({
+      host: 'db.customer.example',
+      port: 6543,
+      user: 'ro',
+      password: 'pw',
+      database: 'app',
+      ssl: true,
+    });
   });
 
   it('has no hardcoded host/ip/port in the registry or dialect code', () => {
@@ -270,17 +334,28 @@ describe('Phase 3F — DB/network config is fully config-driven (nothing hardcod
 describe('Phase 3E — DB raw-data boundary guard', () => {
   const dir = __dirname;
   const FILES = ['database-connector.ts', 'dialect.ts', 'db-client.ts'].map((f) => join(dir, f));
-  const codeOnly = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const codeOnly = (s: string) =>
+    s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 
   it('no credentials/SQL/rows are ever logged (no console in DB files)', () => {
     for (const f of FILES) {
-      expect({ f, hit: /\bconsole\s*\./.test(codeOnly(readFileSync(f, 'utf8'))) }).toEqual({ f, hit: false });
+      expect({ f, hit: /\bconsole\s*\./.test(codeOnly(readFileSync(f, 'utf8'))) }).toEqual({
+        f,
+        hit: false,
+      });
     }
   });
 
   it('search terms / values are never concatenated into SQL', () => {
     const conn = codeOnly(readFileSync(join(dir, 'database-connector.ts'), 'utf8'));
-    for (const banned of ['${term', '+ term', '${q}', '${value', 'query(`SELECT', "query('SELECT"]) {
+    for (const banned of [
+      '${term',
+      '+ term',
+      '${q}',
+      '${value',
+      'query(`SELECT',
+      "query('SELECT",
+    ]) {
       expect({ banned, hit: conn.includes(banned) }).toEqual({ banned, hit: false });
     }
   });

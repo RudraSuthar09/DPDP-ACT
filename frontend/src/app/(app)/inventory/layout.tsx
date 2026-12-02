@@ -39,11 +39,7 @@ export default function InventoryLayout({ children }: { children: React.ReactNod
             const current =
               tab.href === '/inventory' ? pathname === '/inventory' : pathname.startsWith(tab.href);
             return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={`subtab${current ? ' current' : ''}`}
-              >
+              <Link key={tab.href} href={tab.href} className={`subtab${current ? ' current' : ''}`}>
                 {tab.label}
               </Link>
             );

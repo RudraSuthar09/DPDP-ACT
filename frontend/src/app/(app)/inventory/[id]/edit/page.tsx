@@ -67,7 +67,9 @@ export default function EditInventoryEntryPage() {
   return (
     <div>
       <p className="muted" style={{ marginBottom: 4 }}>
-        <Link href={`/inventory/${id}`}>← Back to {initial ? initial.category : 'Data Inventory'}</Link>
+        <Link href={`/inventory/${id}`}>
+          ← Back to {initial ? initial.category : 'Data Inventory'}
+        </Link>
       </p>
       <h1>Edit {initial ? initial.category : 'data element'}</h1>
       <p className="muted">
@@ -76,7 +78,11 @@ export default function EditInventoryEntryPage() {
       {error && <div className="error">{error}</div>}
       {loading && <p className="muted">Loading…</p>}
       {!loading && initial && (
-        <InventoryEntryWizard initial={initial} onSubmit={handleSubmit} submitLabel="Save new version" />
+        <InventoryEntryWizard
+          initial={initial}
+          onSubmit={handleSubmit}
+          submitLabel="Save new version"
+        />
       )}
     </div>
   );

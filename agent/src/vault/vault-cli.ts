@@ -37,10 +37,12 @@ async function main(): Promise<void> {
     const receipts = await listReceipts(root);
     return out({ ok: true, configured: true, vaultRoot: root, submissions: receipts.length });
   }
-  if (!root) return out({ ok: false, error: 'No vault folder is set yet. Choose one in Gateway Setup.' }, 1);
+  if (!root)
+    return out({ ok: false, error: 'No vault folder is set yet. Choose one in Gateway Setup.' }, 1);
   if (cmd === 'export' && sub === 'register') {
     const format = (flag(rest, '--format') ?? 'xlsx') as RegisterFormat;
-    if (!['xlsx', 'csv', 'pdf'].includes(format)) return out({ ok: false, error: 'format must be xlsx, csv or pdf.' }, 1);
+    if (!['xlsx', 'csv', 'pdf'].includes(format))
+      return out({ ok: false, error: 'format must be xlsx, csv or pdf.' }, 1);
     return out({ ok: true, path: await exportRegister(root, format) });
   }
   if (cmd === 'export' && sub === 'person') {
@@ -56,13 +58,23 @@ async function main(): Promise<void> {
     try {
       return out({ ok: true, ...(await exportSubject(root, q)) });
     } catch (err) {
-      if (err instanceof Error && err.message === 'NO_MATCHING_RECORDS') return out({ ok: false, error: 'No records match that search.' }, 1);
+      if (err instanceof Error && err.message === 'NO_MATCHING_RECORDS')
+        return out({ ok: false, error: 'No records match that search.' }, 1);
       throw err;
     }
   }
-  return out({ ok: false, error: 'Usage: status | export register --format xlsx|csv|pdf | export person --ref|--contact|--subject|--local <value>' }, 1);
+  return out(
+    {
+      ok: false,
+      error:
+        'Usage: status | export register --format xlsx|csv|pdf | export person --ref|--contact|--subject|--local <value>',
+    },
+    1,
+  );
 }
 
 if (require.main === module) {
-  main().catch((err: unknown) => out({ ok: false, error: err instanceof Error ? err.message : 'Vault command failed.' }, 1));
+  main().catch((err: unknown) =>
+    out({ ok: false, error: err instanceof Error ? err.message : 'Vault command failed.' }, 1),
+  );
 }

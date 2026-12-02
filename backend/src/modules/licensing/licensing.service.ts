@@ -159,7 +159,11 @@ export class LicensingService {
             targetType: 'license',
             targetId: issued.id,
             reason: `License issued by platform admin ${platformAdminEmail} (${issued.plan}/${issued.deployment_type}).`,
-            afterState: { plan: issued.plan, deploymentType: issued.deployment_type, status: issued.status },
+            afterState: {
+              plan: issued.plan,
+              deploymentType: issued.deployment_type,
+              status: issued.status,
+            },
           })
           .then(() => undefined),
     );
@@ -187,19 +191,23 @@ export class LicensingService {
     platformAdminId: string,
     platformAdminEmail: string,
   ): Promise<LicenseView> {
-    const row = await this.repo.approveForTenant(tenantId, licenseId, platformAdminId, (client, approved) =>
-      this.systemAudit
-        .record(client, tenantId, {
-          action: 'licensing.license.approved_by_platform_admin',
-          outcome: 'success',
-          correlationId: randomUUID(),
-          actorLabel: `platform-admin:${platformAdminEmail}`,
-          targetType: 'license',
-          targetId: approved.id,
-          reason: `License approved by platform admin ${platformAdminEmail} (${approved.plan}/${approved.deployment_type}).`,
-          afterState: { approvedAt: approved.approved_at?.toISOString() ?? null },
-        })
-        .then(() => undefined),
+    const row = await this.repo.approveForTenant(
+      tenantId,
+      licenseId,
+      platformAdminId,
+      (client, approved) =>
+        this.systemAudit
+          .record(client, tenantId, {
+            action: 'licensing.license.approved_by_platform_admin',
+            outcome: 'success',
+            correlationId: randomUUID(),
+            actorLabel: `platform-admin:${platformAdminEmail}`,
+            targetType: 'license',
+            targetId: approved.id,
+            reason: `License approved by platform admin ${platformAdminEmail} (${approved.plan}/${approved.deployment_type}).`,
+            afterState: { approvedAt: approved.approved_at?.toISOString() ?? null },
+          })
+          .then(() => undefined),
     );
     if (!row) throw new NotFoundException('License not found, or no longer pending approval.');
     return toView(row);
@@ -233,7 +241,10 @@ export class LicensingService {
         })
         .then(() => undefined),
     );
-    if (!row) throw new NotFoundException('License not found, or it is no longer a pending, unapproved request.');
+    if (!row)
+      throw new NotFoundException(
+        'License not found, or it is no longer a pending, unapproved request.',
+      );
     return toView(row);
   }
 
@@ -273,7 +284,11 @@ export class LicensingService {
     const ctx = this.tenantContext.getOrThrow();
     const currentlyActive = await this.repo.findActiveForTenant();
     if (currentlyActive && currentlyActive.id !== licenseId) {
-      await this.repo.revoke(currentlyActive.id, ctx.userId, `Superseded by license ${licenseId} activating a new installation.`);
+      await this.repo.revoke(
+        currentlyActive.id,
+        ctx.userId,
+        `Superseded by license ${licenseId} activating a new installation.`,
+      );
     }
 
     const row = await this.repo.activate(licenseId, installationId);

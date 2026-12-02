@@ -36,7 +36,9 @@ export class InstallationService {
     private readonly capability: CapabilityService,
   ) {}
 
-  async register(input: RegisterInstallationInput): Promise<{ installation: InstallationView; capabilities: CapabilityView }> {
+  async register(
+    input: RegisterInstallationInput,
+  ): Promise<{ installation: InstallationView; capabilities: CapabilityView }> {
     const ctx = this.tenantContext.getOrThrow();
 
     // Server-side license validation (never trust the caller's own claim).
@@ -59,7 +61,12 @@ export class InstallationService {
       targetType: 'installation',
       targetId: row.id,
       reason: `Installation registered (${row.plan}/${row.deployment_type}, version ${row.version}).`,
-      afterState: { plan: row.plan, deploymentType: row.deployment_type, version: row.version, status: row.status },
+      afterState: {
+        plan: row.plan,
+        deploymentType: row.deployment_type,
+        version: row.version,
+        status: row.status,
+      },
     });
 
     const capabilities = await this.capability.resolve();

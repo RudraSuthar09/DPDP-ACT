@@ -1,12 +1,21 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { GATEWAY_PAIRING_NONCE_TTL_SECONDS, GATEWAY_SESSION_TTL_SECONDS } from '@dpdp/shared';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { AuditContextService } from '../audit/audit-context.service';
 import { GatewayService } from '../gateway/gateway.service';
 import { StorageRepository } from './storage.repository';
 import { StorageGatewayRepository } from './storage-gateway.repository';
-import { evaluateStoragePairingRedemption, evaluateStorageSession, type PolicyResult } from './storage-gateway-policy';
+import {
+  evaluateStoragePairingRedemption,
+  evaluateStorageSession,
+  type PolicyResult,
+} from './storage-gateway-policy';
 
 /**
  * The storage data-plane's CONTROL-PLANE half: staff mint a pairing nonce for
@@ -40,9 +49,12 @@ export class StorageGatewayService {
   async createPairing(storageRootId: string): Promise<{ nonce: string; expiresAt: string }> {
     const ctx = this.tenantContext.getOrThrow();
     const root = await this.roots.findRoot(storageRootId);
-    if (!root || root.status !== 'active') throw new NotFoundException('Storage root not found or has been removed.');
+    if (!root || root.status !== 'active')
+      throw new NotFoundException('Storage root not found or has been removed.');
     if (root.provider !== 'gateway' || !root.gateway_device_id) {
-      throw new ForbiddenException('This storage root is not Gateway-provider; pairing is not allowed.');
+      throw new ForbiddenException(
+        'This storage root is not Gateway-provider; pairing is not allowed.',
+      );
     }
     const devices = await this.gateway.listDevices();
     const device = devices.find((d) => d.id === root.gateway_device_id);
@@ -69,7 +81,11 @@ export class StorageGatewayService {
   }
 
   /** Device redeems the nonce presented by the browser -> a storage session. */
-  async redeemPairing(deviceId: string, nonce: string, storageRootId: string): Promise<{ sessionToken: string; expiresAt: string }> {
+  async redeemPairing(
+    deviceId: string,
+    nonce: string,
+    storageRootId: string,
+  ): Promise<{ sessionToken: string; expiresAt: string }> {
     const ctx = this.tenantContext.getOrThrow();
 
     const devices = await this.gateway.listDevices();
@@ -77,7 +93,14 @@ export class StorageGatewayService {
     if (!device || device.status !== 'active') throw new UnauthorizedException('AGENT_REVOKED');
 
     const pairing = await this.repo.findPairingByHash(sha256(nonce));
-    assertOk(evaluateStoragePairingRedemption(pairing, { tenantId: ctx.tenantId, deviceId, storageRootId, now: new Date() }));
+    assertOk(
+      evaluateStoragePairingRedemption(pairing, {
+        tenantId: ctx.tenantId,
+        deviceId,
+        storageRootId,
+        now: new Date(),
+      }),
+    );
 
     const consumed = await this.repo.consumePairing(pairing!.id);
     if (!consumed) throw new UnauthorizedException('INVALID_NONCE');

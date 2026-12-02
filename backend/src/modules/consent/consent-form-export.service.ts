@@ -3,7 +3,11 @@ import { AuditContextService } from '../audit/audit-context.service';
 import { SubmissionDeliveryService } from '../delivery/submission-delivery.service';
 import { ConsentFormsRepository } from './consent-forms.repository';
 import { deriveDeliveryState } from './consent-delivery-state';
-import { renderSubmissionsXlsx, type ExportField, type ExportSubmission } from './consent-form-export-xlsx';
+import {
+  renderSubmissionsXlsx,
+  type ExportField,
+  type ExportSubmission,
+} from './consent-form-export-xlsx';
 
 /**
  * The submissions spreadsheet (download only; vault exports are made by the
@@ -73,7 +77,10 @@ export class ConsentFormExportService {
       channel: s.channel,
       // The system consent reference identifies the submission (no customer name is held centrally).
       customerName: s.consent_ref_id ?? null,
-      answers: s.answers.map((a) => ({ purposeName: a.consent_purpose_name ?? 'Consent', granted: a.granted })),
+      answers: s.answers.map((a) => ({
+        purposeName: a.consent_purpose_name ?? 'Consent',
+        granted: a.granted,
+      })),
       files: filesBySubmission.get(s.id) ?? [],
       deliveryState: deriveDeliveryState({
         localSyncedAt: null,
@@ -103,7 +110,9 @@ export class ConsentFormExportService {
     });
     // Counts only. A form name is the client's own wording, and no customer
     // value, filename or destination ever reaches a log line.
-    this.logger.log(`Submissions export rendered (form=${formId}, submissions=${submissions.length}).`);
+    this.logger.log(
+      `Submissions export rendered (form=${formId}, submissions=${submissions.length}).`,
+    );
 
     return { filename: exportFilename(form.name), buffer };
   }

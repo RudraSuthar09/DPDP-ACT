@@ -56,7 +56,11 @@ describe('Consent form fields — no schema write, no customer-table write, no c
     for (const f of PHASE_3G1_FILES) {
       const code = codeOnly(readFileSync(f, 'utf8'));
       for (const forbidden of ['ALTER TABLE', 'CREATE COLUMN', 'ADD COLUMN', 'DROP COLUMN']) {
-        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({ f, forbidden, hit: false });
+        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({
+          f,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
@@ -64,8 +68,18 @@ describe('Consent form fields — no schema write, no customer-table write, no c
   it('no LIVE customer lookup (the removed Gateway-side resolve/write/create flow) — the internal customer/data-principal UUID registry (DataPrincipalService.resolveCustomerId) is a different, later, deliberate capability and is NOT what this guards', () => {
     for (const f of PHASE_3G1_FILES) {
       const code = codeOnly(readFileSync(f, 'utf8'));
-      for (const forbidden of ['customer-resolution', 'CustomerResolutionError', 'findCustomer', 'lookupCustomer', 'customerLookup']) {
-        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({ f, forbidden, hit: false });
+      for (const forbidden of [
+        'customer-resolution',
+        'CustomerResolutionError',
+        'findCustomer',
+        'lookupCustomer',
+        'customerLookup',
+      ]) {
+        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({
+          f,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
@@ -80,7 +94,9 @@ describe('Consent form fields — no schema write, no customer-table write, no c
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const section = repo.slice(start, end);
-    const writes = Array.from(section.matchAll(/\b(INSERT INTO|UPDATE)\s+([a-zA-Z_.]+)/gi)).map((m) => m[2] ?? '');
+    const writes = Array.from(section.matchAll(/\b(INSERT INTO|UPDATE)\s+([a-zA-Z_.]+)/gi)).map(
+      (m) => m[2] ?? '',
+    );
     expect(writes.length).toBeGreaterThan(0); // not vacuous — there ARE writes
     const ALLOWED_TABLES = new Set(['consent_forms', 'consent_form_customer_fields']);
     for (const table of writes) {
@@ -90,10 +106,22 @@ describe('Consent form fields — no schema write, no customer-table write, no c
 
   it('consent_form_customer_fields has no column shaped like a submitted VALUE', () => {
     const migration = readFileSync(
-      join(__dirname, '..', '..', '..', 'migrations', '1737003300000_consent-form-customer-fields.sql'),
+      join(
+        __dirname,
+        '..',
+        '..',
+        '..',
+        'migrations',
+        '1737003300000_consent-form-customer-fields.sql',
+      ),
       'utf8',
     );
-    for (const forbidden of ['submitted_value', 'response_value', 'customer_value', 'field_value']) {
+    for (const forbidden of [
+      'submitted_value',
+      'response_value',
+      'customer_value',
+      'field_value',
+    ]) {
       expect(migration.toLowerCase()).not.toContain(forbidden);
     }
   });
@@ -103,8 +131,17 @@ describe('Consent form fields — no schema write, no customer-table write, no c
     expect(inventoryFiles.length).toBeGreaterThan(5); // not vacuous
     for (const f of inventoryFiles) {
       const code = readFileSync(f, 'utf8');
-      for (const forbidden of ['consent_form_customer_fields', 'identity_column', 'GatewaySourceFields', 'listFields']) {
-        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({ f, forbidden, hit: false });
+      for (const forbidden of [
+        'consent_form_customer_fields',
+        'identity_column',
+        'GatewaySourceFields',
+        'listFields',
+      ]) {
+        expect({ f, forbidden, hit: code.includes(forbidden) }).toEqual({
+          f,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
@@ -112,8 +149,16 @@ describe('Consent form fields — no schema write, no customer-table write, no c
   it('no automatic Data-Inventory entry is created when a form field is mapped', () => {
     const service = codeOnly(readFileSync(join(CONSENT_DIR, 'consent-forms.service.ts'), 'utf8'));
     // The service's customer-field methods must not call anything inventory-shaped.
-    const addField = service.slice(service.indexOf('async addCustomerField'), service.indexOf('async updateCustomerField'));
-    for (const forbidden of ['inventoryEntry', 'createEntry', 'InventoryService', 'RegisterEntries']) {
+    const addField = service.slice(
+      service.indexOf('async addCustomerField'),
+      service.indexOf('async updateCustomerField'),
+    );
+    for (const forbidden of [
+      'inventoryEntry',
+      'createEntry',
+      'InventoryService',
+      'RegisterEntries',
+    ]) {
       expect({ forbidden, hit: addField.includes(forbidden) }).toEqual({ forbidden, hit: false });
     }
   });

@@ -72,7 +72,9 @@ export default function WebhookSettingsPage() {
         setEnabledInput(cfg.enabled);
       }
       if (canReadDeliveries) {
-        const res = await apiFetch<{ deliveries: WebhookDelivery[] }>('/notify/webhooks/deliveries');
+        const res = await apiFetch<{ deliveries: WebhookDelivery[] }>(
+          '/notify/webhooks/deliveries',
+        );
         setDeliveries(res.deliveries);
       }
     } catch (err) {
@@ -114,7 +116,9 @@ export default function WebhookSettingsPage() {
       });
       setSecret(res.secret);
     } catch (err) {
-      setRevealError(err instanceof ApiError ? err.message : 'Could not reveal the signing secret.');
+      setRevealError(
+        err instanceof ApiError ? err.message : 'Could not reveal the signing secret.',
+      );
     } finally {
       setRevealing(false);
     }
@@ -133,9 +137,9 @@ export default function WebhookSettingsPage() {
     <div>
       <h1>Webhook settings</h1>
       <p className="muted">
-        Every consent grant or withdrawal sends a signed notification to your system. You can
-        verify each one came from us using the secret below — a cryptographic signature computed
-        over the message content.
+        Every consent grant or withdrawal sends a signed notification to your system. You can verify
+        each one came from us using the secret below — a cryptographic signature computed over the
+        message content.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -193,7 +197,12 @@ export default function WebhookSettingsPage() {
                   {secret}
                 </div>
               ) : (
-                <button type="button" style={{ marginTop: 8 }} disabled={revealing} onClick={() => void onReveal()}>
+                <button
+                  type="button"
+                  style={{ marginTop: 8 }}
+                  disabled={revealing}
+                  onClick={() => void onReveal()}
+                >
                   {revealing ? 'Revealing…' : 'Reveal signing secret'}
                 </button>
               )}

@@ -43,7 +43,9 @@ export function validateFile(file: File): void {
     throw new LocalFileError('Only .csv and .xlsx files are supported.');
   }
   if (file.size > MAX_FILE_BYTES) {
-    throw new LocalFileError(`File is larger than the ${MAX_FILE_BYTES / (1024 * 1024)} MB limit for this preview.`);
+    throw new LocalFileError(
+      `File is larger than the ${MAX_FILE_BYTES / (1024 * 1024)} MB limit for this preview.`,
+    );
   }
   if (file.size === 0) {
     throw new LocalFileError('The file is empty.');
@@ -70,7 +72,9 @@ export async function parseLocalFile(file: File): Promise<ParsedFile> {
     }
   } catch {
     // The caught error is DISCARDED — it can contain a fragment of the file.
-    throw new LocalFileError('Could not read this file. Make sure it is a valid CSV or Excel file.');
+    throw new LocalFileError(
+      'Could not read this file. Make sure it is a valid CSV or Excel file.',
+    );
   }
 
   const sheetName = workbook.SheetNames[0];
@@ -89,7 +93,9 @@ export async function parseLocalFile(file: File): Promise<ParsedFile> {
   const headers = (matrix[0] ?? []).map((h) => String(h ?? '').trim());
   const dataRows = matrix.slice(1);
   const truncated = dataRows.length > MAX_DISPLAY_ROWS;
-  const rows = dataRows.slice(0, MAX_DISPLAY_ROWS).map((r) => headers.map((_, i) => String(r[i] ?? '')));
+  const rows = dataRows
+    .slice(0, MAX_DISPLAY_ROWS)
+    .map((r) => headers.map((_, i) => String(r[i] ?? '')));
 
   return { headers, rows, truncated };
 }

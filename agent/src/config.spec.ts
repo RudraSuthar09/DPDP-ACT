@@ -74,9 +74,9 @@ describe('Phase 3B — agent network configuration is env-driven with secure def
 
   it('11. the control-plane URL is configuration-driven and validated (not used in 3B)', () => {
     expect(loadAgentConfig({}).controlPlaneUrl).toBeNull();
-    expect(loadAgentConfig({ GATEWAY_CONTROL_PLANE_URL: 'https://control.example' }).controlPlaneUrl).toBe(
-      'https://control.example',
-    );
+    expect(
+      loadAgentConfig({ GATEWAY_CONTROL_PLANE_URL: 'https://control.example' }).controlPlaneUrl,
+    ).toBe('https://control.example');
     for (const bad of ['ftp://x', 'not a url']) {
       expect(() => loadAgentConfig({ GATEWAY_CONTROL_PLANE_URL: bad })).toThrow(AgentConfigError);
     }

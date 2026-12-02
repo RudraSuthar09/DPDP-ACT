@@ -22,7 +22,10 @@ export function parseTombstoneInput(body: unknown): { reason: string | null } {
   return { reason: optionalString(obj, 'reason', { max: 1000 }) };
 }
 
-export function parseVendorLinkInput(body: unknown): { vendorId: string; transferNotes: string | null } {
+export function parseVendorLinkInput(body: unknown): {
+  vendorId: string;
+  transferNotes: string | null;
+} {
   const obj = asObject(body);
   return {
     vendorId: requireString(obj, 'vendorId', { min: 36, max: 36 }),

@@ -39,7 +39,13 @@ export interface ExportSubmission {
   /** granted/declined per consent item, keyed by purpose name. */
   answers: Array<{ purposeName: string; granted: boolean }>;
   /** Files collected, keyed by field label. Metadata only. */
-  files: Array<{ fieldLabel: string; filename: string; byteSize: number; contentType: string; destination: string | null }>;
+  files: Array<{
+    fieldLabel: string;
+    filename: string;
+    byteSize: number;
+    contentType: string;
+    destination: string | null;
+  }>;
   deliveryState: string;
 }
 
@@ -123,7 +129,12 @@ export async function renderSubmissionsXlsx(input: {
         if (!f.isFile) return [VALUE_HELD_ON_GATEWAY];
         const file = byLabel.get(f.label);
         return file
-          ? [file.filename, `${Math.round(file.byteSize / 1024)} KB`, file.contentType, file.destination ?? '']
+          ? [
+              file.filename,
+              `${Math.round(file.byteSize / 1024)} KB`,
+              file.contentType,
+              file.destination ?? '',
+            ]
           : ['', '', '', ''];
       }),
       DELIVERY_LABELS[s.deliveryState] ?? s.deliveryState,

@@ -174,13 +174,19 @@ export class SystemsRepository {
         ],
       );
 
-      await client.query(`UPDATE inventory_systems SET updated_at = now() WHERE id = $1`, [systemId]);
+      await client.query(`UPDATE inventory_systems SET updated_at = now() WHERE id = $1`, [
+        systemId,
+      ]);
 
       return { previous, next: nextRows[0]! };
     });
   }
 
-  tombstone(systemId: string, reason: string | null, actorId: string | null): Promise<SystemRow | null> {
+  tombstone(
+    systemId: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<SystemRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<SystemRow>(
         `UPDATE inventory_systems
@@ -214,7 +220,11 @@ export class SystemsRepository {
     });
   }
 
-  unlink(linkId: string, reason: string | null, actorId: string | null): Promise<EntrySystemLinkRow | null> {
+  unlink(
+    linkId: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<EntrySystemLinkRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<EntrySystemLinkRow>(
         `UPDATE inventory_entry_systems

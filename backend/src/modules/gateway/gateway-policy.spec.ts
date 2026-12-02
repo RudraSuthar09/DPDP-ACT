@@ -18,10 +18,25 @@ function code(over: Partial<{ expires_at: Date; consumed_at: Date | null }> = {}
   return { expires_at: future, consumed_at: null, ...over };
 }
 function pairing(over: Partial<PairingRow> = {}): PairingRow {
-  return { tenant_id: T, device_id: D, source_id: S, expires_at: future, consumed_at: null, ...over };
+  return {
+    tenant_id: T,
+    device_id: D,
+    source_id: S,
+    expires_at: future,
+    consumed_at: null,
+    ...over,
+  };
 }
 function session(over: Partial<SessionRow> = {}): SessionRow {
-  return { tenant_id: T, device_id: D, source_id: S, user_id: 'u1', expires_at: future, revoked_at: null, ...over };
+  return {
+    tenant_id: T,
+    device_id: D,
+    source_id: S,
+    user_id: 'u1',
+    expires_at: future,
+    revoked_at: null,
+    ...over,
+  };
 }
 
 describe('Phase 3C — enrolment code policy', () => {
@@ -32,19 +47,32 @@ describe('Phase 3C — enrolment code policy', () => {
     expect(evaluateEnrollmentCode(null, now)).toMatchObject({ ok: false, code: 'INVALID_TOKEN' });
   });
   it('6. an expired code is rejected', () => {
-    expect(evaluateEnrollmentCode(code({ expires_at: past }), now)).toMatchObject({ ok: false, code: 'INVALID_TOKEN' });
+    expect(evaluateEnrollmentCode(code({ expires_at: past }), now)).toMatchObject({
+      ok: false,
+      code: 'INVALID_TOKEN',
+    });
   });
   it('7. an already-used code is rejected', () => {
-    expect(evaluateEnrollmentCode(code({ consumed_at: past }), now)).toMatchObject({ ok: false, code: 'INVALID_TOKEN' });
+    expect(evaluateEnrollmentCode(code({ consumed_at: past }), now)).toMatchObject({
+      ok: false,
+      code: 'INVALID_TOKEN',
+    });
   });
 });
 
 describe('Phase 3C — device status policy', () => {
-  it('active device passes', () => expect(evaluateDeviceStatus({ status: 'active' })).toEqual({ ok: true }));
+  it('active device passes', () =>
+    expect(evaluateDeviceStatus({ status: 'active' })).toEqual({ ok: true }));
   it('9. revoked device fails closed', () =>
-    expect(evaluateDeviceStatus({ status: 'revoked' })).toMatchObject({ ok: false, code: 'AGENT_REVOKED' }));
+    expect(evaluateDeviceStatus({ status: 'revoked' })).toMatchObject({
+      ok: false,
+      code: 'AGENT_REVOKED',
+    }));
   it('removed device fails closed', () =>
-    expect(evaluateDeviceStatus({ status: 'removed' })).toMatchObject({ ok: false, code: 'AGENT_REVOKED' }));
+    expect(evaluateDeviceStatus({ status: 'removed' })).toMatchObject({
+      ok: false,
+      code: 'AGENT_REVOKED',
+    }));
   it('unknown device is not enrolled', () =>
     expect(evaluateDeviceStatus(null)).toMatchObject({ ok: false, code: 'AGENT_NOT_ENROLLED' }));
 });
@@ -56,7 +84,10 @@ describe('Phase 3C — pairing redemption policy', () => {
     expect(evaluatePairingRedemption(pairing(), ctx)).toEqual({ ok: true });
   });
   it('missing pairing → INVALID_NONCE', () => {
-    expect(evaluatePairingRedemption(null, ctx)).toMatchObject({ ok: false, code: 'INVALID_NONCE' });
+    expect(evaluatePairingRedemption(null, ctx)).toMatchObject({
+      ok: false,
+      code: 'INVALID_NONCE',
+    });
   });
   it('3. tenant mismatch is rejected', () => {
     expect(evaluatePairingRedemption(pairing({ tenant_id: 'tenant-B' }), ctx)).toMatchObject({
@@ -95,23 +126,39 @@ describe('Phase 3C — pairing redemption policy', () => {
 describe('Phase 3C — session policy', () => {
   const ctx = { tenantId: T, now, deviceId: D, sourceId: S };
 
-  it('a valid session is accepted', () => expect(evaluateSession(session(), ctx)).toEqual({ ok: true }));
+  it('a valid session is accepted', () =>
+    expect(evaluateSession(session(), ctx)).toEqual({ ok: true }));
   it('10. a missing/invalid session → INVALID_TOKEN', () => {
     expect(evaluateSession(null, ctx)).toMatchObject({ ok: false, code: 'INVALID_TOKEN' });
   });
   it('8. an expired session → SESSION_EXPIRED', () => {
-    expect(evaluateSession(session({ expires_at: past }), ctx)).toMatchObject({ ok: false, code: 'SESSION_EXPIRED' });
+    expect(evaluateSession(session({ expires_at: past }), ctx)).toMatchObject({
+      ok: false,
+      code: 'SESSION_EXPIRED',
+    });
   });
   it('a revoked session fails closed', () => {
-    expect(evaluateSession(session({ revoked_at: past }), ctx)).toMatchObject({ ok: false, code: 'AGENT_REVOKED' });
+    expect(evaluateSession(session({ revoked_at: past }), ctx)).toMatchObject({
+      ok: false,
+      code: 'AGENT_REVOKED',
+    });
   });
   it('3. tenant mismatch is rejected', () => {
-    expect(evaluateSession(session({ tenant_id: 'tenant-B' }), ctx)).toMatchObject({ ok: false, code: 'TENANT_MISMATCH' });
+    expect(evaluateSession(session({ tenant_id: 'tenant-B' }), ctx)).toMatchObject({
+      ok: false,
+      code: 'TENANT_MISMATCH',
+    });
   });
   it('5. device mismatch is rejected', () => {
-    expect(evaluateSession(session({ device_id: 'device-2' }), ctx)).toMatchObject({ ok: false, code: 'DEVICE_MISMATCH' });
+    expect(evaluateSession(session({ device_id: 'device-2' }), ctx)).toMatchObject({
+      ok: false,
+      code: 'DEVICE_MISMATCH',
+    });
   });
   it('4. source mismatch is rejected', () => {
-    expect(evaluateSession(session({ source_id: 'source-2' }), ctx)).toMatchObject({ ok: false, code: 'SOURCE_MISMATCH' });
+    expect(evaluateSession(session({ source_id: 'source-2' }), ctx)).toMatchObject({
+      ok: false,
+      code: 'SOURCE_MISMATCH',
+    });
   });
 });

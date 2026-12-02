@@ -50,7 +50,9 @@ export class DPDPConsentForms {
     }
     const base = config.apiBaseUrl ?? scriptOrigin;
     if (!base) {
-      throw new Error('DPDPConsentForms: apiBaseUrl is required when not loaded via a <script src="..."> tag.');
+      throw new Error(
+        'DPDPConsentForms: apiBaseUrl is required when not loaded via a <script src="..."> tag.',
+      );
     }
     this.config = config;
     this.baseUrl = base.replace(/\/+$/, '');
@@ -79,7 +81,10 @@ export class DPDPConsentForms {
   }
 
   private resolveContainer(): HTMLElement {
-    const el = typeof this.config.container === 'string' ? document.querySelector(this.config.container) : this.config.container;
+    const el =
+      typeof this.config.container === 'string'
+        ? document.querySelector(this.config.container)
+        : this.config.container;
     if (!(el instanceof HTMLElement)) {
       throw new Error('DPDPConsentForms: container element not found.');
     }
@@ -188,5 +193,6 @@ function detectScriptOrigin(): string | undefined {
 }
 
 if (typeof window !== 'undefined') {
-  (window as unknown as { DPDPConsentForms: typeof DPDPConsentForms }).DPDPConsentForms = DPDPConsentForms;
+  (window as unknown as { DPDPConsentForms: typeof DPDPConsentForms }).DPDPConsentForms =
+    DPDPConsentForms;
 }

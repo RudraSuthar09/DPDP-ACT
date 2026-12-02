@@ -62,15 +62,23 @@ export function goLiveProblems(
   for (const p of purposes) {
     if (!p.noticeText.trim()) problems.push(`Purpose "${p.label}" has no notice text.`);
     if (!p.purposeKey) problems.push(`Purpose "${p.label}" has no vault folder name.`);
-    else if (keys.has(p.purposeKey)) problems.push(`Purposes "${keys.get(p.purposeKey)}" and "${p.label}" use the same vault folder.`);
+    else if (keys.has(p.purposeKey))
+      problems.push(
+        `Purposes "${keys.get(p.purposeKey)}" and "${p.label}" use the same vault folder.`,
+      );
     else keys.set(p.purposeKey, p.label);
     if (p.legalBasis === 'STATUTORY_OR_SERVICE') {
-      if (!p.statutoryHoldReason?.trim()) problems.push(`Statutory purpose "${p.label}" needs the legal reason its records are kept.`);
-      if (!p.retentionMonths) problems.push(`Statutory purpose "${p.label}" needs a retention period.`);
+      if (!p.statutoryHoldReason?.trim())
+        problems.push(
+          `Statutory purpose "${p.label}" needs the legal reason its records are kept.`,
+        );
+      if (!p.retentionMonths)
+        problems.push(`Statutory purpose "${p.label}" needs a retention period.`);
     }
   }
   for (const f of fields) {
-    if (!f.purposeRowId || !ids.has(f.purposeRowId)) problems.push(`Field "${f.label}" is not assigned to an active purpose.`);
+    if (!f.purposeRowId || !ids.has(f.purposeRowId))
+      problems.push(`Field "${f.label}" is not assigned to an active purpose.`);
   }
   if (!contacts.dpo && !contacts.grievanceOfficer) {
     problems.push('Publish a contact: designate a DPO or Grievance Officer in Team settings.');
@@ -140,9 +148,30 @@ export const FORM_PRESETS: readonly FormPreset[] = [
       },
     ],
     fields: [
-      { label: 'Full name', fieldType: 'text', required: true, purposeKey: 'stay_billing', description: null, allowedFileKinds: null },
-      { label: 'Address', fieldType: 'text', required: true, purposeKey: 'stay_billing', description: null, allowedFileKinds: null },
-      { label: 'Check-in date', fieldType: 'text', required: true, purposeKey: 'stay_billing', description: 'DD-MM-YYYY', allowedFileKinds: null },
+      {
+        label: 'Full name',
+        fieldType: 'text',
+        required: true,
+        purposeKey: 'stay_billing',
+        description: null,
+        allowedFileKinds: null,
+      },
+      {
+        label: 'Address',
+        fieldType: 'text',
+        required: true,
+        purposeKey: 'stay_billing',
+        description: null,
+        allowedFileKinds: null,
+      },
+      {
+        label: 'Check-in date',
+        fieldType: 'text',
+        required: true,
+        purposeKey: 'stay_billing',
+        description: 'DD-MM-YYYY',
+        allowedFileKinds: null,
+      },
       {
         label: 'ID proof (photo or PDF)',
         fieldType: 'file',
@@ -180,8 +209,22 @@ export const FORM_PRESETS: readonly FormPreset[] = [
       },
     ],
     fields: [
-      { label: 'Full name', fieldType: 'text', required: true, purposeKey: 'ca_tax_filing', description: null, allowedFileKinds: null },
-      { label: 'PAN', fieldType: 'text', required: true, purposeKey: 'ca_tax_filing', description: null, allowedFileKinds: null },
+      {
+        label: 'Full name',
+        fieldType: 'text',
+        required: true,
+        purposeKey: 'ca_tax_filing',
+        description: null,
+        allowedFileKinds: null,
+      },
+      {
+        label: 'PAN',
+        fieldType: 'text',
+        required: true,
+        purposeKey: 'ca_tax_filing',
+        description: null,
+        allowedFileKinds: null,
+      },
       {
         label: 'Documents (PDF)',
         fieldType: 'file',

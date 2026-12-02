@@ -38,12 +38,18 @@ export class WebhookConfigRepository {
   /** Read under the request's own tenant context (RLS scopes it automatically). */
   getForCurrentTenant(): Promise<WebhookConfigRow | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<WebhookConfigRow>('SELECT * FROM tenant_webhook_config LIMIT 1');
+      const { rows } = await client.query<WebhookConfigRow>(
+        'SELECT * FROM tenant_webhook_config LIMIT 1',
+      );
       return rows[0] ?? null;
     });
   }
 
-  upsert(input: { url: string | null; enabled: boolean; actorId: string | null }): Promise<WebhookConfigRow> {
+  upsert(input: {
+    url: string | null;
+    enabled: boolean;
+    actorId: string | null;
+  }): Promise<WebhookConfigRow> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<WebhookConfigRow>(
         `INSERT INTO tenant_webhook_config (url, enabled, updated_by)

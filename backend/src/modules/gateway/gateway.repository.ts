@@ -139,7 +139,14 @@ export class GatewayRepository {
         `INSERT INTO gateway_devices (public_key, device_ref, platform, agent_version, display_name, enrolled_by)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING ${DEVICE_COLS}`,
-        [input.publicKey, input.deviceRef, input.platform, input.agentVersion, input.displayName, input.enrolledBy],
+        [
+          input.publicKey,
+          input.deviceRef,
+          input.platform,
+          input.agentVersion,
+          input.displayName,
+          input.enrolledBy,
+        ],
       );
       return rows[0]!;
     });
@@ -214,7 +221,11 @@ export class GatewayRepository {
     });
   }
 
-  revokeDevice(id: string, actorId: string | null, reason: string | null): Promise<GatewayDeviceRow | null> {
+  revokeDevice(
+    id: string,
+    actorId: string | null,
+    reason: string | null,
+  ): Promise<GatewayDeviceRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<GatewayDeviceRow>(
         `UPDATE gateway_devices
@@ -310,7 +321,14 @@ export class GatewayRepository {
         `INSERT INTO gateway_sessions (user_id, source_id, device_id, pairing_id, token_hash, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, tenant_id, user_id, source_id, device_id, pairing_id, created_at, expires_at, revoked_at`,
-        [input.userId, input.sourceId, input.deviceId, input.pairingId, input.tokenHash, input.expiresAt],
+        [
+          input.userId,
+          input.sourceId,
+          input.deviceId,
+          input.pairingId,
+          input.tokenHash,
+          input.expiresAt,
+        ],
       );
       return rows[0]!;
     });
@@ -329,7 +347,10 @@ export class GatewayRepository {
 
   revokeSession(id: string): Promise<void> {
     return this.db.withTenant(async (client) => {
-      await client.query(`UPDATE gateway_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`, [id]);
+      await client.query(
+        `UPDATE gateway_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`,
+        [id],
+      );
     });
   }
 }

@@ -84,7 +84,9 @@ export default function BreachIncidentPage() {
       <div className="portal-kicker">{incident.referenceCode}</div>
       <h1>{incident.title}</h1>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
-        <span className={`badge ${incident.status === 'closed' ? 'success' : 'info'}`}>{incident.status}</span>
+        <span className={`badge ${incident.status === 'closed' ? 'success' : 'info'}`}>
+          {incident.status}
+        </span>
         <span className="badge denied">{incident.severity}</span>
         <span className="badge neutral">
           {incident.estimatedAffectedCount !== null
@@ -205,7 +207,11 @@ export default function BreachIncidentPage() {
                     required
                     style={{ width: '100%' }}
                   />
-                  <button className="primary" type="submit" disabled={busy !== null || gateNotes.trim().length < 10}>
+                  <button
+                    className="primary"
+                    type="submit"
+                    disabled={busy !== null || gateNotes.trim().length < 10}
+                  >
                     {busy === gate ? 'Saving…' : `Complete ${BREACH_GATE_LABELS[gate]}`}
                   </button>
                 </form>
@@ -297,7 +303,11 @@ export default function BreachIncidentPage() {
             required
           />
           <label htmlFor="evidence-desc">Description</label>
-          <input id="evidence-desc" value={evidenceDesc} onChange={(e) => setEvidenceDesc(e.target.value)} />
+          <input
+            id="evidence-desc"
+            value={evidenceDesc}
+            onChange={(e) => setEvidenceDesc(e.target.value)}
+          />
           <div className="portal-actions">
             <button className="primary" type="submit" disabled={busy !== null || !evidenceFile}>
               {busy === 'evidence' ? 'Hashing…' : 'Register evidence'}
@@ -320,7 +330,11 @@ export default function BreachIncidentPage() {
               {evidence.map((e) => (
                 <tr key={e.id} data-testid={`evidence-row-${e.id}`}>
                   <td>{e.fileName}</td>
-                  <td className="mono" style={{ fontSize: '0.72rem', wordBreak: 'break-all' }} data-testid={`evidence-sha-${e.id}`}>
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.72rem', wordBreak: 'break-all' }}
+                    data-testid={`evidence-sha-${e.id}`}
+                  >
                     {e.sha256}
                   </td>
                   <td>{e.sizeBytes} B</td>
@@ -342,9 +356,12 @@ export default function BreachIncidentPage() {
           onClick={() =>
             void act('tpl-initial', async () => {
               setTemplate(
-                await apiFetch<BreachTemplate>(`/breach/incidents/${id}/templates/board_initial_intimation`, {
-                  method: 'POST',
-                }),
+                await apiFetch<BreachTemplate>(
+                  `/breach/incidents/${id}/templates/board_initial_intimation`,
+                  {
+                    method: 'POST',
+                  },
+                ),
               );
               return 'Initial intimation to the Board generated.';
             })
@@ -359,9 +376,12 @@ export default function BreachIncidentPage() {
           onClick={() =>
             void act('tpl-dp', async () => {
               setTemplate(
-                await apiFetch<BreachTemplate>(`/breach/incidents/${id}/templates/data_principal_notice`, {
-                  method: 'POST',
-                }),
+                await apiFetch<BreachTemplate>(
+                  `/breach/incidents/${id}/templates/data_principal_notice`,
+                  {
+                    method: 'POST',
+                  },
+                ),
               );
               return 'Data Principal notice generated.';
             })
@@ -376,9 +396,12 @@ export default function BreachIncidentPage() {
           onClick={() =>
             void act('tpl-reg', async () => {
               setTemplate(
-                await apiFetch<BreachTemplate>(`/breach/incidents/${id}/templates/regulator_report`, {
-                  method: 'POST',
-                }),
+                await apiFetch<BreachTemplate>(
+                  `/breach/incidents/${id}/templates/regulator_report`,
+                  {
+                    method: 'POST',
+                  },
+                ),
               );
               return 'Regulator report generated.';
             })
@@ -415,7 +438,12 @@ export default function BreachIncidentPage() {
             </div>
           )}
           <pre
-            style={{ background: 'var(--surface-2, #f4f4f4)', padding: 12, borderRadius: 6, whiteSpace: 'pre-wrap' }}
+            style={{
+              background: 'var(--surface-2, #f4f4f4)',
+              padding: 12,
+              borderRadius: 6,
+              whiteSpace: 'pre-wrap',
+            }}
           >
             {template.body}
           </pre>
@@ -428,8 +456,8 @@ export default function BreachIncidentPage() {
           <ul className="muted" style={{ fontSize: '0.85rem' }} data-testid="escalations">
             {escalations.map((e, i) => (
               <li key={i}>
-                {new Date(e.occurredAt).toLocaleString()} — {e.gate.replace(/_/g, ' ')} level {e.level} (
-                {e.rung.replace(/_/g, ' ')}, {e.trigger}) —{' '}
+                {new Date(e.occurredAt).toLocaleString()} — {e.gate.replace(/_/g, ' ')} level{' '}
+                {e.level} ({e.rung.replace(/_/g, ' ')}, {e.trigger}) —{' '}
                 {e.notifiedOk ? `notified ${e.notifiedContact}` : 'no active holder to notify'}
               </li>
             ))}

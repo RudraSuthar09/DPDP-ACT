@@ -23,10 +23,27 @@ import { join } from 'node:path';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 const RESOLUTION_LIB = join(REPO_ROOT, 'frontend', 'src', 'lib', 'customer-resolution.ts');
-const BUILDER_PAGE = join(REPO_ROOT, 'frontend', 'src', 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx');
+const BUILDER_PAGE = join(
+  REPO_ROOT,
+  'frontend',
+  'src',
+  'app',
+  '(app)',
+  'consent',
+  'forms',
+  '[id]',
+  'page.tsx',
+);
 const FORMS_DTO = join(REPO_ROOT, 'backend', 'src', 'modules', 'consent', 'consent-forms.dto.ts');
 const RECORD_DTO = join(REPO_ROOT, 'backend', 'src', 'modules', 'consent', 'dto.ts');
-const FORMS_CONTROLLER = join(REPO_ROOT, 'backend', 'src', 'modules', 'consent', 'consent-forms.controller.ts');
+const FORMS_CONTROLLER = join(
+  REPO_ROOT,
+  'backend',
+  'src',
+  'modules',
+  'consent',
+  'consent-forms.controller.ts',
+);
 const FORM_WIDGET = join(REPO_ROOT, 'sdk', 'src', 'form-widget.ts');
 const SHARED_CONSENT = join(REPO_ROOT, 'shared', 'src', 'consent.ts');
 
@@ -36,7 +53,14 @@ function codeOnly(src: string): string {
 
 describe('Consent Form Builder simplification — Customer Data Source / staff-assisted consent removed', () => {
   it('checks real files (not vacuous)', () => {
-    for (const f of [RESOLUTION_LIB, BUILDER_PAGE, FORMS_DTO, RECORD_DTO, FORMS_CONTROLLER, SHARED_CONSENT]) {
+    for (const f of [
+      RESOLUTION_LIB,
+      BUILDER_PAGE,
+      FORMS_DTO,
+      RECORD_DTO,
+      FORMS_CONTROLLER,
+      SHARED_CONSENT,
+    ]) {
       expect(existsSync(f)).toBe(true);
     }
   });
@@ -64,8 +88,16 @@ describe('Consent Form Builder simplification — Customer Data Source / staff-a
       'setFormSource',
       'sourceId',
     ]) {
-      expect({ file: 'dto', forbidden, hit: dto.includes(forbidden) }).toEqual({ file: 'dto', forbidden, hit: false });
-      expect({ file: 'controller', forbidden, hit: controller.includes(forbidden) }).toEqual({ file: 'controller', forbidden, hit: false });
+      expect({ file: 'dto', forbidden, hit: dto.includes(forbidden) }).toEqual({
+        file: 'dto',
+        forbidden,
+        hit: false,
+      });
+      expect({ file: 'controller', forbidden, hit: controller.includes(forbidden) }).toEqual({
+        file: 'controller',
+        forbidden,
+        hit: false,
+      });
     }
   });
 
@@ -77,21 +109,26 @@ describe('Consent Form Builder simplification — Customer Data Source / staff-a
     // simplification types stay gone, and the list is closed.
     expect(shared).toContain(`CONSENT_FORM_FIELD_TYPES = ['text', 'file', 'pdf', 'excel']`);
     for (const removed of ['number', 'date', 'document_upload', 'signature', 'checkbox']) {
-      expect({ removed, present: shared.includes(`'${removed}'`) }).toEqual({ removed, present: false });
+      expect({ removed, present: shared.includes(`'${removed}'`) }).toEqual({
+        removed,
+        present: false,
+      });
     }
   });
 
   it('the consent-forms controller route list is exact — no /source route, field CRUD present', () => {
     const code = codeOnly(readFileSync(FORMS_CONTROLLER, 'utf8'));
-    const routes = Array.from(code.matchAll(/@(Get|Post|Put|Patch|Delete)\(([^)]*)\)/g)).map((m) => `${m[1]} ${m[2]}`);
+    const routes = Array.from(code.matchAll(/@(Get|Post|Put|Patch|Delete)\(([^)]*)\)/g)).map(
+      (m) => `${m[1]} ${m[2]}`,
+    );
     expect(routes.length).toBeGreaterThan(0);
     expect(routes).toEqual([
-      "Get ",
+      'Get ',
       // Hotel / CA starter presets (create a reviewed, inactive form).
       "Get 'presets'",
       "Post 'presets/:key'",
       "Get ':id'",
-      "Post ",
+      'Post ',
       "Put ':id'",
       "Patch ':id/active'",
       "Post ':id/customer-fields'",
@@ -140,8 +177,17 @@ describe('Consent Form Builder simplification — Customer Data Source / staff-a
       // language / captureChannel / consentRefId (1737005800000) are capture
       // METADATA stamped on the event — not customer field values.
       new Set([
-        'customerId', 'purposeId', 'status', 'noticeVersionId', 'occurredAt', 'source', 'evidenceHash', 'idempotencyKey',
-        'language', 'captureChannel', 'consentRefId',
+        'customerId',
+        'purposeId',
+        'status',
+        'noticeVersionId',
+        'occurredAt',
+        'source',
+        'evidenceHash',
+        'idempotencyKey',
+        'language',
+        'captureChannel',
+        'consentRefId',
       ]),
     );
   });

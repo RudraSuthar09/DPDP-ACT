@@ -11,7 +11,8 @@ import { apiFetch } from './api';
  * assertCapability) is the actual security boundary, never this hook.
  */
 
-export type FeatureKey = 'saas' | 'enterprise' | 'enterpriseGateway' | 'databaseConnectors' | 'localConnectors';
+export type FeatureKey =
+  'saas' | 'enterprise' | 'enterpriseGateway' | 'databaseConnectors' | 'localConnectors';
 
 export interface Capabilities {
   plan: 'saas' | 'enterprise';
@@ -53,7 +54,8 @@ export function useCapabilities(): CapabilitiesState {
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load capabilities.');
+        if (!cancelled)
+          setError(err instanceof Error ? err.message : 'Failed to load capabilities.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

@@ -126,7 +126,10 @@ export default function SystemDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/inventory/systems/${id}`, { method: 'DELETE', body: { reason: reason.trim() } });
+      await apiFetch(`/inventory/systems/${id}`, {
+        method: 'DELETE',
+        body: { reason: reason.trim() },
+      });
       showToast('System removed.');
       await load();
     } catch (err) {
@@ -146,17 +149,27 @@ export default function SystemDetailPage() {
   return (
     <div>
       <p className="muted" style={{ marginBottom: 4 }}>
-        <a href="#" onClick={(e) => { e.preventDefault(); router.push('/inventory/systems'); }}>
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            router.push('/inventory/systems');
+          }}
+        >
           ← Back to Systems &amp; assets
         </a>
       </p>
       <h1>{current.name}</h1>
-      <span className={`badge ${system.status === 'active' ? 'success' : 'denied'}`}>{system.status}</span>
+      <span className={`badge ${system.status === 'active' ? 'success' : 'denied'}`}>
+        {system.status}
+      </span>
 
       {system.status === 'tombstoned' && (
         <div className="notice" style={{ marginTop: 12 }}>
-          Tombstoned{system.tombstonedAt ? ` on ${new Date(system.tombstonedAt).toLocaleString()}` : ''}
-          {system.tombstoneReason ? ` — ${system.tombstoneReason}` : ''}. Never deleted, no longer editable.
+          Tombstoned
+          {system.tombstonedAt ? ` on ${new Date(system.tombstonedAt).toLocaleString()}` : ''}
+          {system.tombstoneReason ? ` — ${system.tombstoneReason}` : ''}. Never deleted, no longer
+          editable.
         </div>
       )}
 
@@ -174,7 +187,10 @@ export default function SystemDetailPage() {
         ) : (
           <>
             <label>Name</label>
-            <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+            <input
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            />
             <label>Type</label>
             <input
               value={form.systemType}
@@ -201,7 +217,12 @@ export default function SystemDetailPage() {
               <button type="button" disabled={busy} onClick={() => setEditing(false)}>
                 Cancel
               </button>
-              <button className="primary" type="button" disabled={busy || !canAdd} onClick={() => void onSaveEdit()}>
+              <button
+                className="primary"
+                type="button"
+                disabled={busy || !canAdd}
+                onClick={() => void onSaveEdit()}
+              >
                 {busy ? 'Saving…' : 'Save (new version)'}
               </button>
             </div>

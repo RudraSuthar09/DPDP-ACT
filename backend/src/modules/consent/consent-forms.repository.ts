@@ -155,14 +155,22 @@ export class ConsentFormsRepository {
 
   getForm(formId: string): Promise<ConsentFormRow | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<ConsentFormRow>('SELECT * FROM consent_forms WHERE id = $1', [formId]);
+      const { rows } = await client.query<ConsentFormRow>(
+        'SELECT * FROM consent_forms WHERE id = $1',
+        [formId],
+      );
       return rows[0] ?? null;
     });
   }
 
   updateForm(
     formId: string,
-    input: { name: string; description: string | null; noticeText: string | null; retentionMonths: number | null },
+    input: {
+      name: string;
+      description: string | null;
+      noticeText: string | null;
+      retentionMonths: number | null;
+    },
   ): Promise<ConsentFormRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<ConsentFormRow>(
@@ -183,7 +191,11 @@ export class ConsentFormsRepository {
     });
   }
 
-  listForms(): Promise<Array<ConsentFormRow & { row_count: number; active_row_count: number; submission_count: number }>> {
+  listForms(): Promise<
+    Array<
+      ConsentFormRow & { row_count: number; active_row_count: number; submission_count: number }
+    >
+  > {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query(
         `SELECT f.*,
@@ -193,7 +205,9 @@ export class ConsentFormsRepository {
            FROM consent_forms f
           ORDER BY f.updated_at DESC`,
       );
-      return rows as Array<ConsentFormRow & { row_count: number; active_row_count: number; submission_count: number }>;
+      return rows as Array<
+        ConsentFormRow & { row_count: number; active_row_count: number; submission_count: number }
+      >;
     });
   }
 
@@ -201,7 +215,11 @@ export class ConsentFormsRepository {
     return this.db.withTenant(async (client) => this.listRowsInClient(client, formId, activeOnly));
   }
 
-  private async listRowsInClient(client: PoolClient, formId: string, activeOnly: boolean): Promise<FormRow[]> {
+  private async listRowsInClient(
+    client: PoolClient,
+    formId: string,
+    activeOnly: boolean,
+  ): Promise<FormRow[]> {
     const { rows } = await client.query<FormRow>(
       `SELECT r.id, r.form_id, r.consent_purpose_id, r.notice_version_id, r.label, r.notice_text,
               r.inventory_entry_id, r.active, r.display_order, r.status,
@@ -274,8 +292,15 @@ export class ConsentFormsRepository {
          VALUES ($1, $2, $3, $4, false, false, $5, $6, $7, $8, $9)
          RETURNING id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes, purpose_row_id`,
         [
-          input.formId, input.label, input.fieldType, input.required,
-          input.displayOrder, input.description, input.allowedFileKinds, input.maxFileBytes, input.purposeRowId,
+          input.formId,
+          input.label,
+          input.fieldType,
+          input.required,
+          input.displayOrder,
+          input.description,
+          input.allowedFileKinds,
+          input.maxFileBytes,
+          input.purposeRowId,
         ],
       );
       return rows[0]!;
@@ -302,8 +327,14 @@ export class ConsentFormsRepository {
           WHERE id = $1 AND status = 'active'
           RETURNING id, form_id, label, field_type, required, is_identifier, is_customer_name, display_order, status, description, allowed_file_kinds, max_file_bytes, purpose_row_id`,
         [
-          fieldId, input.label, input.fieldType, input.required, input.purposeRowId,
-          input.description, input.allowedFileKinds, input.maxFileBytes,
+          fieldId,
+          input.label,
+          input.fieldType,
+          input.required,
+          input.purposeRowId,
+          input.description,
+          input.allowedFileKinds,
+          input.maxFileBytes,
         ],
       );
       return rows[0] ?? null;
@@ -379,8 +410,15 @@ export class ConsentFormsRepository {
                 legal_basis = $6, purpose_key = $7, statutory_hold_reason = $8, retention_months = $9, updated_at = now()
           WHERE id = $1 AND status = 'active'`,
         [
-          rowId, input.label, input.noticeText, input.noticeVersionId, input.inventoryEntryId,
-          input.legalBasis, input.purposeKey, input.statutoryHoldReason, input.retentionMonths,
+          rowId,
+          input.label,
+          input.noticeText,
+          input.noticeVersionId,
+          input.inventoryEntryId,
+          input.legalBasis,
+          input.purposeKey,
+          input.statutoryHoldReason,
+          input.retentionMonths,
         ],
       );
       if (!rowCount) return null;
@@ -466,7 +504,15 @@ export class ConsentFormsRepository {
         `INSERT INTO consent_form_submissions
            (form_id, subject_ref, channel, consent_ref_id, capture_channel, language, local_reference)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-        [input.formId, input.subjectRef, input.channel, input.consentRefId, input.captureChannel, input.language, input.localReference],
+        [
+          input.formId,
+          input.subjectRef,
+          input.channel,
+          input.consentRefId,
+          input.captureChannel,
+          input.language,
+          input.localReference,
+        ],
       );
       const submission = rows[0]!;
       for (const a of input.answers) {
@@ -474,14 +520,23 @@ export class ConsentFormsRepository {
           `INSERT INTO consent_form_submission_answers
              (submission_id, consent_purpose_id, granted, consent_event_id, notice_version_id, legal_basis)
            VALUES ($1, $2, $3, $4, $5, $6)`,
-          [submission.id, a.consentPurposeId, a.granted, a.consentEventId, a.noticeVersionId, a.legalBasis],
+          [
+            submission.id,
+            a.consentPurposeId,
+            a.granted,
+            a.consentEventId,
+            a.noticeVersionId,
+            a.legalBasis,
+          ],
         );
       }
       return submission;
     });
   }
 
-  listSubmissions(formId: string): Promise<Array<FormSubmissionRow & { answers: FormSubmissionAnswerRow[] }>> {
+  listSubmissions(
+    formId: string,
+  ): Promise<Array<FormSubmissionRow & { answers: FormSubmissionAnswerRow[] }>> {
     return this.db.withTenant(async (client) => {
       const { rows: submissions } = await client.query<FormSubmissionRow>(
         `SELECT * FROM consent_form_submissions WHERE form_id = $1 ORDER BY submitted_at DESC`,
@@ -509,21 +564,19 @@ export class ConsentFormsRepository {
     });
   }
 
-
-
-
   /** Every currently-active form's id — the worker-side sync sweep's outer
    *  loop (it has no HTTP request to key off; it just needs "every template
    *  this tenant currently has"). */
   listActiveFormIds(): Promise<string[]> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<{ id: string }>(`SELECT id FROM consent_forms WHERE is_active = true`);
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM consent_forms WHERE is_active = true`,
+      );
       return rows.map((r) => r.id);
     });
   }
 
   // --- submissions export ---------------------------------------------------
-
 
   /**
    * Records that an upload field produced a file. METADATA ONLY — label, the
@@ -551,8 +604,14 @@ export class ConsentFormsRepository {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (submission_id, field_id) DO NOTHING`,
         [
-          input.submissionId, input.formId, input.fieldId, input.fieldLabel,
-          input.filename, input.byteSize, input.contentType, input.storageRootId,
+          input.submissionId,
+          input.formId,
+          input.fieldId,
+          input.fieldLabel,
+          input.filename,
+          input.byteSize,
+          input.contentType,
+          input.storageRootId,
         ],
       );
     });
@@ -575,7 +634,10 @@ export class ConsentFormsRepository {
   /** Is this consent_ref_id already taken in this tenant? (Generation retries on a clash.) */
   consentRefExists(consentRefId: string): Promise<boolean> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query('SELECT 1 FROM consent_form_submissions WHERE consent_ref_id = $1 LIMIT 1', [consentRefId]);
+      const { rows } = await client.query(
+        'SELECT 1 FROM consent_form_submissions WHERE consent_ref_id = $1 LIMIT 1',
+        [consentRefId],
+      );
       return rows.length > 0;
     });
   }
@@ -595,7 +657,10 @@ export class ConsentFormsRepository {
   /** Does this person have any form submission (so the vault may hold records)? */
   hasSubmissionsForSubject(subjectRef: string): Promise<boolean> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query('SELECT 1 FROM consent_form_submissions WHERE subject_ref = $1 LIMIT 1', [subjectRef]);
+      const { rows } = await client.query(
+        'SELECT 1 FROM consent_form_submissions WHERE subject_ref = $1 LIMIT 1',
+        [subjectRef],
+      );
       return rows.length > 0;
     });
   }
@@ -604,7 +669,8 @@ export class ConsentFormsRepository {
    *  code) points at. A local reference can be reused, so several may match. */
   subjectRefsFor(by: 'consent_ref' | 'local_reference', value: string): Promise<string[]> {
     return this.db.withTenant(async (client) => {
-      const where = by === 'consent_ref' ? 'consent_ref_id = $1' : 'lower(local_reference) = lower($1)';
+      const where =
+        by === 'consent_ref' ? 'consent_ref_id = $1' : 'lower(local_reference) = lower($1)';
       const { rows } = await client.query<{ subject_ref: string }>(
         `SELECT subject_ref FROM consent_form_submissions WHERE ${where}
           GROUP BY subject_ref ORDER BY max(submitted_at) DESC LIMIT 5`,

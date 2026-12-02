@@ -27,8 +27,12 @@ export interface GatewayFileRef {
 }
 
 export function encodeGatewayFileHint(ref: GatewayFileRef): string {
-  const hint = PREFIX + JSON.stringify({ src: ref.src, dir: ref.dir, file: ref.file, size: ref.size });
-  if (hint.length > MAX_HINT) throw new Error(`"${ref.file}" is in too deep a folder to record (the location is longer than ${MAX_HINT} characters).`);
+  const hint =
+    PREFIX + JSON.stringify({ src: ref.src, dir: ref.dir, file: ref.file, size: ref.size });
+  if (hint.length > MAX_HINT)
+    throw new Error(
+      `"${ref.file}" is in too deep a folder to record (the location is longer than ${MAX_HINT} characters).`,
+    );
   return hint;
 }
 
@@ -36,8 +40,15 @@ export function decodeGatewayFileHint(hint: string | null | undefined): GatewayF
   if (!hint || !hint.startsWith(PREFIX)) return null;
   try {
     const v = JSON.parse(hint.slice(PREFIX.length)) as Record<string, unknown>;
-    if (typeof v.src !== 'string' || typeof v.file !== 'string' || !Array.isArray(v.dir) || !v.dir.every((d) => typeof d === 'string')) return null;
-    const size = typeof v.size === 'number' && Number.isFinite(v.size) && v.size >= 0 ? v.size : null;
+    if (
+      typeof v.src !== 'string' ||
+      typeof v.file !== 'string' ||
+      !Array.isArray(v.dir) ||
+      !v.dir.every((d) => typeof d === 'string')
+    )
+      return null;
+    const size =
+      typeof v.size === 'number' && Number.isFinite(v.size) && v.size >= 0 ? v.size : null;
     return { src: v.src, dir: v.dir as string[], file: v.file, size };
   } catch {
     return null;
@@ -71,7 +82,12 @@ export function formatLocation(ref: Pick<GatewayFileRef, 'dir'>): string {
 
 /** A source the picker may browse: an authorized Gateway FOLDER source, i.e.
  *  Gateway-connected, active, file-shaped, and not itself a picked file. */
-export function isGatewayFolderSource(s: { status: string; dataAccessMode: string; sourceKind: string; connectionHint?: string | null }): boolean {
+export function isGatewayFolderSource(s: {
+  status: string;
+  dataAccessMode: string;
+  sourceKind: string;
+  connectionHint?: string | null;
+}): boolean {
   return (
     s.status === 'active' &&
     s.dataAccessMode === 'gateway_connected' &&

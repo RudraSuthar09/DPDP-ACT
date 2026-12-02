@@ -114,7 +114,9 @@ export class NotificationDispatcher {
     private readonly config: ConfigService,
     private readonly deliveries: NotificationDeliveriesRepository,
   ) {
-    this.genericTransport = (config.get<string>('NOTIFY_TRANSPORT') ?? 'console').trim().toLowerCase();
+    this.genericTransport = (config.get<string>('NOTIFY_TRANSPORT') ?? 'console')
+      .trim()
+      .toLowerCase();
     this.httpEndpoint = config.get<string>('NOTIFY_HTTP_ENDPOINT');
 
     this.postmarkApiKey = nonEmpty(config.get<string>('POSTMARK_API_KEY'));
@@ -145,7 +147,12 @@ export class NotificationDispatcher {
     const email: ChannelStatus =
       this.postmarkApiKey && this.postmarkFromEmail
         ? { channel: 'email', configured: true, provider: 'postmark' }
-        : { channel: 'email', configured: false, provider: 'postmark', fallback: this.genericTransport };
+        : {
+            channel: 'email',
+            configured: false,
+            provider: 'postmark',
+            fallback: this.genericTransport,
+          };
     const sms: ChannelStatus =
       this.msg91AuthKey && this.msg91SenderId
         ? { channel: 'sms', configured: true, provider: 'msg91' }
@@ -218,7 +225,10 @@ export class NotificationDispatcher {
         }),
         signal: controller.signal,
       });
-      const payload = (await res.json().catch(() => null)) as { ErrorCode?: number; Message?: string } | null;
+      const payload = (await res.json().catch(() => null)) as {
+        ErrorCode?: number;
+        Message?: string;
+      } | null;
       if (!res.ok || (payload?.ErrorCode && payload.ErrorCode !== 0)) {
         return {
           delivered: false,
@@ -270,7 +280,10 @@ export class NotificationDispatcher {
         }),
         signal: controller.signal,
       });
-      const payload = (await res.json().catch(() => null)) as { type?: string; message?: string } | null;
+      const payload = (await res.json().catch(() => null)) as {
+        type?: string;
+        message?: string;
+      } | null;
       if (!res.ok || payload?.type === 'error') {
         return {
           delivered: false,
@@ -316,7 +329,9 @@ export class NotificationDispatcher {
   }
 
   private isProduction(): boolean {
-    return (this.config.get<string>('NODE_ENV') ?? 'development').trim().toLowerCase() === 'production';
+    return (
+      (this.config.get<string>('NODE_ENV') ?? 'development').trim().toLowerCase() === 'production'
+    );
   }
 
   private async sendHttp(message: NotificationMessage): Promise<NotificationResult> {

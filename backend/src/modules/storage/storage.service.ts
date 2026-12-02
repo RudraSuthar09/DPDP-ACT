@@ -1,11 +1,27 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { StorageFolder, StorageMapping, StorageModuleKey, StorageRoot } from '@dpdp/shared';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { AuditContextService } from '../audit/audit-context.service';
 import { GatewayService } from '../gateway/gateway.service';
 import { CapabilityService } from '../capability/capability.service';
-import { StorageRepository, type StorageFolderRow, type StorageMappingRow, type StorageRootRow } from './storage.repository';
-import { assertAbsoluteEnterprisePath, type CreateStorageFolderInput, type CreateStorageRootInput, type UpdateStorageRootInput, type UpsertStorageMappingInput } from './storage.dto';
+import {
+  StorageRepository,
+  type StorageFolderRow,
+  type StorageMappingRow,
+  type StorageRootRow,
+} from './storage.repository';
+import {
+  assertAbsoluteEnterprisePath,
+  type CreateStorageFolderInput,
+  type CreateStorageRootInput,
+  type UpdateStorageRootInput,
+  type UpsertStorageMappingInput,
+} from './storage.dto';
 import { verifyServerPathWritable } from '../storage-sync/server-storage-fs';
 
 /**
@@ -54,7 +70,9 @@ export class StorageService {
       const devices = await this.gateway.listDevices();
       const device = devices.find((d) => d.id === input.gatewayDeviceId);
       if (!device || device.status !== 'active') {
-        throw new NotFoundException('Gateway device not found, not active, or not enrolled to this tenant.');
+        throw new NotFoundException(
+          'Gateway device not found, not active, or not enrolled to this tenant.',
+        );
       }
     }
     const row = await this.repo.createRoot({
@@ -88,7 +106,9 @@ export class StorageService {
     const before = await this.repo.findRoot(id);
     if (before?.provider === 'server') {
       if (!input.rootPath) {
-        throw new BadRequestException('rootPath cannot be cleared for a "server" storage root — the worker needs it to synchronize.');
+        throw new BadRequestException(
+          'rootPath cannot be cleared for a "server" storage root — the worker needs it to synchronize.',
+        );
       }
       // Same guard as parseCreateStorageRoot — updateRoot's DTO doesn't know
       // the provider (it can't be changed after creation), so this is the
@@ -113,7 +133,9 @@ export class StorageService {
       throw new NotFoundException('Storage root not found or already removed.');
     }
     if (await this.repo.hasActiveFoldersForRoot(id)) {
-      throw new ConflictException('This storage root still has folders. Remove or reassign them first.');
+      throw new ConflictException(
+        'This storage root still has folders. Remove or reassign them first.',
+      );
     }
     const row = await this.repo.tombstoneRoot(id, reason, this.tenantContext.getOrThrow().userId);
     if (!row) throw new NotFoundException('Storage root not found or already removed.');
@@ -184,7 +206,10 @@ export class StorageService {
     const row = await this.repo.findRoot(id);
     if (!row) throw new NotFoundException('Storage root not found.');
     if (row.provider !== 'server') {
-      return { available: false, reason: `Verification only applies to a "server" storage root (this one is "${row.provider}").` };
+      return {
+        available: false,
+        reason: `Verification only applies to a "server" storage root (this one is "${row.provider}").`,
+      };
     }
     if (!row.root_path) {
       return { available: false, reason: 'No path is configured yet.' };
@@ -203,7 +228,8 @@ export class StorageService {
   async createFolder(input: CreateStorageFolderInput): Promise<StorageFolder> {
     const ctx = this.tenantContext.getOrThrow();
     const root = await this.repo.findRoot(input.storageRootId);
-    if (!root || root.status !== 'active') throw new NotFoundException('Storage root not found or has been removed.');
+    if (!root || root.status !== 'active')
+      throw new NotFoundException('Storage root not found or has been removed.');
     if (input.parentFolderId) {
       const parent = await this.repo.findFolder(input.parentFolderId);
       if (!parent || parent.status !== 'active' || parent.storage_root_id !== input.storageRootId) {
@@ -244,7 +270,9 @@ export class StorageService {
       throw new ConflictException('This folder still has subfolders. Remove them first.');
     }
     if (await this.repo.hasActiveMappings(id)) {
-      throw new ConflictException('This folder is still mapped to a DPDP module. Remove or repoint the mapping first.');
+      throw new ConflictException(
+        'This folder is still mapped to a DPDP module. Remove or repoint the mapping first.',
+      );
     }
     const row = await this.repo.tombstoneFolder(id, reason, this.tenantContext.getOrThrow().userId);
     if (!row) throw new NotFoundException('Folder not found or already removed.');
@@ -269,7 +297,8 @@ export class StorageService {
   async setMapping(input: UpsertStorageMappingInput): Promise<StorageMapping> {
     const ctx = this.tenantContext.getOrThrow();
     const folder = await this.repo.findFolder(input.folderId);
-    if (!folder || folder.status !== 'active') throw new NotFoundException('Folder not found or has been removed.');
+    if (!folder || folder.status !== 'active')
+      throw new NotFoundException('Folder not found or has been removed.');
     const before = await this.repo.findMapping(input.moduleKey, input.entityId);
     const row = await this.repo.upsertMapping({
       moduleKey: input.moduleKey,

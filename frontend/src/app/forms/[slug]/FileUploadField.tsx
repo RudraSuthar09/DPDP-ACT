@@ -34,7 +34,8 @@ const MESSAGES: Record<UploadRejectionReason, (ctx: { kinds: string; limit: stri
   TOO_LARGE: ({ limit }) => `That file is too large. The most this question accepts is ${limit}.`,
   EMPTY: () => 'That file appears to be empty. Please choose it again.',
   TYPE_NOT_ALLOWED: ({ kinds }) => `This question accepts ${kinds} only.`,
-  TYPE_UNRECOGNISED: ({ kinds }) => `That does not look like ${kinds}. Please choose a different file.`,
+  TYPE_UNRECOGNISED: ({ kinds }) =>
+    `That does not look like ${kinds}. Please choose a different file.`,
 };
 
 export function FileUploadField({
@@ -133,7 +134,13 @@ export function FileUploadField({
       {file && (
         <div
           className="panel"
-          style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8, padding: '8px 10px' }}
+          style={{
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            marginTop: 8,
+            padding: '8px 10px',
+          }}
         >
           <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
             {file.name}

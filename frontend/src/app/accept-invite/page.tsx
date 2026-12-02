@@ -66,7 +66,9 @@ function AcceptInviteForm() {
 
         {!accepted && (
           <>
-            <p className="muted">You&apos;ve been invited to join a workspace. Set your name and a password.</p>
+            <p className="muted">
+              You&apos;ve been invited to join a workspace. Set your name and a password.
+            </p>
             <form onSubmit={onSubmit}>
               <label>Your name</label>
               <input value={fullName} onChange={(e) => setFullName(e.target.value)} required />

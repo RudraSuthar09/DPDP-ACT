@@ -1,6 +1,14 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, B_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  B_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * Submission delivery queue (1737005000000_submission-delivery-queue.sql) —
@@ -35,7 +43,10 @@ describe('consent_form_submission_deliveries — tenant isolation + atomic claim
 
   async function createForm(tenantId: string, name: string): Promise<string> {
     return asTenant(pool, tenantId, async (c) => {
-      const { rows } = await c.query<{ id: string }>(`INSERT INTO consent_forms (name, status) VALUES ($1, 'published') RETURNING id`, [name]);
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO consent_forms (name, status) VALUES ($1, 'published') RETURNING id`,
+        [name],
+      );
       return rows[0]!.id;
     });
   }
@@ -50,7 +61,11 @@ describe('consent_form_submission_deliveries — tenant isolation + atomic claim
     });
   }
 
-  async function stageDelivery(tenantId: string, submissionId: string, formId: string): Promise<string> {
+  async function stageDelivery(
+    tenantId: string,
+    submissionId: string,
+    formId: string,
+  ): Promise<string> {
     return asTenant(pool, tenantId, async (c) => {
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO consent_form_submission_deliveries (submission_id, form_id, payload_ciphertext, payload_iv, payload_auth_tag)
@@ -72,7 +87,13 @@ describe('consent_form_submission_deliveries — tenant isolation + atomic claim
         [deliveryId],
       ),
     );
-    expect(rows[0]).toMatchObject({ status: 'pending', attempt_count: 0, claimed_at: null, delivered_at: null, failed_at: null });
+    expect(rows[0]).toMatchObject({
+      status: 'pending',
+      attempt_count: 0,
+      claimed_at: null,
+      delivered_at: null,
+      failed_at: null,
+    });
   });
 
   it('rejects a status outside pending|delivering|delivered|failed', async () => {
@@ -123,7 +144,10 @@ describe('consent_form_submission_deliveries — tenant isolation + atomic claim
     expect(claimAttempt.rows).toHaveLength(0);
 
     const stillPending = await asTenant(pool, A.id, (c) =>
-      c.query<{ status: string }>(`SELECT status FROM consent_form_submission_deliveries WHERE id = $1`, [deliveryId]),
+      c.query<{ status: string }>(
+        `SELECT status FROM consent_form_submission_deliveries WHERE id = $1`,
+        [deliveryId],
+      ),
     );
     expect(stillPending.rows[0]!.status).toBe('pending');
   });
@@ -163,7 +187,9 @@ describe('consent_form_submission_deliveries — tenant isolation + atomic claim
     const deliveryId = await stageDelivery(A.id, submissionId, formId);
 
     await asTenant(pool, A.id, (c) =>
-      c.query(`UPDATE consent_form_submission_deliveries SET status = 'delivering' WHERE id = $1`, [deliveryId]),
+      c.query(`UPDATE consent_form_submission_deliveries SET status = 'delivering' WHERE id = $1`, [
+        deliveryId,
+      ]),
     );
     await asTenant(pool, A.id, (c) =>
       c.query(
@@ -176,10 +202,16 @@ describe('consent_form_submission_deliveries — tenant isolation + atomic claim
     );
 
     const { rows } = await asTenant(pool, A.id, (c) =>
-      c.query(`SELECT status, payload_ciphertext, payload_iv, payload_auth_tag FROM consent_form_submission_deliveries WHERE id = $1`, [
-        deliveryId,
-      ]),
+      c.query(
+        `SELECT status, payload_ciphertext, payload_iv, payload_auth_tag FROM consent_form_submission_deliveries WHERE id = $1`,
+        [deliveryId],
+      ),
     );
-    expect(rows[0]).toMatchObject({ status: 'delivered', payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
+    expect(rows[0]).toMatchObject({
+      status: 'delivered',
+      payload_ciphertext: null,
+      payload_iv: null,
+      payload_auth_tag: null,
+    });
   });
 });

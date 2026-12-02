@@ -44,14 +44,16 @@ describe('Phase 3G-2.5 — parseSetEndpoint: a plain http(s) URL, never a creden
   });
 
   it('rejects a URL with embedded credentials (userinfo) — never smuggle a password here', () => {
-    expect(() => parseSetEndpoint({ endpoint: 'http://user:pass@192.168.1.50:7071' })).toThrow(BadRequestException);
+    expect(() => parseSetEndpoint({ endpoint: 'http://user:pass@192.168.1.50:7071' })).toThrow(
+      BadRequestException,
+    );
   });
 
   it('rejects the shared forbidden-secret-field list on this endpoint too', () => {
     for (const field of ['password', 'privateKey', 'token', 'secret']) {
-      expect(() => parseSetEndpoint({ endpoint: 'http://192.168.1.50:7071', [field]: 'x' })).toThrow(
-        BadRequestException,
-      );
+      expect(() =>
+        parseSetEndpoint({ endpoint: 'http://192.168.1.50:7071', [field]: 'x' }),
+      ).toThrow(BadRequestException);
     }
   });
 

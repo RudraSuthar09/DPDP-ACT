@@ -28,18 +28,24 @@ export function parseAuthorizeFolder(body: unknown): GatewayAuthorizeFolderReque
   const obj = body as Record<string, unknown>;
 
   const access = obj['access'];
-  if (typeof access !== 'string' || !(GATEWAY_FOLDER_ACCESS as readonly string[]).includes(access)) {
+  if (
+    typeof access !== 'string' ||
+    !(GATEWAY_FOLDER_ACCESS as readonly string[]).includes(access)
+  ) {
     throw new BadRequestException(`access must be one of: ${GATEWAY_FOLDER_ACCESS.join(', ')}.`);
   }
 
   const raw = obj['label'];
-  if (typeof raw !== 'string') throw new BadRequestException('label is required and must be a string.');
+  if (typeof raw !== 'string')
+    throw new BadRequestException('label is required and must be a string.');
   const label = raw.trim();
   if (label.length < 1 || label.length > MAX_LABEL) {
     throw new BadRequestException(`label must be between 1 and ${MAX_LABEL} characters.`);
   }
   if (looksLikeAPath(label)) {
-    throw new BadRequestException('label must be a folder name, not a path. The folder\'s location stays on the Gateway computer.');
+    throw new BadRequestException(
+      "label must be a folder name, not a path. The folder's location stays on the Gateway computer.",
+    );
   }
 
   return { label, access: access as GatewayFolderAccess };
@@ -67,7 +73,8 @@ export function parseRevokeFolder(body: unknown): GatewayRevokeFolderRequest {
     throw new BadRequestException('Request body must be a JSON object.');
   }
   const raw = (body as Record<string, unknown>)['label'];
-  if (typeof raw !== 'string') throw new BadRequestException('label is required and must be a string.');
+  if (typeof raw !== 'string')
+    throw new BadRequestException('label is required and must be a string.');
   const label = raw.trim();
   if (label.length < 1 || label.length > MAX_LABEL) {
     throw new BadRequestException(`label must be between 1 and ${MAX_LABEL} characters.`);

@@ -77,8 +77,8 @@ export default function AdminLicensesPage() {
     <div>
       <h1>Licence management</h1>
       <p className="muted" style={{ marginTop: 0 }}>
-        Review, approve or reject licence requests. A customer activates an approved key in Settings →
-        Installation &amp; licensing; full keys are never stored or shown again after issuance.
+        Review, approve or reject licence requests. A customer activates an approved key in Settings
+        → Installation &amp; licensing; full keys are never stored or shown again after issuance.
       </p>
       {error && (
         <p role="alert" style={{ color: 'var(--color-danger, #b91c1c)' }}>
@@ -95,7 +95,11 @@ export default function AdminLicensesPage() {
             style={{ flex: '1 1 260px' }}
             data-testid="licenses-search"
           />
-          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} data-testid="licenses-filter">
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as typeof filter)}
+            data-testid="licenses-filter"
+          >
             {FILTERS.map((f) => (
               <option key={f.value} value={f.value}>
                 {f.label}
@@ -132,7 +136,10 @@ export default function AdminLicensesPage() {
                       <td>{DEPLOYMENT_LABEL[l.deploymentType] ?? l.deploymentType}</td>
                       <td className="mono">{l.licenseKeyPrefix}…</td>
                       <td>
-                        <span className={BUCKET_BADGE[bucket]} data-testid={`license-status-${l.id}`}>
+                        <span
+                          className={BUCKET_BADGE[bucket]}
+                          data-testid={`license-status-${l.id}`}
+                        >
                           {BUCKET_LABEL[bucket]}
                         </span>
                         {l.revokeReason && (
@@ -145,7 +152,11 @@ export default function AdminLicensesPage() {
                       <td>{fmtDate(l.expiresAt)}</td>
                       <td>
                         {bucket === 'pending_approval' ? (
-                          <LicenseDecisionButtons tenantId={l.tenantId} licenseId={l.id} onDone={load} />
+                          <LicenseDecisionButtons
+                            tenantId={l.tenantId}
+                            licenseId={l.id}
+                            onDone={load}
+                          />
                         ) : (
                           <span className="muted">—</span>
                         )}
@@ -155,7 +166,11 @@ export default function AdminLicensesPage() {
                 })}
               </tbody>
             </table>
-            {rows.length === 0 && <p className="muted" style={{ fontSize: '0.85rem' }}>No licences match.</p>}
+            {rows.length === 0 && (
+              <p className="muted" style={{ fontSize: '0.85rem' }}>
+                No licences match.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -163,10 +178,14 @@ export default function AdminLicensesPage() {
       <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Issue a licence</h2>
         <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
-          For a new entitlement or a lost key. Choose the customer; the key is shown once after issuing, and it
-          still needs your approval before it can be activated.
+          For a new entitlement or a lost key. Choose the customer; the key is shown once after
+          issuing, and it still needs your approval before it can be activated.
         </p>
-        <select value={issueFor} onChange={(e) => setIssueFor(e.target.value)} data-testid="issue-org-select">
+        <select
+          value={issueFor}
+          onChange={(e) => setIssueFor(e.target.value)}
+          data-testid="issue-org-select"
+        >
           <option value="">Choose an organisation…</option>
           {orgs.map((o) => (
             <option key={o.id} value={o.id}>
@@ -175,7 +194,13 @@ export default function AdminLicensesPage() {
             </option>
           ))}
         </select>
-        {issueOrg && <PlatformAdminLicensePanel tenantId={issueOrg.id} tenantName={issueOrg.name} onChanged={load} />}
+        {issueOrg && (
+          <PlatformAdminLicensePanel
+            tenantId={issueOrg.id}
+            tenantName={issueOrg.name}
+            onChanged={load}
+          />
+        )}
       </div>
     </div>
   );

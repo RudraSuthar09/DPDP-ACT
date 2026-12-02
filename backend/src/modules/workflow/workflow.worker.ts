@@ -116,7 +116,9 @@ export class WorkflowWorker implements OnApplicationBootstrap, OnModuleDestroy {
         const fired = await this.repo.markFired(client, workflowId, kind);
         if (fired) {
           await this.onDeadline(client, tenantId, workflowId, kind);
-          this.logger.log(`Deadline fired: ${kind}/${workflowId} (tenant ${tenantId.slice(0, 8)}…)`);
+          this.logger.log(
+            `Deadline fired: ${kind}/${workflowId} (tenant ${tenantId.slice(0, 8)}…)`,
+          );
         }
       });
     } catch (err) {

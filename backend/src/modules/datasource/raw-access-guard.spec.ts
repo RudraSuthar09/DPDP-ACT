@@ -49,7 +49,9 @@ const FORBIDDEN_ROUTE_FRAGMENTS = ['/rows', '/data', '/read', '/values', '/recor
 function moduleSourceFiles(): string[] {
   return readdirSync(MODULE_DIR)
     .map((name) => join(MODULE_DIR, name))
-    .filter((full) => statSync(full).isFile() && full.endsWith('.ts') && !full.endsWith('.spec.ts'));
+    .filter(
+      (full) => statSync(full).isFile() && full.endsWith('.ts') && !full.endsWith('.spec.ts'),
+    );
 }
 
 /**
@@ -61,7 +63,6 @@ function moduleSourceFiles(): string[] {
 function codeOnly(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 }
-
 
 describe('Phase 1 — data sources are metadata/config only; raw access fails closed', () => {
   const files = moduleSourceFiles();
@@ -95,9 +96,9 @@ describe('Phase 1 — data sources are metadata/config only; raw access fails cl
   it('the controller declares NO raw-data route', () => {
     const controller = readFileSync(join(MODULE_DIR, 'data-source.controller.ts'), 'utf8');
     // Collect the string literals in @Get/@Post/@Put/@Patch/@Delete decorators.
-    const routeLiterals = Array.from(controller.matchAll(/@(?:Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g)).map(
-      (m) => m[1] ?? '',
-    );
+    const routeLiterals = Array.from(
+      controller.matchAll(/@(?:Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g),
+    ).map((m) => m[1] ?? '');
     for (const route of routeLiterals) {
       for (const frag of FORBIDDEN_ROUTE_FRAGMENTS) {
         expect(route.includes(frag)).toBe(false);
@@ -107,7 +108,9 @@ describe('Phase 1 — data sources are metadata/config only; raw access fails cl
 
   it('the service exposes no method that could read source data', () => {
     // Every public method on the service, by name — none may look like a read.
-    const methodNames = Object.getOwnPropertyNames(DataSourceService.prototype).filter((n) => n !== 'constructor');
+    const methodNames = Object.getOwnPropertyNames(DataSourceService.prototype).filter(
+      (n) => n !== 'constructor',
+    );
     for (const name of methodNames) {
       for (const forbidden of FORBIDDEN_IDENTIFIERS) {
         expect(name.toLowerCase()).not.toContain(forbidden.toLowerCase());
@@ -132,7 +135,9 @@ describe('Phase 1 — data sources are metadata/config only; raw access fails cl
   });
 
   it('the repository exposes no method that could read source data', () => {
-    const methodNames = Object.getOwnPropertyNames(DataSourceRepository.prototype).filter((n) => n !== 'constructor');
+    const methodNames = Object.getOwnPropertyNames(DataSourceRepository.prototype).filter(
+      (n) => n !== 'constructor',
+    );
     for (const name of methodNames) {
       for (const forbidden of FORBIDDEN_IDENTIFIERS) {
         expect(name.toLowerCase()).not.toContain(forbidden.toLowerCase());

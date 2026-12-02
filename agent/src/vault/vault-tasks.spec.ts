@@ -42,7 +42,15 @@ function record(ref: string, subjectKey = ASHA): VaultSubmissionRecord {
         statutoryHoldReason: 'Guest register required by law.',
         fields: [
           { fieldId: 'f-name', label: 'Full name', textValue: 'Asha Verma' },
-          { fieldId: 'f-id', label: 'ID proof', file: { filename: 'id.png', contentBase64: PNG.toString('base64'), contentType: 'image/png' } },
+          {
+            fieldId: 'f-id',
+            label: 'ID proof',
+            file: {
+              filename: 'id.png',
+              contentBase64: PNG.toString('base64'),
+              contentType: 'image/png',
+            },
+          },
         ],
       },
       {
@@ -58,7 +66,15 @@ function record(ref: string, subjectKey = ASHA): VaultSubmissionRecord {
         statutoryHoldReason: null,
         fields: [
           { fieldId: 'f-pref', label: 'Preferred channel', textValue: 'WhatsApp' },
-          { fieldId: 'f-photo', label: 'Photo', file: { filename: 'me.png', contentBase64: PNG.toString('base64'), contentType: 'image/png' } },
+          {
+            fieldId: 'f-photo',
+            label: 'Photo',
+            file: {
+              filename: 'me.png',
+              contentBase64: PNG.toString('base64'),
+              contentType: 'image/png',
+            },
+          },
         ],
       },
     ],
@@ -76,9 +92,13 @@ const task = (over: Partial<VaultTask>): VaultTask => ({
   ...over,
 });
 
-const read = (root: string, ...p: string[]) => JSON.parse(readFileSync(path.join(root, ...p), 'utf8'));
+const read = (root: string, ...p: string[]) =>
+  JSON.parse(readFileSync(path.join(root, ...p), 'utf8'));
 const logLines = (root: string) =>
-  readFileSync(path.join(root, '01_consent_records', 'consent_events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  readFileSync(path.join(root, '01_consent_records', 'consent_events.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
 
 describe('vault withdrawal & erasure tasks', () => {
   let root: string;
@@ -90,22 +110,46 @@ describe('vault withdrawal & erasure tasks', () => {
   afterEach(() => rmSync(path.dirname(root), { recursive: true, force: true }));
 
   it('WITHDRAWAL erases only that CONSENT purpose and logs WITHDRAWN; the statutory record is untouched', async () => {
-    const out = await applyVaultTask(root, task({ kind: 'WITHDRAWAL', purposeId: P_MKT, consentEventId: 'event-9' }));
-    expect(out).toMatchObject({ status: 'COMPLETED', holdReason: null, retainUntil: null, recordsMatched: 1, purposesErased: 1, purposesHeld: 0, filesRemoved: 1 });
+    const out = await applyVaultTask(
+      root,
+      task({ kind: 'WITHDRAWAL', purposeId: P_MKT, consentEventId: 'event-9' }),
+    );
+    expect(out).toMatchObject({
+      status: 'COMPLETED',
+      holdReason: null,
+      retainUntil: null,
+      recordsMatched: 1,
+      purposesErased: 1,
+      purposesHeld: 0,
+      filesRemoved: 1,
+    });
 
     const mkt = read(root, '03_purpose_records', 'marketing_optin', 'CR-AAAA2345', 'record.json');
     expect(mkt.status).toBe('ERASED');
     expect(mkt.values).toEqual([]);
     expect(mkt.files[0].erasedAt).toBeTruthy();
     expect(mkt.files[0].sha256).toMatch(/^[0-9a-f]{64}$/); // the tombstone keeps the hash
-    expect(readdirSync(path.join(root, '03_purpose_records', 'marketing_optin', 'CR-AAAA2345'))).toEqual(['record.json']);
+    expect(
+      readdirSync(path.join(root, '03_purpose_records', 'marketing_optin', 'CR-AAAA2345')),
+    ).toEqual(['record.json']);
 
-    expect(read(root, '03_purpose_records', 'stay_billing', 'CR-AAAA2345', 'record.json').status).toBe('ACTIVE');
+    expect(
+      read(root, '03_purpose_records', 'stay_billing', 'CR-AAAA2345', 'record.json').status,
+    ).toBe('ACTIVE');
     // Another person's records are never touched.
-    expect(read(root, '03_purpose_records', 'marketing_optin', 'CR-BBBB2345', 'record.json').status).toBe('ACTIVE');
+    expect(
+      read(root, '03_purpose_records', 'marketing_optin', 'CR-BBBB2345', 'record.json').status,
+    ).toBe('ACTIVE');
 
     const withdrawn = logLines(root).filter((l) => l.status === 'WITHDRAWN');
-    expect(withdrawn).toEqual([expect.objectContaining({ type: 'CONSENT_EVENT', eventId: 'event-9', consentRefId: 'CR-AAAA2345', purposeKey: 'marketing_optin' })]);
+    expect(withdrawn).toEqual([
+      expect.objectContaining({
+        type: 'CONSENT_EVENT',
+        eventId: 'event-9',
+        consentRefId: 'CR-AAAA2345',
+        purposeKey: 'marketing_optin',
+      }),
+    ]);
   });
 
   it('ERASURE erases CONSENT records, HOLDS statutory ones with reason and date, and logs ERASURE_REQUESTED', async () => {
@@ -122,38 +166,84 @@ describe('vault withdrawal & erasure tasks', () => {
     const stay = read(root, '03_purpose_records', 'stay_billing', 'CR-AAAA2345', 'record.json');
     expect(stay.status).toBe('HELD');
     expect(stay.values).toHaveLength(1); // kept — required by law
-    expect(existsSync(path.join(root, '03_purpose_records', 'stay_billing', 'CR-AAAA2345', stay.files[0].storedFilename))).toBe(true);
+    expect(
+      existsSync(
+        path.join(
+          root,
+          '03_purpose_records',
+          'stay_billing',
+          'CR-AAAA2345',
+          stay.files[0].storedFilename,
+        ),
+      ),
+    ).toBe(true);
     expect(stay.history.at(-1)).toMatchObject({ status: 'HELD' });
 
     const erasure = logLines(root).filter((l) => l.type === 'ERASURE_REQUESTED');
-    expect(erasure).toEqual([expect.objectContaining({ subjectKey: ASHA, requestReference: 'DPR-AB12', outcome: 'HELD_BY_STATUTORY_LAW', purposesHeld: 1 })]);
+    expect(erasure).toEqual([
+      expect.objectContaining({
+        subjectKey: ASHA,
+        requestReference: 'DPR-AB12',
+        outcome: 'HELD_BY_STATUTORY_LAW',
+        purposesHeld: 1,
+      }),
+    ]);
     // Central statuses never appear as ERASURE_* in consent lines.
-    expect(logLines(root).filter((l) => l.type === 'CONSENT_EVENT').map((l) => l.status)).toEqual(['GRANTED', 'GRANTED']);
-    expect(existsSync(path.join(root, '04_requests_and_breaches', 'tasks', '55555555-5555-4555-8555-555555555555.json'))).toBe(true);
+    expect(
+      logLines(root)
+        .filter((l) => l.type === 'CONSENT_EVENT')
+        .map((l) => l.status),
+    ).toEqual(['GRANTED', 'GRANTED']);
+    expect(
+      existsSync(
+        path.join(
+          root,
+          '04_requests_and_breaches',
+          'tasks',
+          '55555555-5555-4555-8555-555555555555.json',
+        ),
+      ),
+    ).toBe(true);
   });
 
   it('is idempotent: a retried task reports the same outcome and writes nothing new', async () => {
     const first = await applyVaultTask(root, task({}));
-    const before = readFileSync(path.join(root, '01_consent_records', 'consent_events.jsonl'), 'utf8');
+    const before = readFileSync(
+      path.join(root, '01_consent_records', 'consent_events.jsonl'),
+      'utf8',
+    );
     const again = await applyVaultTask(root, task({}));
     expect(again).toEqual({ ...first, alreadyDone: true });
-    expect(readFileSync(path.join(root, '01_consent_records', 'consent_events.jsonl'), 'utf8')).toBe(before);
+    expect(
+      readFileSync(path.join(root, '01_consent_records', 'consent_events.jsonl'), 'utf8'),
+    ).toBe(before);
   });
 
   it('a person with nothing in the vault completes with zero matches', async () => {
     const out = await applyVaultTask(root, task({ subjectKey: 'c'.repeat(64) }));
-    expect(out).toMatchObject({ status: 'COMPLETED', recordsMatched: 0, purposesErased: 0, purposesHeld: 0 });
+    expect(out).toMatchObject({
+      status: 'COMPLETED',
+      recordsMatched: 0,
+      purposesErased: 0,
+      purposesHeld: 0,
+    });
   });
 
   it('refuses a malformed task with a fixed code', async () => {
-    await expect(applyVaultTask(root, task({ subjectKey: '../x' }))).rejects.toThrow('VAULT_TASK_INVALID');
-    await expect(applyVaultTask(root, task({ kind: 'WITHDRAWAL', purposeId: null }))).rejects.toThrow('VAULT_TASK_INVALID');
+    await expect(applyVaultTask(root, task({ subjectKey: '../x' }))).rejects.toThrow(
+      'VAULT_TASK_INVALID',
+    );
+    await expect(
+      applyVaultTask(root, task({ kind: 'WITHDRAWAL', purposeId: null })),
+    ).rejects.toThrow('VAULT_TASK_INVALID');
   });
 
   it('exports still work after an erasure and never include an erased file', async () => {
     await applyVaultTask(root, task({}));
     const rows = await registerRows(root);
-    const mkt = rows.find((r) => r.consentRefId === 'CR-AAAA2345' && r.purposeKey === 'marketing_optin')!;
+    const mkt = rows.find(
+      (r) => r.consentRefId === 'CR-AAAA2345' && r.purposeKey === 'marketing_optin',
+    )!;
     expect(mkt.status).toBe('ERASED');
     expect(mkt.files).toBe(0);
     const pkg = await exportSubject(root, { consentRefId: 'CR-AAAA2345' });

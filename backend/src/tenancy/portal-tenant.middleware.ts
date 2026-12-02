@@ -107,7 +107,9 @@ export class PortalTenantMiddleware implements NestMiddleware {
       return;
     }
 
-    const slug = decodeURIComponent(requestPath.slice(PORTAL_PATH_PREFIX.length).split('/')[0] ?? '');
+    const slug = decodeURIComponent(
+      requestPath.slice(PORTAL_PATH_PREFIX.length).split('/')[0] ?? '',
+    );
     if (!slug) {
       next();
       return;

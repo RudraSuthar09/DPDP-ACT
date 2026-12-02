@@ -27,7 +27,11 @@ export class PortalGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<RequestWithPortalTenant>();
     const ctx = this.tenantContext.get();
 
-    if (!request.portalTenant || !ctx?.anonymous || ctx.tenantId !== request.portalTenant.tenantId) {
+    if (
+      !request.portalTenant ||
+      !ctx?.anonymous ||
+      ctx.tenantId !== request.portalTenant.tenantId
+    ) {
       throw new NotFoundException('No request portal exists at this address.');
     }
     return true;

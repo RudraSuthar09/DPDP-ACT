@@ -79,7 +79,10 @@ export class DataSourceRepository {
 
   findOne(id: string): Promise<DataSourceRow | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<DataSourceRow>('SELECT * FROM data_sources WHERE id = $1', [id]);
+      const { rows } = await client.query<DataSourceRow>(
+        'SELECT * FROM data_sources WHERE id = $1',
+        [id],
+      );
       return rows[0] ?? null;
     });
   }
@@ -154,7 +157,11 @@ export class DataSourceRepository {
   }
 
   /** Soft-delete (I4) — there is no DELETE grant on this table. */
-  tombstone(id: string, reason: string | null, actorId: string | null): Promise<DataSourceRow | null> {
+  tombstone(
+    id: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<DataSourceRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<DataSourceRow>(
         `UPDATE data_sources

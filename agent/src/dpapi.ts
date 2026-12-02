@@ -58,12 +58,16 @@ try {
 `;
 
 export function runPowerShellReal(script: string, input: string): PowerShellResult {
-  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-    input,
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30_000,
-  });
+  const result = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+    {
+      input,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 30_000,
+    },
+  );
   // stderr is deliberately dropped: on a malformed-input failure it can echo
   // fragments of what was being processed.
   return { stdout: result.stdout ?? '', ok: result.status === 0 && !result.error };
@@ -85,7 +89,10 @@ export function dpapiProtect(plaintext: string, run: PowerShellRunner = runPower
   return out;
 }
 
-export function dpapiUnprotect(ciphertext: string, run: PowerShellRunner = runPowerShellReal): string {
+export function dpapiUnprotect(
+  ciphertext: string,
+  run: PowerShellRunner = runPowerShellReal,
+): string {
   if (!CIPHERTEXT_PATTERN.test(ciphertext)) {
     throw new DpapiError('Stored DPAPI data is malformed.');
   }
@@ -105,7 +112,10 @@ export function dpapiUnprotect(ciphertext: string, run: PowerShellRunner = runPo
  *  first real credential write. */
 export function dpapiSelfTest(run: PowerShellRunner = runPowerShellReal): boolean {
   try {
-    return dpapiUnprotect(dpapiProtect('dpdp-gateway-dpapi-self-test', run), run) === 'dpdp-gateway-dpapi-self-test';
+    return (
+      dpapiUnprotect(dpapiProtect('dpdp-gateway-dpapi-self-test', run), run) ===
+      'dpdp-gateway-dpapi-self-test'
+    );
   } catch {
     return false;
   }

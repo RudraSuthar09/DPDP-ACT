@@ -105,7 +105,10 @@ export class DprRegisterService {
   }
 
   async export(): Promise<{ buffer: Buffer; filename: string }> {
-    const [{ entries, stats }, user] = await Promise.all([this.list(), this.identity.currentUser()]);
+    const [{ entries, stats }, user] = await Promise.all([
+      this.list(),
+      this.identity.currentUser(),
+    ]);
     const generatedAt = new Date();
     const buffer = await renderDprRegisterPdf({
       organisationName: user.organisationName,

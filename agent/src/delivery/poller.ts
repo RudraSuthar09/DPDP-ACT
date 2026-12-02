@@ -51,17 +51,23 @@ export function startDeliveryPoller(options: DeliveryPollerOptions): () => void 
     const vaultRoot = options.vaultRoot;
     if (!vaultRoot) {
       if (!notConfiguredWarned) {
-        options.log('[Vault] No vault folder is set yet (choose one in Gateway Setup) — pending submissions will wait.');
+        options.log(
+          '[Vault] No vault folder is set yet (choose one in Gateway Setup) — pending submissions will wait.',
+        );
         notConfiguredWarned = true;
       }
       return;
     }
 
     for (let i = 0; i < MAX_CLAIMS_PER_TICK; i += 1) {
-      const claimed = await options.client.claimSubmission(options.deviceToken, { vault: true }).catch((err: unknown) => {
-        options.log(`[Agent] Could not reach the backend to claim a submission (will retry): ${describeError(err)}`);
-        return null;
-      });
+      const claimed = await options.client
+        .claimSubmission(options.deviceToken, { vault: true })
+        .catch((err: unknown) => {
+          options.log(
+            `[Agent] Could not reach the backend to claim a submission (will retry): ${describeError(err)}`,
+          );
+          return null;
+        });
       if (!claimed || !claimed.ready) break; // network error or nothing pending — move on to tasks
 
       // Idempotent: a retry after a lost acknowledgement finds the receipt
@@ -71,22 +77,32 @@ export function startDeliveryPoller(options: DeliveryPollerOptions): () => void 
         await options.client.ackSubmission(options.deviceToken, claimed.deliveryId);
         options.log(
           `[Vault] Stored delivery=${claimed.deliveryId} ref=${claimed.record.consentRefId} ` +
-            (r.alreadyWritten ? 'alreadyWritten=true' : `purposes=${r.purposeFolders.length} files=${r.files.length} events=${r.eventsAppended} discardedFields=${r.discardedFields}`),
+            (r.alreadyWritten
+              ? 'alreadyWritten=true'
+              : `purposes=${r.purposeFolders.length} files=${r.files.length} events=${r.eventsAppended} discardedFields=${r.discardedFields}`),
         );
       } catch (err) {
         const reason = describeWriteError(err);
         options.log(`[Vault] Write failed delivery=${claimed.deliveryId} error=${reason}`);
         await options.client
           .failSubmission(options.deviceToken, claimed.deliveryId, reason)
-          .catch((failErr: unknown) => options.log(`[Agent] Could not report the failure to the backend: ${describeError(failErr)}`));
+          .catch((failErr: unknown) =>
+            options.log(
+              `[Agent] Could not report the failure to the backend: ${describeError(failErr)}`,
+            ),
+          );
       }
     }
 
     for (let i = 0; i < MAX_CLAIMS_PER_TICK; i += 1) {
-      const claimed = await options.client.claimVaultTask(options.deviceToken).catch((err: unknown) => {
-        options.log(`[Agent] Could not reach the backend to claim a vault task (will retry): ${describeError(err)}`);
-        return null;
-      });
+      const claimed = await options.client
+        .claimVaultTask(options.deviceToken)
+        .catch((err: unknown) => {
+          options.log(
+            `[Agent] Could not reach the backend to claim a vault task (will retry): ${describeError(err)}`,
+          );
+          return null;
+        });
       if (!claimed || !claimed.ready) return;
       const task = claimed.task;
       try {
@@ -102,14 +118,20 @@ export function startDeliveryPoller(options: DeliveryPollerOptions): () => void 
         options.log(`[Vault] Task failed task=${task.id} error=${reason}`);
         await options.client
           .failVaultTask(options.deviceToken, task.id, reason)
-          .catch((failErr: unknown) => options.log(`[Agent] Could not report the failure to the backend: ${describeError(failErr)}`));
+          .catch((failErr: unknown) =>
+            options.log(
+              `[Agent] Could not report the failure to the backend: ${describeError(failErr)}`,
+            ),
+          );
       }
     }
   };
 
   const runTick = (): void => {
     tick()
-      .catch((err: unknown) => options.log(`[Agent] Delivery poll tick failed unexpectedly: ${describeError(err)}`))
+      .catch((err: unknown) =>
+        options.log(`[Agent] Delivery poll tick failed unexpectedly: ${describeError(err)}`),
+      )
       .finally(() => {
         if (stopped) return;
         timer = setTimeout(runTick, options.pollIntervalSeconds * 1000);

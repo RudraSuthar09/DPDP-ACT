@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { GATEWAY_AGENT_PLATFORMS, GATEWAY_LOOPBACK_HOST, type GatewayAgentPlatform } from '@dpdp/shared';
+import {
+  GATEWAY_AGENT_PLATFORMS,
+  GATEWAY_LOOPBACK_HOST,
+  type GatewayAgentPlatform,
+} from '@dpdp/shared';
 
 /**
  * Request parsing for the Gateway control plane — hand-written and total, same
@@ -51,13 +55,20 @@ export function parseEnrollDevice(body: unknown): EnrollDeviceInput {
   const obj = asObject(body);
   rejectSecretFields(obj);
   const platform = obj['platform'];
-  if (typeof platform !== 'string' || !(GATEWAY_AGENT_PLATFORMS as readonly string[]).includes(platform)) {
-    throw new BadRequestException(`platform must be one of: ${GATEWAY_AGENT_PLATFORMS.join(', ')}.`);
+  if (
+    typeof platform !== 'string' ||
+    !(GATEWAY_AGENT_PLATFORMS as readonly string[]).includes(platform)
+  ) {
+    throw new BadRequestException(
+      `platform must be one of: ${GATEWAY_AGENT_PLATFORMS.join(', ')}.`,
+    );
   }
   const publicKey = requireString(obj, 'publicKey', { min: 40, max: 8192 });
   // A public key only. If it smells like a private key, refuse it outright.
   if (/PRIVATE KEY/i.test(publicKey)) {
-    throw new BadRequestException('publicKey must be a PUBLIC key — a private key must never be sent.');
+    throw new BadRequestException(
+      'publicKey must be a PUBLIC key — a private key must never be sent.',
+    );
   }
   return {
     publicKey,
@@ -119,13 +130,17 @@ export function parseRefreshSession(body: unknown): { sessionToken: string } {
  * point browsers at a network address. Network (Enterprise LAN) endpoints
  * remain staff-configured via PATCH /gateway/devices/:id/endpoint.
  */
-export function parseHeartbeat(body: unknown): { agentVersion: string; localEndpoint: string | null } {
+export function parseHeartbeat(body: unknown): {
+  agentVersion: string;
+  localEndpoint: string | null;
+} {
   const obj = asObject(body);
   rejectSecretFields(obj);
   const agentVersion = requireString(obj, 'agentVersion', { min: 1, max: 64 });
   const raw = obj['localEndpoint'];
   if (raw === undefined || raw === null) return { agentVersion, localEndpoint: null };
-  if (typeof raw !== 'string' || raw.length > 64) throw new BadRequestException('localEndpoint must be a short string.');
+  if (typeof raw !== 'string' || raw.length > 64)
+    throw new BadRequestException('localEndpoint must be a short string.');
   let url: URL;
   try {
     url = new URL(raw);
@@ -142,7 +157,9 @@ export function parseHeartbeat(body: unknown): { agentVersion: string; localEndp
     url.search ||
     url.hash
   ) {
-    throw new BadRequestException('localEndpoint must be http://<loopback host>:<port> with nothing else.');
+    throw new BadRequestException(
+      'localEndpoint must be http://<loopback host>:<port> with nothing else.',
+    );
   }
   return { agentVersion, localEndpoint: url.origin };
 }
@@ -167,7 +184,8 @@ export function parseSetEndpoint(body: unknown): { endpoint: string | null } {
   rejectSecretFields(obj);
   const value = obj['endpoint'];
   if (value === null) return { endpoint: null };
-  if (typeof value !== 'string') throw new BadRequestException('endpoint must be a string or null.');
+  if (typeof value !== 'string')
+    throw new BadRequestException('endpoint must be a string or null.');
   const trimmed = value.trim();
   if (trimmed.length === 0) return { endpoint: null };
   if (trimmed.length > 2048) throw new BadRequestException('endpoint is too long.');
@@ -176,7 +194,9 @@ export function parseSetEndpoint(body: unknown): { endpoint: string | null } {
   try {
     url = new URL(trimmed);
   } catch {
-    throw new BadRequestException('endpoint must be a valid URL, e.g. http://<gateway-host>:<port>.');
+    throw new BadRequestException(
+      'endpoint must be a valid URL, e.g. http://<gateway-host>:<port>.',
+    );
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new BadRequestException('endpoint must use http:// or https://.');
@@ -215,26 +235,37 @@ function requireString(
   opts: { min?: number; max?: number } = {},
 ): string {
   const value = obj[field];
-  if (typeof value !== 'string') throw new BadRequestException(`${field} is required and must be a string.`);
+  if (typeof value !== 'string')
+    throw new BadRequestException(`${field} is required and must be a string.`);
   const trimmed = value.trim();
-  if (opts.min !== undefined && trimmed.length < opts.min) throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.min !== undefined && trimmed.length < opts.min)
+    throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed;
 }
 
 function requireUuid(obj: Record<string, unknown>, field: string): string {
   const value = obj[field];
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim())) {
+  if (
+    typeof value !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim())
+  ) {
     throw new BadRequestException(`${field} must be a UUID.`);
   }
   return value.trim();
 }
 
-function optionalStringOrNull(obj: Record<string, unknown>, field: string, opts: { max?: number } = {}): string | null {
+function optionalStringOrNull(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { max?: number } = {},
+): string | null {
   const value = obj[field];
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') throw new BadRequestException(`${field} must be a string.`);
   const trimmed = value.trim();
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed || null;
 }

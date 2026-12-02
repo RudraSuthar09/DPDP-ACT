@@ -52,7 +52,14 @@ export class WebhookDeliveriesRepository {
         `INSERT INTO webhook_deliveries (event_type, consent_event_id, subject_ref, purpose_id, payload, url)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING *`,
-        [input.eventType, input.consentEventId, input.subjectRef, input.purposeId, input.payload, input.url],
+        [
+          input.eventType,
+          input.consentEventId,
+          input.subjectRef,
+          input.purposeId,
+          input.payload,
+          input.url,
+        ],
       );
       return rows[0]!;
     });

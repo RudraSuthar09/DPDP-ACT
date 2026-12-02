@@ -446,8 +446,7 @@ export const GATEWAY_DATA_ROUTES = {
    */
   sourceBrowse: '/source/browse',
 } as const;
-export type GatewayDataRoute =
-  (typeof GATEWAY_DATA_ROUTES)[keyof typeof GATEWAY_DATA_ROUTES];
+export type GatewayDataRoute = (typeof GATEWAY_DATA_ROUTES)[keyof typeof GATEWAY_DATA_ROUTES];
 
 /** Default + hard-cap page size for any bounded read. The agent enforces these. */
 export const GATEWAY_READ_DEFAULT_LIMIT = 100 as const;
@@ -687,7 +686,13 @@ export interface GatewayCreateCustomerResponse {
 
 /** The only column types "create new column" may request — a small, explicit
  *  allowlist, never an arbitrary SQL type string. */
-export const NEW_CUSTOMER_COLUMN_TYPES = ['text', 'integer', 'boolean', 'date', 'datetime'] as const;
+export const NEW_CUSTOMER_COLUMN_TYPES = [
+  'text',
+  'integer',
+  'boolean',
+  'date',
+  'datetime',
+] as const;
 export type NewCustomerColumnType = (typeof NEW_CUSTOMER_COLUMN_TYPES)[number];
 
 /**
@@ -807,7 +812,12 @@ export interface StorageConnector {
    * is explicitly true (-> FILE_ALREADY_EXISTS); and write atomically (a
    * crash leaves either the old file or the new one, never a partial write).
    */
-  writeFile(path: GatewayStoragePath, filename: string, contentBase64: string, overwrite?: boolean): Promise<GatewayStorageWriteResponse>;
+  writeFile(
+    path: GatewayStoragePath,
+    filename: string,
+    contentBase64: string,
+    overwrite?: boolean,
+  ): Promise<GatewayStorageWriteResponse>;
   healthCheck(): Promise<GatewayHealthResponse>;
 }
 
@@ -852,8 +862,7 @@ export const GATEWAY_CONNECTOR_CAPABILITIES = [
   'createCustomer',
   'createColumn',
 ] as const;
-export type GatewayConnectorCapability =
-  (typeof GATEWAY_CONNECTOR_CAPABILITIES)[number];
+export type GatewayConnectorCapability = (typeof GATEWAY_CONNECTOR_CAPABILITIES)[number];
 
 /** Options every read/search carries: bounded, cancelable, time-limited. */
 export interface GatewayReadOptions {
@@ -901,14 +910,21 @@ export interface DataConnector {
    * by simply naming it. Requires a privileged write credential to be
    * configured; fails closed (WRITE_NOT_CONFIGURED) otherwise.
    */
-  writeCustomerFields(customerRef: string, fields: Record<string, string>): Promise<GatewayWriteCustomerFieldsResponse>;
+  writeCustomerFields(
+    customerRef: string,
+    fields: Record<string, string>,
+  ): Promise<GatewayWriteCustomerFieldsResponse>;
   /**
    * Phase 3G-2: create a customer ONLY when explicitly allowed for this
    * source (CUSTOMER_CREATION_DISABLED otherwise). Same writable-column
    * enforcement as writeCustomerFields; never creates a duplicate — an
    * existing identity match is returned instead of inserting a new row.
    */
-  createCustomer(handle: string, identityValue: string, fields: Record<string, string>): Promise<GatewayCreateCustomerResponse>;
+  createCustomer(
+    handle: string,
+    identityValue: string,
+    fields: Record<string, string>,
+  ): Promise<GatewayCreateCustomerResponse>;
   /**
    * Phase 3G-2: the CONTROLLED "create new column" operation — a structured
    * ALTER, never arbitrary SQL. Strict identifier validation, a small type
@@ -916,7 +932,11 @@ export interface DataConnector {
    * credential are all enforced here, every call. Unsupported for file sources
    * (UNSUPPORTED_SOURCE) — a CSV/XLSX column must be added externally.
    */
-  createColumn(handle: string, columnName: string, columnType: NewCustomerColumnType): Promise<GatewayCreateColumnResponse>;
+  createColumn(
+    handle: string,
+    columnName: string,
+    columnType: NewCustomerColumnType,
+  ): Promise<GatewayCreateColumnResponse>;
   healthCheck(): Promise<GatewayHealthResponse>;
 }
 
@@ -956,8 +976,7 @@ export const GATEWAY_PATH_RESOLUTION_STEPS = [
   'verify_descendant_of_allowed_root',
   'verify_extension_allowlist',
 ] as const;
-export type GatewayPathResolutionStep =
-  (typeof GATEWAY_PATH_RESOLUTION_STEPS)[number];
+export type GatewayPathResolutionStep = (typeof GATEWAY_PATH_RESOLUTION_STEPS)[number];
 
 /** The threats the resolver must defeat (named so review can check coverage). */
 export const GATEWAY_PATH_THREATS = [

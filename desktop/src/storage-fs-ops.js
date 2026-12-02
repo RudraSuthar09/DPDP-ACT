@@ -25,7 +25,10 @@ async function browseDir(rootPath, segments) {
   } catch {
     return [];
   }
-  return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name).sort();
+  return entries
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .sort();
 }
 
 /** Create root/segments/name (idempotent — mkdir recursive). */
@@ -39,7 +42,11 @@ async function writeText(rootPath, segments, filename, text) {
   if (!isSafeSegment(filename)) throw new Error('PATH_NOT_ALLOWED');
   const dir = resolveContained(rootPath, segments ?? []);
   await ensureDir(dir);
-  await fsp.writeFile(path.join(dir, filename), typeof text === 'string' ? text : String(text), 'utf8');
+  await fsp.writeFile(
+    path.join(dir, filename),
+    typeof text === 'string' ? text : String(text),
+    'utf8',
+  );
 }
 
 /** Write a pretty-printed JSON file (profile.json / retention.json). */

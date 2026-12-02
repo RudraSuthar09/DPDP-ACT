@@ -13,7 +13,13 @@
  */
 import path from 'node:path';
 import { loadAgentConfig, type AgentConfig } from './config';
-import { loadCaBundleFile, loadConfigFile, mergeFileConfigIntoEnv, type AgentFileConfig, type LogLevel } from './config-file';
+import {
+  loadCaBundleFile,
+  loadConfigFile,
+  mergeFileConfigIntoEnv,
+  type AgentFileConfig,
+  type LogLevel,
+} from './config-file';
 import { defaultConfigDir, defaultStateDir } from './config-paths';
 import type { TlsTrustSettings } from './tls-trust';
 
@@ -35,7 +41,9 @@ export function resolveAgentConfig(
   env: NodeJS.ProcessEnv = process.env,
   nodePlatform: NodeJS.Platform = process.platform,
 ): ResolvedAgentConfig {
-  const configFilePath = (env.GATEWAY_CONFIG_PATH?.trim() || path.join(defaultConfigDir(nodePlatform, env), 'config.json'));
+  const configFilePath =
+    env.GATEWAY_CONFIG_PATH?.trim() ||
+    path.join(defaultConfigDir(nodePlatform, env), 'config.json');
   const fileConfig = loadConfigFile(configFilePath);
 
   let mergedEnv = mergeFileConfigIntoEnv(env, fileConfig);
@@ -54,7 +62,9 @@ export function resolveAgentConfig(
   // Read once, here, at process start: the trust list is fixed for the life
   // of the process (a changed CA file takes effect on service restart).
   const tlsTrust: TlsTrustSettings = {
-    extraCaCertificates: fileConfig?.tls?.extraCaCertsFile ? loadCaBundleFile(configFilePath, fileConfig.tls.extraCaCertsFile) : [],
+    extraCaCertificates: fileConfig?.tls?.extraCaCertsFile
+      ? loadCaBundleFile(configFilePath, fileConfig.tls.extraCaCertsFile)
+      : [],
     useWindowsCertificateStore: fileConfig?.tls?.useWindowsCertificateStore ?? false,
   };
   return { config, configFilePath, fileConfig, logLevel: fileConfig?.logLevel ?? null, tlsTrust };

@@ -25,7 +25,10 @@ import { SessionStore } from './session-store';
  *  covering enroll/heartbeat/refresh/de-enroll) — index.ts adapts it down to
  *  this narrower shape rather than this module having its own copy. */
 export interface ControlPlaneClient {
-  redeemPairing(input: { nonce: string; sourceId: string }): Promise<{ sessionToken: string; expiresAt: string }>;
+  redeemPairing(input: {
+    nonce: string;
+    sourceId: string;
+  }): Promise<{ sessionToken: string; expiresAt: string }>;
 }
 
 export interface AgentIdentity {
@@ -57,7 +60,10 @@ export class DataPlane {
     private readonly control: ControlPlaneClient,
   ) {}
 
-  async establish(sourceId: string, nonce: string): Promise<{ sessionToken: string; expiresAt: string }> {
+  async establish(
+    sourceId: string,
+    nonce: string,
+  ): Promise<{ sessionToken: string; expiresAt: string }> {
     this.registry.get(sourceId); // fail closed if the source is not configured
     const res = await this.control.redeemPairing({ nonce, sourceId });
     this.sessions.put({
@@ -72,7 +78,11 @@ export class DataPlane {
 
   private connectorFor(sessionToken: string, sourceId: string) {
     // Session must be valid AND bound to this tenant + this exact source.
-    this.sessions.validate(sessionToken, { tenantId: this.identity.tenantId, sourceId, now: Date.now() });
+    this.sessions.validate(sessionToken, {
+      tenantId: this.identity.tenantId,
+      sourceId,
+      now: Date.now(),
+    });
     return this.registry.get(sourceId);
   }
 
@@ -86,7 +96,8 @@ export class DataPlane {
    *  sources have no folders: UNSUPPORTED_SOURCE. */
   async browse(sessionToken: string, sourceId: string, folderHandle: string | null) {
     const connector = this.connectorFor(sessionToken, sourceId);
-    if (!connector.browse) throw Object.assign(new Error('UNSUPPORTED_SOURCE'), { code: 'UNSUPPORTED_SOURCE' });
+    if (!connector.browse)
+      throw Object.assign(new Error('UNSUPPORTED_SOURCE'), { code: 'UNSUPPORTED_SOURCE' });
     return connector.browse(folderHandle);
   }
 
@@ -94,7 +105,12 @@ export class DataPlane {
     return this.connectorFor(sessionToken, sourceId).search(term, opts);
   }
 
-  async read(sessionToken: string, sourceId: string, handle: string, opts: GatewayReadOptions): Promise<GatewaySourceReadResponse> {
+  async read(
+    sessionToken: string,
+    sourceId: string,
+    handle: string,
+    opts: GatewayReadOptions,
+  ): Promise<GatewaySourceReadResponse> {
     return this.connectorFor(sessionToken, sourceId).read(handle, opts);
   }
 
@@ -109,19 +125,41 @@ export class DataPlane {
 
   // --- Phase 3G-2: customer resolution, controlled write/create, column creation
 
-  async resolveCustomer(sessionToken: string, sourceId: string, handle: string, identityValue: string) {
+  async resolveCustomer(
+    sessionToken: string,
+    sourceId: string,
+    handle: string,
+    identityValue: string,
+  ) {
     return this.connectorFor(sessionToken, sourceId).resolveCustomer(handle, identityValue);
   }
 
-  async writeCustomerFields(sessionToken: string, sourceId: string, customerRef: string, fields: Record<string, string>) {
+  async writeCustomerFields(
+    sessionToken: string,
+    sourceId: string,
+    customerRef: string,
+    fields: Record<string, string>,
+  ) {
     return this.connectorFor(sessionToken, sourceId).writeCustomerFields(customerRef, fields);
   }
 
-  async createCustomer(sessionToken: string, sourceId: string, handle: string, identityValue: string, fields: Record<string, string>) {
+  async createCustomer(
+    sessionToken: string,
+    sourceId: string,
+    handle: string,
+    identityValue: string,
+    fields: Record<string, string>,
+  ) {
     return this.connectorFor(sessionToken, sourceId).createCustomer(handle, identityValue, fields);
   }
 
-  async createColumn(sessionToken: string, sourceId: string, handle: string, columnName: string, columnType: NewCustomerColumnType) {
+  async createColumn(
+    sessionToken: string,
+    sourceId: string,
+    handle: string,
+    columnName: string,
+    columnType: NewCustomerColumnType,
+  ) {
     return this.connectorFor(sessionToken, sourceId).createColumn(handle, columnName, columnType);
   }
 }
@@ -164,7 +202,8 @@ function fail(code: string): DataPlaneReply {
 }
 
 function asObject(body: unknown): Record<string, unknown> {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('BAD_REQUEST');
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    throw new Error('BAD_REQUEST');
   return body as Record<string, unknown>;
 }
 function str(obj: Record<string, unknown>, field: string): string {
@@ -203,7 +242,8 @@ function fieldsObject(obj: Record<string, unknown>, field: string): Record<strin
 
 function columnType(obj: Record<string, unknown>): NewCustomerColumnType {
   const v = obj['columnType'];
-  if (typeof v !== 'string' || !(NEW_CUSTOMER_COLUMN_TYPES as readonly string[]).includes(v)) throw new Error('BAD_REQUEST');
+  if (typeof v !== 'string' || !(NEW_CUSTOMER_COLUMN_TYPES as readonly string[]).includes(v))
+    throw new Error('BAD_REQUEST');
   return v as NewCustomerColumnType;
 }
 
@@ -243,13 +283,43 @@ export async function handleDataPlaneRequest(
       case '/source/fields':
         return ok(await dp.listFields(token, sourceId, str(body, 'handle')));
       case '/source/customer/resolve':
-        return ok(await dp.resolveCustomer(token, sourceId, str(body, 'handle'), str(body, 'identityValue')));
+        return ok(
+          await dp.resolveCustomer(
+            token,
+            sourceId,
+            str(body, 'handle'),
+            str(body, 'identityValue'),
+          ),
+        );
       case '/source/customer/write':
-        return ok(await dp.writeCustomerFields(token, sourceId, str(body, 'customerRef'), fieldsObject(body, 'fields')));
+        return ok(
+          await dp.writeCustomerFields(
+            token,
+            sourceId,
+            str(body, 'customerRef'),
+            fieldsObject(body, 'fields'),
+          ),
+        );
       case '/source/customer/create':
-        return ok(await dp.createCustomer(token, sourceId, str(body, 'handle'), str(body, 'identityValue'), fieldsObject(body, 'fields')));
+        return ok(
+          await dp.createCustomer(
+            token,
+            sourceId,
+            str(body, 'handle'),
+            str(body, 'identityValue'),
+            fieldsObject(body, 'fields'),
+          ),
+        );
       case '/source/column/create':
-        return ok(await dp.createColumn(token, sourceId, str(body, 'handle'), str(body, 'columnName'), columnType(body)));
+        return ok(
+          await dp.createColumn(
+            token,
+            sourceId,
+            str(body, 'handle'),
+            str(body, 'columnName'),
+            columnType(body),
+          ),
+        );
       default:
         return fail('NOT_FOUND');
     }

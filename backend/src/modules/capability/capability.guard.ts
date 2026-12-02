@@ -17,14 +17,16 @@ export class CapabilityGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const feature = this.reflector.getAllAndOverride<FeatureKey | undefined>(REQUIRE_CAPABILITY_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const feature = this.reflector.getAllAndOverride<FeatureKey | undefined>(
+      REQUIRE_CAPABILITY_KEY,
+      [context.getHandler(), context.getClass()],
+    );
     if (!feature) return true;
     const { features } = await this.capability.resolve();
     if (!features[feature]) {
-      throw new ForbiddenException(`This tenant's current plan/license does not entitle "${feature}".`);
+      throw new ForbiddenException(
+        `This tenant's current plan/license does not entitle "${feature}".`,
+      );
     }
     return true;
   }

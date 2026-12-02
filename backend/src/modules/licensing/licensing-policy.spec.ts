@@ -24,7 +24,9 @@ describe('locked architecture §9/§12 — license validation policy', () => {
   });
 
   it('an already-active, matching license is still accepted (idempotent re-registration)', () => {
-    expect(evaluateLicenseForActivation(license({ status: 'active' }), enterpriseRequest, now)).toEqual({ ok: true });
+    expect(
+      evaluateLicenseForActivation(license({ status: 'active' }), enterpriseRequest, now),
+    ).toEqual({ ok: true });
   });
 
   it('12/13. an unrecognised license key (null) is rejected', () => {
@@ -32,25 +34,33 @@ describe('locked architecture §9/§12 — license validation policy', () => {
   });
 
   it('13. a revoked license cannot activate protected capabilities', () => {
-    expect(evaluateLicenseForActivation(license({ status: 'revoked' }), enterpriseRequest, now)).toMatchObject({
+    expect(
+      evaluateLicenseForActivation(license({ status: 'revoked' }), enterpriseRequest, now),
+    ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('revoked'),
     });
   });
 
   it('13. an expired license cannot activate protected capabilities', () => {
-    expect(evaluateLicenseForActivation(license({ expires_at: past }), enterpriseRequest, now)).toMatchObject({
+    expect(
+      evaluateLicenseForActivation(license({ expires_at: past }), enterpriseRequest, now),
+    ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('expired'),
     });
   });
 
   it('a not-yet-expired license (expires_at in the future) is accepted', () => {
-    expect(evaluateLicenseForActivation(license({ expires_at: future }), enterpriseRequest, now)).toEqual({ ok: true });
+    expect(
+      evaluateLicenseForActivation(license({ expires_at: future }), enterpriseRequest, now),
+    ).toEqual({ ok: true });
   });
 
   it('an "expired" lifecycle-status license is rejected even if expires_at is null', () => {
-    expect(evaluateLicenseForActivation(license({ status: 'expired' }), enterpriseRequest, now)).toMatchObject({ ok: false });
+    expect(
+      evaluateLicenseForActivation(license({ status: 'expired' }), enterpriseRequest, now),
+    ).toMatchObject({ ok: false });
   });
 
   it('1/3. a SaaS license cannot activate an Enterprise/client_server installation', () => {
@@ -67,11 +77,15 @@ describe('locked architecture §9/§12 — license validation policy', () => {
 
   it('plan matching deploymentType mismatched is still rejected (exact match required, no partial grants)', () => {
     const enterpriseHosted = license({ plan: 'enterprise', deployment_type: 'hosted' });
-    expect(evaluateLicenseForActivation(enterpriseHosted, enterpriseRequest, now)).toMatchObject({ ok: false });
+    expect(evaluateLicenseForActivation(enterpriseHosted, enterpriseRequest, now)).toMatchObject({
+      ok: false,
+    });
   });
 
   it('platform-admin approval gate: an unapproved license is rejected even when otherwise perfectly valid', () => {
-    expect(evaluateLicenseForActivation(license({ approved_at: null }), enterpriseRequest, now)).toMatchObject({
+    expect(
+      evaluateLicenseForActivation(license({ approved_at: null }), enterpriseRequest, now),
+    ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('approval'),
     });
@@ -79,14 +93,18 @@ describe('locked architecture §9/§12 — license validation policy', () => {
 
   it('platform-admin approval gate: the approval check wins over a revoked/expired reason (reads as "not reviewed", not a more specific rejection)', () => {
     const unapprovedAndRevoked = license({ approved_at: null, status: 'revoked' });
-    expect(evaluateLicenseForActivation(unapprovedAndRevoked, enterpriseRequest, now)).toMatchObject({
+    expect(
+      evaluateLicenseForActivation(unapprovedAndRevoked, enterpriseRequest, now),
+    ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('approval'),
     });
   });
 
   it('an approved license (approved_at set) with everything else valid is accepted', () => {
-    expect(evaluateLicenseForActivation(license({ approved_at: past }), enterpriseRequest, now)).toEqual({ ok: true });
+    expect(
+      evaluateLicenseForActivation(license({ approved_at: past }), enterpriseRequest, now),
+    ).toEqual({ ok: true });
   });
 
   it('a REJECTED request (revoked, never approved) can never activate, whatever is requested', () => {
@@ -102,7 +120,13 @@ describe('locked architecture §9/§12 — license validation policy', () => {
 
   it('Enterprise + hosted (the self-registration pairing) activates only as Enterprise + hosted', () => {
     const entHosted = license({ deployment_type: 'hosted', approved_at: past });
-    expect(evaluateLicenseForActivation(entHosted, { plan: 'enterprise', deploymentType: 'hosted' }, now)).toEqual({ ok: true });
+    expect(
+      evaluateLicenseForActivation(
+        entHosted,
+        { plan: 'enterprise', deploymentType: 'hosted' },
+        now,
+      ),
+    ).toEqual({ ok: true });
     expect(evaluateLicenseForActivation(entHosted, enterpriseRequest, now).ok).toBe(false);
     expect(evaluateLicenseForActivation(entHosted, saasRequest, now).ok).toBe(false);
   });

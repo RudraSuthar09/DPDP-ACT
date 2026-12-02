@@ -17,8 +17,12 @@ import { maskForHeader } from '../../../../../lib/pii-mask';
 import { useDialog } from '../../../../../components/Dialog';
 
 const KIND_LABEL: Record<string, string> = {
-  csv: 'CSV', excel: 'Excel', filesystem: 'Filesystem',
-  postgresql: 'PostgreSQL', mysql: 'MySQL', sqlserver: 'SQL Server',
+  csv: 'CSV',
+  excel: 'Excel',
+  filesystem: 'Filesystem',
+  postgresql: 'PostgreSQL',
+  mysql: 'MySQL',
+  sqlserver: 'SQL Server',
 };
 
 /**
@@ -89,20 +93,23 @@ export default function GatewayBrowserPage() {
   // Defence in depth: drop any raw rows if this view ever unmounts.
   useEffect(() => () => setResult(null), []);
 
-  const callWith = useCallback(async (baseUrl: string, token: string, path: string, body: Record<string, unknown>) => {
-    const base = baseUrl.trim().replace(/\/+$/, '');
-    if (!base) throw new Error('Enter the Gateway address.');
-    const res = await fetch(`${base}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', [GATEWAY_AUTH_HEADER]: token.trim() },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const j = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(j.error ? `Gateway refused: ${j.error}` : `Gateway error (${res.status}).`);
-    }
-    return res.json();
-  }, []);
+  const callWith = useCallback(
+    async (baseUrl: string, token: string, path: string, body: Record<string, unknown>) => {
+      const base = baseUrl.trim().replace(/\/+$/, '');
+      if (!base) throw new Error('Enter the Gateway address.');
+      const res = await fetch(`${base}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [GATEWAY_AUTH_HEADER]: token.trim() },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(j.error ? `Gateway refused: ${j.error}` : `Gateway error (${res.status}).`);
+      }
+      return res.json();
+    },
+    [],
+  );
 
   const call = useCallback(
     (path: string, body: Record<string, unknown>) => callWith(agentUrl, sessionToken, path, body),
@@ -111,9 +118,13 @@ export default function GatewayBrowserPage() {
 
   async function discoverWith(baseUrl: string, token: string) {
     // Discovery also serves as the connection test — it connects to the source.
-    const res = (await callWith(baseUrl, token, '/source/discover', { sourceId })) as { handles: ResourceHandle[] };
+    const res = (await callWith(baseUrl, token, '/source/discover', { sourceId })) as {
+      handles: ResourceHandle[];
+    };
     setResources(res.handles);
-    setConnected(`Connected — ${res.handles.length} resource${res.handles.length === 1 ? '' : 's'} found.`);
+    setConnected(
+      `Connected — ${res.handles.length} resource${res.handles.length === 1 ? '' : 's'} found.`,
+    );
   }
 
   async function discover() {
@@ -166,10 +177,16 @@ export default function GatewayBrowserPage() {
     setCustomerError(null);
     setCustomerNotice(null);
     try {
-      const res = (await call('/source/read', { sourceId, handle: handle.handle, limit: 200 })) as ReadResult;
+      const res = (await call('/source/read', {
+        sourceId,
+        handle: handle.handle,
+        limit: 200,
+      })) as ReadResult;
       setResult(res);
       if (handle.descriptor.resourceKind === 'table') {
-        const f = (await call('/source/fields', { sourceId, handle: handle.handle })) as { fields: FieldDescriptor[] };
+        const f = (await call('/source/fields', { sourceId, handle: handle.handle })) as {
+          fields: FieldDescriptor[];
+        };
         setFields(f.fields);
       }
     } catch (err) {
@@ -185,7 +202,10 @@ export default function GatewayBrowserPage() {
    *  or reverses the Gateway-side operation that already happened. */
   async function auditGatewayEvent(action: string, rowCount?: number) {
     try {
-      await apiFetch(`/data-sources/${sourceId}/gateway-events`, { method: 'POST', body: { action, rowCount } });
+      await apiFetch(`/data-sources/${sourceId}/gateway-events`, {
+        method: 'POST',
+        body: { action, rowCount },
+      });
     } catch {
       /* best-effort — the Gateway operation already succeeded or failed on its own */
     }
@@ -217,7 +237,9 @@ export default function GatewayBrowserPage() {
 
   async function onSaveCustomerFields() {
     if (!customerRef) return;
-    const toSend = Object.fromEntries(Object.entries(fieldValues).filter(([, v]) => v.trim().length > 0));
+    const toSend = Object.fromEntries(
+      Object.entries(fieldValues).filter(([, v]) => v.trim().length > 0),
+    );
     if (Object.keys(toSend).length === 0) {
       setCustomerError('Enter at least one field value to save.');
       return;
@@ -230,7 +252,11 @@ export default function GatewayBrowserPage() {
       setCustomerNotice('Saved — the mapped fields were updated through the Gateway.');
       void auditGatewayEvent('gateway.customer.updated');
     } catch (err) {
-      setCustomerError(err instanceof Error ? err.message : 'Could not save (unmapped column, or write not configured).');
+      setCustomerError(
+        err instanceof Error
+          ? err.message
+          : 'Could not save (unmapped column, or write not configured).',
+      );
       void auditGatewayEvent('gateway.customer.write_failed');
     } finally {
       setCustomerBusy(false);
@@ -239,7 +265,9 @@ export default function GatewayBrowserPage() {
 
   async function onCreateCustomer() {
     if (!selected || !identityValue.trim()) return;
-    const toSend = Object.fromEntries(Object.entries(fieldValues).filter(([, v]) => v.trim().length > 0));
+    const toSend = Object.fromEntries(
+      Object.entries(fieldValues).filter(([, v]) => v.trim().length > 0),
+    );
     setCustomerBusy(true);
     setCustomerError(null);
     setCustomerNotice(null);
@@ -253,7 +281,9 @@ export default function GatewayBrowserPage() {
       setCustomerRef(res.customerRef);
       setFindStatus('found');
       setCustomerNotice(
-        res.created ? 'Customer created through the Gateway.' : 'A customer with this identity already existed — using the existing record.',
+        res.created
+          ? 'Customer created through the Gateway.'
+          : 'A customer with this identity already existed — using the existing record.',
       );
       void auditGatewayEvent('gateway.customer.created');
     } catch (err) {
@@ -282,11 +312,18 @@ export default function GatewayBrowserPage() {
     setColumnError(null);
     setColumnNotice(null);
     try {
-      await call('/source/column/create', { sourceId, handle: selected.handle, columnName: newColumnName.trim(), columnType: newColumnType });
+      await call('/source/column/create', {
+        sourceId,
+        handle: selected.handle,
+        columnName: newColumnName.trim(),
+        columnType: newColumnType,
+      });
       setColumnNotice(`Column "${newColumnName.trim()}" created. Refreshing fields…`);
       setNewColumnName('');
       void auditGatewayEvent('gateway.column.created');
-      const f = (await call('/source/fields', { sourceId, handle: selected.handle })) as { fields: FieldDescriptor[] };
+      const f = (await call('/source/fields', { sourceId, handle: selected.handle })) as {
+        fields: FieldDescriptor[];
+      };
       setFields(f.fields);
     } catch (err) {
       setColumnError(
@@ -315,16 +352,21 @@ export default function GatewayBrowserPage() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h1 style={{ margin: 0 }}>Gateway browser</h1>
         <span className="badge warning">Enterprise Gateway</span>
-        <Link href="/data-sources" className="nav-item" style={{ marginLeft: 'auto' }}>← Back to sources</Link>
+        <Link href="/data-sources" className="nav-item" style={{ marginLeft: 'auto' }}>
+          ← Back to sources
+        </Link>
       </div>
       <p className="muted">
-        Reads this source <strong>through your Enterprise Gateway</strong> — files or database tables,
-        the data never passes through DPDP Shield&apos;s servers. Click Connect: DPDP pairs this browser with
-        your Gateway automatically. Sensitive columns are masked by default.
+        Reads this source <strong>through your Enterprise Gateway</strong> — files or database
+        tables, the data never passes through DPDP Shield&apos;s servers. Click Connect: DPDP pairs
+        this browser with your Gateway automatically. Sensitive columns are masked by default.
       </p>
       {source && (
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          <strong>{source.name}</strong> · Connector: <span className="badge neutral">{KIND_LABEL[source.sourceKind] ?? source.sourceKind}</span>
+          <strong>{source.name}</strong> · Connector:{' '}
+          <span className="badge neutral">
+            {KIND_LABEL[source.sourceKind] ?? source.sourceKind}
+          </span>
           {' · '}
           {source.dataAccessMode === 'gateway_connected' ? (
             <span className="badge success">Gateway-connected</span>
@@ -335,23 +377,62 @@ export default function GatewayBrowserPage() {
       )}
 
       <div className="panel">
-        <button className="primary" type="button" onClick={() => void connectAutomatically()} disabled={busy}>
+        <button
+          className="primary"
+          type="button"
+          onClick={() => void connectAutomatically()}
+          disabled={busy}
+        >
           {busy ? 'Working…' : 'Connect & discover'}
         </button>
-        {connected && <div className="notice" style={{ marginTop: 10 }}>{connected}</div>}
-        {error && <div className="error" style={{ marginTop: 10 }}>{error}</div>}
+        {connected && (
+          <div className="notice" style={{ marginTop: 10 }}>
+            {connected}
+          </div>
+        )}
+        {error && (
+          <div className="error" style={{ marginTop: 10 }}>
+            {error}
+          </div>
+        )}
         <details style={{ marginTop: 10 }}>
-          <summary className="muted" style={{ fontSize: '0.85rem' }}>Advanced: connect with an explicit address and session token</summary>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
+          <summary className="muted" style={{ fontSize: '0.85rem' }}>
+            Advanced: connect with an explicit address and session token
+          </summary>
+          <div
+            style={{
+              display: 'flex',
+              gap: 12,
+              flexWrap: 'wrap',
+              alignItems: 'flex-end',
+              marginTop: 8,
+            }}
+          >
             <div style={{ flex: '1 1 280px' }}>
               <label htmlFor="gw-url">Gateway address</label>
-              <input id="gw-url" value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} placeholder="e.g. https://gateway.your-network.example:7071" disabled={busy} />
+              <input
+                id="gw-url"
+                value={agentUrl}
+                onChange={(e) => setAgentUrl(e.target.value)}
+                placeholder="e.g. https://gateway.your-network.example:7071"
+                disabled={busy}
+              />
             </div>
             <div style={{ flex: '1 1 280px' }}>
               <label htmlFor="gw-token">Session token</label>
-              <input id="gw-token" value={sessionToken} onChange={(e) => setSessionToken(e.target.value)} placeholder="from pairing" disabled={busy} />
+              <input
+                id="gw-token"
+                value={sessionToken}
+                onChange={(e) => setSessionToken(e.target.value)}
+                placeholder="from pairing"
+                disabled={busy}
+              />
             </div>
-            <button type="button" onClick={() => void discover()} disabled={busy || !agentUrl.trim() || !sessionToken.trim()}>
+            <button
+              type="button"
+              onClick={() => void discover()}
+              disabled={busy || !agentUrl.trim() || !sessionToken.trim()}
+            >
               Test connection &amp; discover
             </button>
           </div>
@@ -363,8 +444,17 @@ export default function GatewayBrowserPage() {
           <h2 style={{ marginTop: 0 }}>Resources</h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {resources.map((r) => (
-              <button key={r.handle} type="button" onClick={() => void open(r)} disabled={busy} className={selected?.handle === r.handle ? 'primary' : undefined}>
-                {r.descriptor.label} <span className="muted">({Math.max(1, Math.round((r.descriptor.sizeBytes ?? 0) / 1024))} KB)</span>
+              <button
+                key={r.handle}
+                type="button"
+                onClick={() => void open(r)}
+                disabled={busy}
+                className={selected?.handle === r.handle ? 'primary' : undefined}
+              >
+                {r.descriptor.label}{' '}
+                <span className="muted">
+                  ({Math.max(1, Math.round((r.descriptor.sizeBytes ?? 0) / 1024))} KB)
+                </span>
               </button>
             ))}
           </div>
@@ -373,24 +463,60 @@ export default function GatewayBrowserPage() {
 
       {result && (
         <div className="panel" style={{ marginTop: 16 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: 12,
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              marginBottom: 12,
+            }}
+          >
             <strong style={{ flex: 1, minWidth: 0 }}>{selected?.descriptor.label}</strong>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" style={{ width: 'auto', flex: '0 1 220px' }} />
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0, fontSize: '0.85rem' }}>
-              <input type="checkbox" style={{ width: 'auto' }} checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search…"
+              style={{ width: 'auto', flex: '0 1 220px' }}
+            />
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                margin: 0,
+                fontSize: '0.85rem',
+              }}
+            >
+              <input
+                type="checkbox"
+                style={{ width: 'auto' }}
+                checked={reveal}
+                onChange={(e) => setReveal(e.target.checked)}
+              />
               Show sensitive values
             </label>
-            <button type="button" onClick={() => setResult(null)}>Close &amp; clear</button>
+            <button type="button" onClick={() => setResult(null)}>
+              Close &amp; clear
+            </button>
           </div>
           <p className="muted" style={{ fontSize: '0.8rem', marginTop: 0 }}>
-            {result.rows.length} row{result.rows.length === 1 ? '' : 's'} from the Gateway{result.truncated && ' (bounded — more available)'} · {visibleRows.length} shown
+            {result.rows.length} row{result.rows.length === 1 ? '' : 's'} from the Gateway
+            {result.truncated && ' (bounded — more available)'} · {visibleRows.length} shown
           </p>
           <div className="table-wrap" style={{ maxHeight: '60vh', overflow: 'auto' }}>
             <table>
               <thead>
                 <tr>
                   {columns.map((c, i) => (
-                    <th key={i}>{c.header || <span className="muted">(col {i + 1})</span>}{c.sensitive && <span className="badge warning" style={{ marginLeft: 6 }}>{c.label}</span>}</th>
+                    <th key={i}>
+                      {c.header || <span className="muted">(col {i + 1})</span>}
+                      {c.sensitive && (
+                        <span className="badge warning" style={{ marginLeft: 6 }}>
+                          {c.label}
+                        </span>
+                      )}
+                    </th>
                   ))}
                 </tr>
               </thead>
@@ -414,33 +540,67 @@ export default function GatewayBrowserPage() {
         <div className="panel" style={{ marginTop: 16 }}>
           <h2 style={{ marginTop: 0 }}>Customer records (Gateway-side verification)</h2>
           <p className="muted" style={{ fontSize: '0.85rem' }}>
-            Verifies the Gateway&apos;s resolve/write/create capability directly — this is <strong>not</strong> the
-            public consent-form flow. Values you enter here go only to the Gateway, over this same connection;
-            nothing is stored centrally except the metadata-only fact that an operation happened.
+            Verifies the Gateway&apos;s resolve/write/create capability directly — this is{' '}
+            <strong>not</strong> the public consent-form flow. Values you enter here go only to the
+            Gateway, over this same connection; nothing is stored centrally except the metadata-only
+            fact that an operation happened.
           </p>
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '1 1 200px' }}>
               <label htmlFor="cust-identity-col">Identity column</label>
-              <input id="cust-identity-col" value={identityColumnInput} onChange={(e) => setIdentityColumnInput(e.target.value)} placeholder="e.g. email" disabled={customerBusy} />
+              <input
+                id="cust-identity-col"
+                value={identityColumnInput}
+                onChange={(e) => setIdentityColumnInput(e.target.value)}
+                placeholder="e.g. email"
+                disabled={customerBusy}
+              />
             </div>
             <div style={{ flex: '1 1 200px' }}>
               <label htmlFor="cust-identity-val">Identity value</label>
-              <input id="cust-identity-val" value={identityValue} onChange={(e) => setIdentityValue(e.target.value)} placeholder="e.g. rahul@example.com" disabled={customerBusy} />
+              <input
+                id="cust-identity-val"
+                value={identityValue}
+                onChange={(e) => setIdentityValue(e.target.value)}
+                placeholder="e.g. rahul@example.com"
+                disabled={customerBusy}
+              />
             </div>
-            <button className="primary" type="button" onClick={() => void onFindCustomer()} disabled={customerBusy || !identityValue.trim()}>
+            <button
+              className="primary"
+              type="button"
+              onClick={() => void onFindCustomer()}
+              disabled={customerBusy || !identityValue.trim()}
+            >
               {customerBusy ? 'Working…' : 'Find customer'}
             </button>
           </div>
           <p className="muted" style={{ fontSize: '0.78rem' }}>
-            The Gateway uses its own configured identity column (shown above only for reference) — the browser
-            cannot choose a different one.
+            The Gateway uses its own configured identity column (shown above only for reference) —
+            the browser cannot choose a different one.
           </p>
 
-          {findStatus === 'found' && <div className="notice" style={{ marginTop: 10 }}>Customer found.</div>}
-          {findStatus === 'not-found' && <div className="notice" style={{ marginTop: 10 }}>Customer not found.</div>}
-          {customerNotice && <div className="notice" style={{ marginTop: 10 }}>{customerNotice}</div>}
-          {customerError && <div className="error" style={{ marginTop: 10 }}>{customerError}</div>}
+          {findStatus === 'found' && (
+            <div className="notice" style={{ marginTop: 10 }}>
+              Customer found.
+            </div>
+          )}
+          {findStatus === 'not-found' && (
+            <div className="notice" style={{ marginTop: 10 }}>
+              Customer not found.
+            </div>
+          )}
+          {customerNotice && (
+            <div className="notice" style={{ marginTop: 10 }}>
+              {customerNotice}
+            </div>
+          )}
+          {customerError && (
+            <div className="error" style={{ marginTop: 10 }}>
+              {customerError}
+            </div>
+          )}
 
           {findStatus !== 'idle' && (
             <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
@@ -455,17 +615,29 @@ export default function GatewayBrowserPage() {
                   <input
                     id={`cf-val-${f.name}`}
                     value={fieldValues[f.name] ?? ''}
-                    onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.name]: e.target.value }))}
+                    onChange={(e) =>
+                      setFieldValues((prev) => ({ ...prev, [f.name]: e.target.value }))
+                    }
                     disabled={customerBusy}
                   />
                 </div>
               ))}
               {findStatus === 'found' ? (
-                <button className="primary" type="button" onClick={() => void onSaveCustomerFields()} disabled={customerBusy}>
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={() => void onSaveCustomerFields()}
+                  disabled={customerBusy}
+                >
                   Save
                 </button>
               ) : (
-                <button className="primary" type="button" onClick={() => void onCreateCustomer()} disabled={customerBusy}>
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={() => void onCreateCustomer()}
+                  disabled={customerBusy}
+                >
                   Create customer
                 </button>
               )}
@@ -477,26 +649,52 @@ export default function GatewayBrowserPage() {
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div style={{ flex: '1 1 200px' }}>
                 <label htmlFor="new-col-name">Column name</label>
-                <input id="new-col-name" value={newColumnName} onChange={(e) => setNewColumnName(e.target.value)} placeholder="e.g. pan_number" disabled={columnBusy} />
+                <input
+                  id="new-col-name"
+                  value={newColumnName}
+                  onChange={(e) => setNewColumnName(e.target.value)}
+                  placeholder="e.g. pan_number"
+                  disabled={columnBusy}
+                />
               </div>
               <div>
                 <label htmlFor="new-col-type">Type</label>
-                <select id="new-col-type" value={newColumnType} onChange={(e) => setNewColumnType(e.target.value as NewCustomerColumnType)} disabled={columnBusy}>
+                <select
+                  id="new-col-type"
+                  value={newColumnType}
+                  onChange={(e) => setNewColumnType(e.target.value as NewCustomerColumnType)}
+                  disabled={columnBusy}
+                >
                   {NEW_CUSTOMER_COLUMN_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
                   ))}
                 </select>
               </div>
-              <button type="button" onClick={() => void onCreateColumn()} disabled={columnBusy || !newColumnName.trim()}>
+              <button
+                type="button"
+                onClick={() => void onCreateColumn()}
+                disabled={columnBusy || !newColumnName.trim()}
+              >
                 {columnBusy ? 'Working…' : 'Create column'}
               </button>
             </div>
             <p className="muted" style={{ fontSize: '0.78rem' }}>
-              Requires a privileged write credential to be configured on the Gateway; asks for confirmation before
-              running. For CSV/XLSX sources this is unsupported — add the column externally, then refresh.
+              Requires a privileged write credential to be configured on the Gateway; asks for
+              confirmation before running. For CSV/XLSX sources this is unsupported — add the column
+              externally, then refresh.
             </p>
-            {columnNotice && <div className="notice" style={{ marginTop: 10 }}>{columnNotice}</div>}
-            {columnError && <div className="error" style={{ marginTop: 10 }}>{columnError}</div>}
+            {columnNotice && (
+              <div className="notice" style={{ marginTop: 10 }}>
+                {columnNotice}
+              </div>
+            )}
+            {columnError && (
+              <div className="error" style={{ marginTop: 10 }}>
+                {columnError}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -148,8 +148,7 @@ export default function DPRequestDetailPage() {
               <>
                 {' '}
                 — {policy.slaDays} days under <span className="mono">{policy.policyKey}</span> v
-                {policy.version}, effective{' '}
-                {new Date(policy.effectiveFrom).toLocaleDateString()}.
+                {policy.version}, effective {new Date(policy.effectiveFrom).toLocaleDateString()}.
               </>
             )}
           </>
@@ -164,7 +163,10 @@ export default function DPRequestDetailPage() {
         <p className="muted" style={{ fontSize: '0.85rem' }}>
           Escalation ladder:{' '}
           {detail.timers
-            .map((t) => `L${t.level} ${t.rung} ${new Date(t.dueAt).toLocaleDateString()} (${t.status})`)
+            .map(
+              (t) =>
+                `L${t.level} ${t.rung} ${new Date(t.dueAt).toLocaleDateString()} (${t.status})`,
+            )
             .join(' · ')}
         </p>
       )}

@@ -121,7 +121,9 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
             className="modal-card"
             role="dialog"
             aria-modal="true"
-            aria-label={active.options.title ?? (active.kind === 'confirm' ? 'Confirm' : 'Input required')}
+            aria-label={
+              active.options.title ?? (active.kind === 'confirm' ? 'Confirm' : 'Input required')
+            }
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault();
@@ -140,8 +142,12 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                   onConfirm();
                 }}
               >
-                {active.options.message && <p className="modal-message">{active.options.message}</p>}
-                {active.options.label && <label htmlFor="dpdp-dialog-input">{active.options.label}</label>}
+                {active.options.message && (
+                  <p className="modal-message">{active.options.message}</p>
+                )}
+                {active.options.label && (
+                  <label htmlFor="dpdp-dialog-input">{active.options.label}</label>
+                )}
                 {active.options.multiline ? (
                   <textarea
                     id="dpdp-dialog-input"
@@ -173,7 +179,9 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 type="button"
-                className={active.kind === 'confirm' && active.options.danger ? 'danger' : 'primary'}
+                className={
+                  active.kind === 'confirm' && active.options.danger ? 'danger' : 'primary'
+                }
                 disabled={promptDisabled}
                 onClick={onConfirm}
               >

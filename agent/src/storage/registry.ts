@@ -60,7 +60,9 @@ export class StorageRegistry {
 
 /** The write-authorized entries of the Manage-sources list, as storage roots.
  *  Only an explicit 'write'/'both' grant ever produces one. */
-export function storageRootsFromSources(sources: readonly GatewaySourceConfig[]): GatewayStorageRootConfig[] {
+export function storageRootsFromSources(
+  sources: readonly GatewaySourceConfig[],
+): GatewayStorageRootConfig[] {
   return sources
     .filter((s) => canWrite(s) && s.storageRootId && s.roots?.length === 1)
     .map((s) => ({ storageRootId: s.storageRootId!, rootPath: s.roots![0]! }));
@@ -90,7 +92,9 @@ export function mergeStorageRoots(
 
 /** Parse agent storage-root config from an env var (JSON), mirroring
  *  connectors/registry.ts's loadSourceConfig. Empty if unset. */
-export function loadStorageRootConfig(env: NodeJS.ProcessEnv = process.env): GatewayStorageRootConfig[] {
+export function loadStorageRootConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): GatewayStorageRootConfig[] {
   const raw = env.GATEWAY_STORAGE_ROOTS?.trim();
   if (!raw) return [];
   let parsed: unknown;

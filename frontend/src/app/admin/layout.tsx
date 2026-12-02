@@ -55,9 +55,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="brand">DPDP Admin</div>
         <div className="nav-section">Internal</div>
         {NAV.map((item) => {
-          const current = item.href === '/admin' ? pathname === '/admin' : pathname?.startsWith(item.href);
+          const current =
+            item.href === '/admin' ? pathname === '/admin' : pathname?.startsWith(item.href);
           return (
-            <Link key={item.href} href={item.href} className={`nav-item${current ? ' current' : ''}`}>
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`nav-item${current ? ' current' : ''}`}
+            >
               <span className="nav-item-label">{item.label}</span>
             </Link>
           );

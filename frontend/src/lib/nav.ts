@@ -16,9 +16,7 @@ export interface NavItem {
   note?: string;
 }
 
-export const OVERVIEW_NAV: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', active: true },
-];
+export const OVERVIEW_NAV: NavItem[] = [{ href: '/dashboard', label: 'Dashboard', active: true }];
 
 export const MODULE_NAV: NavItem[] = [
   { href: '/inventory', label: 'Data Inventory', active: true },

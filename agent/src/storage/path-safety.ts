@@ -56,7 +56,11 @@ function canonicalRoot(root: string): string {
  * (createFolder's target), the FINAL segment may not yet exist — every
  * segment up to it still must.
  */
-export function resolveContainedDir(rootPath: string, path: GatewayStoragePath, mustExist: boolean): string {
+export function resolveContainedDir(
+  rootPath: string,
+  path: GatewayStoragePath,
+  mustExist: boolean,
+): string {
   const root = canonicalRoot(rootPath);
   let real = root;
   for (let i = 0; i < path.length; i++) {
@@ -119,15 +123,41 @@ export function isRealDirectory(dir: string): boolean {
  * as the only check.
  */
 const DANGEROUS_EXTENSIONS = new Set([
-  '.exe', '.dll', '.com', '.bat', '.cmd', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse',
-  '.wsf', '.wsh', '.scr', '.msi', '.msp', '.reg', '.sh', '.bash', '.app', '.jar', '.lnk',
+  '.exe',
+  '.dll',
+  '.com',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.psm1',
+  '.vbs',
+  '.vbe',
+  '.js',
+  '.jse',
+  '.wsf',
+  '.wsh',
+  '.scr',
+  '.msi',
+  '.msp',
+  '.reg',
+  '.sh',
+  '.bash',
+  '.app',
+  '.jar',
+  '.lnk',
 ]);
 
 export function assertSafeFilename(filename: string): void {
   if (typeof filename !== 'string' || filename.length === 0 || filename.length > 200) {
     throw new StorageSecurityError('INVALID_FILENAME');
   }
-  if (filename === '.' || filename === '..' || filename.includes('/') || filename.includes('\\') || filename.includes('\0')) {
+  if (
+    filename === '.' ||
+    filename === '..' ||
+    filename.includes('/') ||
+    filename.includes('\\') ||
+    filename.includes('\0')
+  ) {
     throw new StorageSecurityError('INVALID_FILENAME');
   }
   const dot = filename.lastIndexOf('.');

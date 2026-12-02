@@ -71,7 +71,13 @@ function serveProtocol(sock: Socket | TLSSocket, state: MockPostgres, overTls: b
         started = true;
         if (overTls) state.tlsStartups += 1;
         else state.plaintextStartups += 1;
-        sock.write(Buffer.concat([msg('R', int32(0)), msg('S', Buffer.concat([cstr('server_version'), cstr('16.0')])), msg('Z', Buffer.from('I'))]));
+        sock.write(
+          Buffer.concat([
+            msg('R', int32(0)),
+            msg('S', Buffer.concat([cstr('server_version'), cstr('16.0')])),
+            msg('Z', Buffer.from('I')),
+          ]),
+        );
         continue;
       }
       if (buf.length < 5) return;
@@ -86,7 +92,15 @@ function serveProtocol(sock: Socket | TLSSocket, state: MockPostgres, overTls: b
       }
       if (type === 'Q') {
         state.queries.push(body.subarray(0, body.length - 1).toString('utf8'));
-        const field = Buffer.concat([cstr('ok'), int32(0), int16(0), int32(25), int16(-1), int32(-1), int16(0)]);
+        const field = Buffer.concat([
+          cstr('ok'),
+          int32(0),
+          int16(0),
+          int32(25),
+          int16(-1),
+          int32(-1),
+          int16(0),
+        ]);
         sock.write(
           Buffer.concat([
             msg('T', Buffer.concat([int16(1), field])),
@@ -102,7 +116,14 @@ function serveProtocol(sock: Socket | TLSSocket, state: MockPostgres, overTls: b
 
 export async function startMockPostgres(mode: MockPgMode): Promise<MockPostgres> {
   const sockets = new Set<Socket>();
-  const state: MockPostgres = { port: 0, tlsStartups: 0, plaintextStartups: 0, sslRequests: 0, queries: [], close: async () => undefined };
+  const state: MockPostgres = {
+    port: 0,
+    tlsStartups: 0,
+    plaintextStartups: 0,
+    sslRequests: 0,
+    queries: [],
+    close: async () => undefined,
+  };
 
   const server: Server = createServer((sock) => {
     sockets.add(sock);
@@ -113,7 +134,10 @@ export async function startMockPostgres(mode: MockPgMode): Promise<MockPostgres>
       return;
     }
     sock.once('data', (first: Buffer) => {
-      const isSslRequest = first.length >= 8 && first.readInt32BE(0) === 8 && first.readInt32BE(4) === SSL_REQUEST_CODE;
+      const isSslRequest =
+        first.length >= 8 &&
+        first.readInt32BE(0) === 8 &&
+        first.readInt32BE(4) === SSL_REQUEST_CODE;
       if (!isSslRequest) {
         // A plaintext startup where TLS was expected: record it (the test
         // asserts this never happens) and serve it, like a lax server would.

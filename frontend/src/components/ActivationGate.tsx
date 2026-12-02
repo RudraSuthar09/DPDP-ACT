@@ -48,7 +48,10 @@ function ActivationForm({ onActivated }: { onActivated: (result: ActivationResul
 
   return (
     <>
-      <form onSubmit={handleActivate} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <form
+        onSubmit={handleActivate}
+        style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
+      >
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           License key
           <input
@@ -69,21 +72,38 @@ function ActivationForm({ onActivated }: { onActivated: (result: ActivationResul
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           Deployment type
-          <select value={deploymentType} onChange={(e) => setDeploymentType(e.target.value as 'hosted' | 'client_server')}>
+          <select
+            value={deploymentType}
+            onChange={(e) => setDeploymentType(e.target.value as 'hosted' | 'client_server')}
+          >
             <option value="hosted">Hosted</option>
             <option value="client_server">Client server</option>
           </select>
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           Version
-          <input value={version} onChange={(e) => setVersion(e.target.value)} style={{ width: 120 }} required />
+          <input
+            value={version}
+            onChange={(e) => setVersion(e.target.value)}
+            style={{ width: 120 }}
+            required
+          />
         </label>
-        <button type="submit" className="primary" disabled={submitting} data-testid="activation-submit">
+        <button
+          type="submit"
+          className="primary"
+          disabled={submitting}
+          data-testid="activation-submit"
+        >
           {submitting ? 'Activating…' : 'Activate Installation'}
         </button>
       </form>
       {error && (
-        <p className="muted" style={{ color: 'var(--color-danger, #b91c1c)', fontSize: '0.85rem' }} data-testid="activation-error">
+        <p
+          className="muted"
+          style={{ color: 'var(--color-danger, #b91c1c)', fontSize: '0.85rem' }}
+          data-testid="activation-error"
+        >
           {error}
         </p>
       )}
@@ -98,8 +118,8 @@ export function ActivationPanel({ onActivated }: { onActivated: () => void }) {
     <div className="panel" style={{ marginTop: 16 }}>
       <h2 style={{ marginTop: 0 }}>Installation &amp; licensing</h2>
       <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
-        Enter a license key to register this deployment. Validated server-side against the license&apos;s
-        actual entitlement — the plan/deployment type below must match exactly.
+        Enter a license key to register this deployment. Validated server-side against the
+        license&apos;s actual entitlement — the plan/deployment type below must match exactly.
       </p>
       <ActivationForm
         onActivated={(data) => {
@@ -109,8 +129,9 @@ export function ActivationPanel({ onActivated }: { onActivated: () => void }) {
       />
       {result && (
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Installation {result.installation.id.slice(0, 8)} registered ({result.installation.status}) — capabilities
-          now reflect {result.capabilities.plan}/{result.capabilities.deploymentType}.
+          Installation {result.installation.id.slice(0, 8)} registered ({result.installation.status}
+          ) — capabilities now reflect {result.capabilities.plan}/
+          {result.capabilities.deploymentType}.
         </p>
       )}
     </div>
@@ -138,8 +159,8 @@ export function ActivationGate({ onActivated }: { onActivated: () => void }) {
       <div className="panel" style={{ maxWidth: 640, width: '100%' }}>
         <h1 style={{ marginTop: 0 }}>Welcome to DPDP</h1>
         <p className="muted">
-          This is a fresh local DPDP installation. Enter the license key you received to activate it — the
-          license determines whether this deployment runs in SaaS or Enterprise mode.
+          This is a fresh local DPDP installation. Enter the license key you received to activate it
+          — the license determines whether this deployment runs in SaaS or Enterprise mode.
         </p>
         <ActivationForm onActivated={onActivated} />
       </div>

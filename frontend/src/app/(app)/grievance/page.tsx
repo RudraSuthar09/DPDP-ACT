@@ -78,8 +78,8 @@ export default function GrievanceInboxPage() {
     <div>
       <h1>Grievance Register</h1>
       <p className="muted">
-        Complaints filed through the public portal, tracked on the shared request
-        substrate. Each ticket waits on identity verification before it can be worked.
+        Complaints filed through the public portal, tracked on the shared request substrate. Each
+        ticket waits on identity verification before it can be worked.
       </p>
 
       <PortalLinkPanel />
@@ -155,7 +155,13 @@ export default function GrievanceInboxPage() {
                         </Link>
                       </td>
                       <td>{t.subject}</td>
-                      <td>{t.category ? GRIEVANCE_CATEGORY_LABELS[t.category] : <span className="muted">Uncategorised</span>}</td>
+                      <td>
+                        {t.category ? (
+                          GRIEVANCE_CATEGORY_LABELS[t.category]
+                        ) : (
+                          <span className="muted">Uncategorised</span>
+                        )}
+                      </td>
                       <td>
                         <span className={`badge ${statusBadge(t.status)}`}>
                           {t.status.replace(/_/g, ' ')}

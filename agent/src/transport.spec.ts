@@ -5,22 +5,54 @@
  * standards-compliant CONNECT proxy, not a real corporate proxy product.
  */
 import { networkInterfaces } from 'node:os';
-import { createControlPlaneClient, ControlPlaneHttpError, type GatewayControlPlaneClient } from './enrollment';
-import { resolveProxySettings, type FileProxyConfig, type ProxyCredentials } from './network-config';
+import {
+  createControlPlaneClient,
+  ControlPlaneHttpError,
+  type GatewayControlPlaneClient,
+} from './enrollment';
+import {
+  resolveProxySettings,
+  type FileProxyConfig,
+  type ProxyCredentials,
+} from './network-config';
 import { buildTrustedCaList } from './tls-trust';
-import { classifyTransportError, createTransport, TransportError, type Transport } from './transport';
-import { closedPort, startMockBackend, startMockProxy, TEST_CA_PEM, TUNNEL_HOST, type MockBackend, type MockProxy } from './__fixtures__/mock-network';
+import {
+  classifyTransportError,
+  createTransport,
+  TransportError,
+  type Transport,
+} from './transport';
+import {
+  closedPort,
+  startMockBackend,
+  startMockProxy,
+  TEST_CA_PEM,
+  TUNNEL_HOST,
+  type MockBackend,
+  type MockProxy,
+} from './__fixtures__/mock-network';
 
 const PROXY_USER = 'svc-gateway';
 const PROXY_PW = 'Pr0xy-PW-do-not-log';
-const TRUST_TEST_CA = buildTrustedCaList({ extraCaCertificates: [TEST_CA_PEM], useWindowsCertificateStore: false });
+const TRUST_TEST_CA = buildTrustedCaList({
+  extraCaCertificates: [TEST_CA_PEM],
+  useWindowsCertificateStore: false,
+});
 
 const transports: Transport[] = [];
 function client(
   baseUrl: string,
-  opts: { proxy?: FileProxyConfig; env?: NodeJS.ProcessEnv; creds?: ProxyCredentials | null; ca?: string[] | undefined },
+  opts: {
+    proxy?: FileProxyConfig;
+    env?: NodeJS.ProcessEnv;
+    creds?: ProxyCredentials | null;
+    ca?: string[] | undefined;
+  },
 ): GatewayControlPlaneClient {
-  const transport = createTransport({ proxy: resolveProxySettings(opts.proxy, opts.env ?? {}, opts.creds ?? null), ca: opts.ca });
+  const transport = createTransport({
+    proxy: resolveProxySettings(opts.proxy, opts.env ?? {}, opts.creds ?? null),
+    ca: opts.ca,
+  });
   transports.push(transport);
   return createControlPlaneClient(baseUrl, transport);
 }
@@ -57,13 +89,18 @@ describe('direct HTTPS (no proxy)', () => {
   });
 
   it('succeeds when the test CA is added via the trust list (corporate-CA scenario)', async () => {
-    await client(`https://localhost:${backend.port}`, { ca: TRUST_TEST_CA }).heartbeat('device-token-x', '0.1.0');
+    await client(`https://localhost:${backend.port}`, { ca: TRUST_TEST_CA }).heartbeat(
+      'device-token-x',
+      '0.1.0',
+    );
     expect(backend.requests.at(-1)).toMatchObject({ method: 'POST', path: '/gateway/heartbeat' });
   });
 
   it('an untrusted certificate is FATAL: TLS_UNTRUSTED, not retryable, no request delivered', async () => {
     const before = backend.requests.length;
-    const err = await failure(client(`https://localhost:${backend.port}`, { ca: undefined }).heartbeat('t', '0.1.0'));
+    const err = await failure(
+      client(`https://localhost:${backend.port}`, { ca: undefined }).heartbeat('t', '0.1.0'),
+    );
     expect(err.code).toBe('TLS_UNTRUSTED');
     expect(err.retryable).toBe(false);
     expect(err.message).toMatch(/tls\.extraCaCertsFile/);
@@ -72,7 +109,9 @@ describe('direct HTTPS (no proxy)', () => {
   });
 
   it('a hostname mismatch is FATAL even when the issuing CA is trusted', async () => {
-    const err = await failure(client(`https://localhost:${wrongHost.port}`, { ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'));
+    const err = await failure(
+      client(`https://localhost:${wrongHost.port}`, { ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'),
+    );
     expect(err.code).toBe('TLS_HOSTNAME_MISMATCH');
     expect(err.retryable).toBe(false);
     expect(wrongHost.requests.length).toBe(0);
@@ -135,7 +174,13 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
     expect(open.connects.length).toBeGreaterThanOrEqual(1);
     expect(open.connects.every((x) => x.target === `${TUNNEL_HOST}:${backend.port}`)).toBe(true);
     expect(backend.requests.map((r) => r.path)).toEqual(
-      expect.arrayContaining(['/gateway/enroll', '/gateway/heartbeat', '/gateway/submissions/pending', '/gateway/submissions/claim', '/gateway/submissions/d1/ack']),
+      expect.arrayContaining([
+        '/gateway/enroll',
+        '/gateway/heartbeat',
+        '/gateway/submissions/pending',
+        '/gateway/submissions/claim',
+        '/gateway/submissions/d1/ack',
+      ]),
     );
   });
 
@@ -148,8 +193,14 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
   });
 
   it('sends Basic credentials to the proxy (only) when configured', async () => {
-    await client(target(), { proxy: { url: authed.url }, creds: { username: PROXY_USER, password: PROXY_PW }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0');
-    expect(authed.connects.at(-1)?.proxyAuthorization).toBe(`Basic ${Buffer.from(`${PROXY_USER}:${PROXY_PW}`).toString('base64')}`);
+    await client(target(), {
+      proxy: { url: authed.url },
+      creds: { username: PROXY_USER, password: PROXY_PW },
+      ca: TRUST_TEST_CA,
+    }).heartbeat('t', '0.1.0');
+    expect(authed.connects.at(-1)?.proxyAuthorization).toBe(
+      `Basic ${Buffer.from(`${PROXY_USER}:${PROXY_PW}`).toString('base64')}`,
+    );
     const last = backend.requests.at(-1)!;
     expect(last.headers['proxy-authorization']).toBeUndefined();
     expect(JSON.stringify(last.headers)).not.toContain(PROXY_PW);
@@ -157,14 +208,21 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
 
   it('env HTTPS_PROXY user info works the same way', async () => {
     const url = `http://${PROXY_USER}:${encodeURIComponent(PROXY_PW)}@127.0.0.1:${authed.port}`;
-    await client(target(), { env: { HTTPS_PROXY: url }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0');
+    await client(target(), { env: { HTTPS_PROXY: url }, ca: TRUST_TEST_CA }).heartbeat(
+      't',
+      '0.1.0',
+    );
     expect(authed.connects.at(-1)?.proxyAuthorization).toMatch(/^Basic /);
   });
 
   it('missing/wrong proxy credentials: PROXY_AUTH_FAILED, not retryable, redacted, no bypass', async () => {
     const before = backend.requests.length;
     const err = await failure(
-      client(target(), { proxy: { url: authed.url }, creds: { username: PROXY_USER, password: 'wrong-pw' }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'),
+      client(target(), {
+        proxy: { url: authed.url },
+        creds: { username: PROXY_USER, password: 'wrong-pw' },
+        ca: TRUST_TEST_CA,
+      }).heartbeat('t', '0.1.0'),
     );
     expect(err.code).toBe('PROXY_AUTH_FAILED');
     expect(err.retryable).toBe(false);
@@ -175,7 +233,9 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
 
   it('a proxy that refuses the tunnel: PROXY_REFUSED, no bypass', async () => {
     const before = backend.requests.length;
-    const err = await failure(client(target(), { proxy: { url: refusing.url }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'));
+    const err = await failure(
+      client(target(), { proxy: { url: refusing.url }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'),
+    );
     expect(err.code).toBe('PROXY_REFUSED');
     expect(err.detail).toBe('HTTP 403');
     expect(backend.requests.length).toBe(before);
@@ -183,7 +243,12 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
 
   it('a proxy that is down: PROXY_UNREACHABLE, retryable, and NO direct fallback', async () => {
     const before = backend.requests.length;
-    const err = await failure(client(target(), { proxy: { url: `http://127.0.0.1:${await closedPort()}` }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'));
+    const err = await failure(
+      client(target(), {
+        proxy: { url: `http://127.0.0.1:${await closedPort()}` },
+        ca: TRUST_TEST_CA,
+      }).heartbeat('t', '0.1.0'),
+    );
     expect(err.code).toBe('PROXY_UNREACHABLE');
     expect(err.retryable).toBe(true);
     expect(err.message).toMatch(/does not fall back to a direct connection/);
@@ -194,7 +259,12 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
     const dropping = await startMockProxy({ dropConnections: true });
     try {
       const before = backend.requests.length;
-      const err = await failure(client(target(), { proxy: { url: dropping.url }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0'));
+      const err = await failure(
+        client(target(), { proxy: { url: dropping.url }, ca: TRUST_TEST_CA }).heartbeat(
+          't',
+          '0.1.0',
+        ),
+      );
       expect(['PROXY_UNREACHABLE', 'NETWORK_ERROR']).toContain(err.code);
       expect(dropping.connects.length).toBeLessThanOrEqual(2);
       expect(backend.requests.length).toBe(before);
@@ -204,14 +274,19 @@ describe('through a proxy (HTTP CONNECT tunnel)', () => {
   });
 
   it('TLS through the tunnel is still verified: an untrusted server certificate is fatal', async () => {
-    const err = await failure(client(target(), { proxy: { url: open.url }, ca: undefined }).heartbeat('t', '0.1.0'));
+    const err = await failure(
+      client(target(), { proxy: { url: open.url }, ca: undefined }).heartbeat('t', '0.1.0'),
+    );
     expect(err.code).toBe('TLS_UNTRUSTED');
     expect(err.viaProxy).toBe(true);
   });
 
   it('loopback destinations bypass the proxy entirely', async () => {
     const connectsBefore = open.connects.length;
-    await client(`https://localhost:${backend.port}`, { proxy: { url: open.url }, ca: TRUST_TEST_CA }).heartbeat('t', '0.1.0');
+    await client(`https://localhost:${backend.port}`, {
+      proxy: { url: open.url },
+      ca: TRUST_TEST_CA,
+    }).heartbeat('t', '0.1.0');
     expect(open.connects.length).toBe(connectsBefore);
   });
 });
@@ -235,20 +310,29 @@ lanDescribe('NO_PROXY and no-fallback against a non-loopback destination', () =>
   });
 
   it('without NO_PROXY the request goes through the proxy', async () => {
-    await client(`http://${lanIp}:${backend.port}`, { proxy: { url: proxy.url } }).heartbeat('t', '0.1.0');
+    await client(`http://${lanIp}:${backend.port}`, { proxy: { url: proxy.url } }).heartbeat(
+      't',
+      '0.1.0',
+    );
     expect(proxy.connects.at(-1)?.target).toBe(`${lanIp}:${backend.port}`);
   });
 
   it('an excluded destination (NO_PROXY CIDR) connects directly; the proxy sees nothing', async () => {
     const before = proxy.connects.length;
-    await client(`http://${lanIp}:${backend.port}`, { env: { HTTP_PROXY: proxy.url, NO_PROXY: `${lanIp}/32` } }).heartbeat('t', '0.1.0');
+    await client(`http://${lanIp}:${backend.port}`, {
+      env: { HTTP_PROXY: proxy.url, NO_PROXY: `${lanIp}/32` },
+    }).heartbeat('t', '0.1.0');
     expect(proxy.connects.length).toBe(before);
     expect(backend.requests.at(-1)?.path).toBe('/gateway/heartbeat');
   });
 
   it('a configured proxy that is down is NEVER bypassed, although the destination is directly reachable', async () => {
     const before = backend.requests.length;
-    const err = await failure(client(`http://${lanIp}:${backend.port}`, { proxy: { url: `http://127.0.0.1:${await closedPort()}` } }).heartbeat('t', '0.1.0'));
+    const err = await failure(
+      client(`http://${lanIp}:${backend.port}`, {
+        proxy: { url: `http://127.0.0.1:${await closedPort()}` },
+      }).heartbeat('t', '0.1.0'),
+    );
     expect(err.code).toBe('PROXY_UNREACHABLE');
     expect(backend.requests.length).toBe(before);
   });
@@ -272,22 +356,44 @@ describe('classifyTransportError (synthetic undici-shaped errors)', () => {
   });
 
   it('a 502 from the proxy is retryable; a 403 is not', () => {
-    expect(classifyTransportError(wrap({ message: 'Proxy response (502) !== 200 when HTTP Tunneling' }), true).retryable).toBe(true);
-    expect(classifyTransportError(wrap({ message: 'Proxy response (403) !== 200 when HTTP Tunneling' }), true).retryable).toBe(false);
+    expect(
+      classifyTransportError(
+        wrap({ message: 'Proxy response (502) !== 200 when HTTP Tunneling' }),
+        true,
+      ).retryable,
+    ).toBe(true);
+    expect(
+      classifyTransportError(
+        wrap({ message: 'Proxy response (403) !== 200 when HTTP Tunneling' }),
+        true,
+      ).retryable,
+    ).toBe(false);
   });
 
   it('never copies a low-level message (which could carry a URL) into its own', () => {
-    const err = classifyTransportError(wrap({ code: 'ECONNREFUSED', message: `connect to http://u:${PROXY_PW}@p.corp:1 failed` }), true);
+    const err = classifyTransportError(
+      wrap({ code: 'ECONNREFUSED', message: `connect to http://u:${PROXY_PW}@p.corp:1 failed` }),
+      true,
+    );
     expectRedacted(err, PROXY_PW, 'p.corp');
   });
 });
 
 it('transport.summary exposes labels and counts only', () => {
   const t = createTransport({
-    proxy: resolveProxySettings({ url: 'http://p.corp:3128', noProxy: ['a.example', 'b.example'] }, {}, { username: 'u', password: PROXY_PW }),
+    proxy: resolveProxySettings(
+      { url: 'http://p.corp:3128', noProxy: ['a.example', 'b.example'] },
+      {},
+      { username: 'u', password: PROXY_PW },
+    ),
     ca: TRUST_TEST_CA,
   });
   transports.push(t);
-  expect(t.summary).toEqual({ proxy: 'config', proxyAuthentication: true, noProxyRules: 2, customTrust: true });
+  expect(t.summary).toEqual({
+    proxy: 'config',
+    proxyAuthentication: true,
+    noProxyRules: 2,
+    customTrust: true,
+  });
   expect(JSON.stringify(t.summary)).not.toMatch(/p\.corp|3128|Pr0xy/);
 });

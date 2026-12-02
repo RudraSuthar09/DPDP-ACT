@@ -14,7 +14,11 @@ const { spawn, spawnSync } = require('node:child_process');
 const http = require('node:http');
 const fs = require('node:fs');
 const { validateWorkspaceUrl } = require('./workspace-url');
-const { buildElevatedCommand, describeHelperExit, EXIT_UAC_CANCELLED } = require('./elevated-command');
+const {
+  buildElevatedCommand,
+  describeHelperExit,
+  EXIT_UAC_CANCELLED,
+} = require('./elevated-command');
 const {
   consumeResult,
   createRequestFile,
@@ -80,16 +84,25 @@ function probeHealth() {
         try {
           resolve({ reachable: true, health: JSON.parse(data) });
         } catch {
-          resolve({ reachable: false, error: 'The Gateway service responded, but not with valid status data.' });
+          resolve({
+            reachable: false,
+            error: 'The Gateway service responded, but not with valid status data.',
+          });
         }
       });
     });
     req.on('timeout', () => {
       req.destroy();
-      resolve({ reachable: false, error: 'The Gateway service is not responding. It may still be starting up.' });
+      resolve({
+        reachable: false,
+        error: 'The Gateway service is not responding. It may still be starting up.',
+      });
     });
     req.on('error', () => {
-      resolve({ reachable: false, error: 'Could not reach the Gateway service on this machine. It may not be running.' });
+      resolve({
+        reachable: false,
+        error: 'Could not reach the Gateway service on this machine. It may not be running.',
+      });
     });
   });
 }
@@ -97,11 +110,15 @@ function probeHealth() {
 /** 'running' | 'starting' | 'stopped' | 'missing' | 'unknown' (sc.exe query needs no elevation). */
 function queryServiceState() {
   try {
-    const r = spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'sc.exe'), ['query', 'DPDPGatewayAgent'], {
-      windowsHide: true,
-      timeout: 10_000,
-      encoding: 'utf8',
-    });
+    const r = spawnSync(
+      path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'sc.exe'),
+      ['query', 'DPDPGatewayAgent'],
+      {
+        windowsHide: true,
+        timeout: 10_000,
+        encoding: 'utf8',
+      },
+    );
     return parseServiceState(r.status, r.stdout);
   } catch {
     return 'unknown';
@@ -110,7 +127,9 @@ function queryServiceState() {
 
 // Status counts only if it comes from THIS computer's Gateway service (see
 // status-check.js): another program on port 7071 is reported as such.
-ipcMain.handle('gateway:get-status', async () => interpretStatus(queryServiceState(), await probeHealth()));
+ipcMain.handle('gateway:get-status', async () =>
+  interpretStatus(queryServiceState(), await probeHealth()),
+);
 
 ipcMain.handle('gateway:get-config', () => {
   try {
@@ -156,13 +175,17 @@ function serviceMissing() {
 
 function runElevatedHelper(action, payload) {
   if (!LAYOUT.installed) {
-    return Promise.resolve({ ok: false, error: 'This action is only available in an installed DPDP Gateway.' });
+    return Promise.resolve({
+      ok: false,
+      error: 'This action is only available in an installed DPDP Gateway.',
+    });
   }
   if (serviceMissing()) {
     // Checked BEFORE asking for UAC: elevation cannot help here.
     return Promise.resolve({
       ok: false,
-      error: 'The DPDP Gateway service is not installed on this computer, so the installation did not finish. Run the DPDP Gateway installer again, then retry. Reference: GW-SERVICE-MISSING.',
+      error:
+        'The DPDP Gateway service is not installed on this computer, so the installation did not finish. Run the DPDP Gateway installer again, then retry. Reference: GW-SERVICE-MISSING.',
     });
   }
   let files;
@@ -181,7 +204,14 @@ function runElevatedHelper(action, payload) {
     try {
       child = spawn(
         'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', buildElevatedCommand(LAYOUT.helperPath, action, files.requestPath)],
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          buildElevatedCommand(LAYOUT.helperPath, action, files.requestPath),
+        ],
         { windowsHide: true },
       );
     } catch {
@@ -192,7 +222,8 @@ function runElevatedHelper(action, payload) {
     child.on('close', (code) => {
       const result = consumeResult(files.resultPath);
       if (code === 0 && result && result.ok) return finish({ ok: true });
-      if (code === EXIT_UAC_CANCELLED) return finish({ ok: false, cancelled: true, error: 'Permission was not granted.' });
+      if (code === EXIT_UAC_CANCELLED)
+        return finish({ ok: false, cancelled: true, error: 'Permission was not granted.' });
       // With a result file, the helper ran and says what failed. Without one
       // it never reached its own error handling: name that stage instead of
       // showing a raw (often unsigned 32-bit) exit code.
@@ -243,7 +274,11 @@ ipcMain.handle('gateway:get-vault', async () => {
   const vaultRoot = readVaultRoot();
   if (!vaultRoot) return { vaultRoot: null, defaultRoot: DEFAULT_VAULT_ROOT };
   const status = await runVaultCli(['status']);
-  return { vaultRoot, defaultRoot: DEFAULT_VAULT_ROOT, submissions: status && status.ok ? status.submissions : null };
+  return {
+    vaultRoot,
+    defaultRoot: DEFAULT_VAULT_ROOT,
+    submissions: status && status.ok ? status.submissions : null,
+  };
 });
 
 ipcMain.handle('gateway:set-vault', (_event, input) => {

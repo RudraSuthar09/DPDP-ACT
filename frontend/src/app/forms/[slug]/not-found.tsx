@@ -9,8 +9,8 @@ export default function FormNotFound() {
       <div className="portal-card">
         <h1>We couldn&apos;t find that form</h1>
         <p className="muted">
-          This link doesn&apos;t match a published consent form on this platform. Check the link
-          you were given, or contact the organisation directly.
+          This link doesn&apos;t match a published consent form on this platform. Check the link you
+          were given, or contact the organisation directly.
         </p>
       </div>
     </div>

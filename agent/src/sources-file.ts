@@ -34,10 +34,22 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { canRead, canWrite, loadSourceConfig, parseSourceConfigEntries, type GatewaySourceConfig } from './connectors/registry';
+import {
+  canRead,
+  canWrite,
+  loadSourceConfig,
+  parseSourceConfigEntries,
+  type GatewaySourceConfig,
+} from './connectors/registry';
 import type { DbConnection } from './connectors/db/db-client';
 import { scrubAndRemove, writeFileAtomic } from './atomic-write';
-import { DpapiError, dpapiProtect, dpapiUnprotect, runPowerShellReal, type PowerShellRunner } from './dpapi';
+import {
+  DpapiError,
+  dpapiProtect,
+  dpapiUnprotect,
+  runPowerShellReal,
+  type PowerShellRunner,
+} from './dpapi';
 
 export const SOURCES_FILE_NAME = 'sources.json';
 export const PENDING_SOURCES_FILE_NAME = 'pending-sources.json';
@@ -52,7 +64,8 @@ export const PENDING_SOURCES_VERSION = 1;
 export const CONNECTION_SECRET_FIELDS = ['password'] as const;
 type SecretField = (typeof CONNECTION_SECRET_FIELDS)[number];
 
-export type SourcesFileErrorCode = 'CORRUPT' | 'UNSUPPORTED_VERSION' | 'UNDECRYPTABLE' | 'PROTECTION_UNAVAILABLE';
+export type SourcesFileErrorCode =
+  'CORRUPT' | 'UNSUPPORTED_VERSION' | 'UNDECRYPTABLE' | 'PROTECTION_UNAVAILABLE';
 
 export class SourcesFileError extends Error {
   constructor(
@@ -70,7 +83,9 @@ export interface SecretProtector {
   unprotect(data: string): string;
 }
 
-export function createDpapiSecretProtector(run: PowerShellRunner = runPowerShellReal): SecretProtector {
+export function createDpapiSecretProtector(
+  run: PowerShellRunner = runPowerShellReal,
+): SecretProtector {
   return {
     scheme: 'dpapi-user',
     protect: (plaintext) => dpapiProtect(plaintext, run),
@@ -95,7 +110,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function protectConnection(conn: DbConnection, protector: SecretProtector): Record<string, unknown> {
+function protectConnection(
+  conn: DbConnection,
+  protector: SecretProtector,
+): Record<string, unknown> {
   const out: Record<string, unknown> = { ...conn };
   const secrets: Partial<Record<SecretField, StoredSecret>> = {};
   for (const field of CONNECTION_SECRET_FIELDS) {
@@ -115,32 +133,62 @@ function unprotectConnection(
   sourceId: string,
   filePath: string,
 ): Record<string, unknown> {
-  if (!isRecord(stored)) throw new SourcesFileError('CORRUPT', `Source "${sourceId}" in ${filePath} has a malformed connection.`);
+  if (!isRecord(stored))
+    throw new SourcesFileError(
+      'CORRUPT',
+      `Source "${sourceId}" in ${filePath} has a malformed connection.`,
+    );
   const { secrets, ...rest } = stored;
   for (const field of CONNECTION_SECRET_FIELDS) {
     if (field in rest) {
-      throw new SourcesFileError('CORRUPT', `Source "${sourceId}" in ${filePath} stores "${field}" unencrypted inside a protected file.`);
+      throw new SourcesFileError(
+        'CORRUPT',
+        `Source "${sourceId}" in ${filePath} stores "${field}" unencrypted inside a protected file.`,
+      );
     }
   }
   const out: Record<string, unknown> = { ...rest };
   if (secrets === undefined) return out;
-  if (!isRecord(secrets)) throw new SourcesFileError('CORRUPT', `Source "${sourceId}" in ${filePath} has malformed secrets.`);
+  if (!isRecord(secrets))
+    throw new SourcesFileError(
+      'CORRUPT',
+      `Source "${sourceId}" in ${filePath} has malformed secrets.`,
+    );
 
   for (const [field, envelope] of Object.entries(secrets)) {
     if (!(CONNECTION_SECRET_FIELDS as readonly string[]).includes(field)) {
-      throw new SourcesFileError('CORRUPT', `Source "${sourceId}" in ${filePath} has an unknown secret field "${field}".`);
+      throw new SourcesFileError(
+        'CORRUPT',
+        `Source "${sourceId}" in ${filePath} has an unknown secret field "${field}".`,
+      );
     }
-    if (!isRecord(envelope) || typeof envelope.scheme !== 'string' || typeof envelope.data !== 'string') {
-      throw new SourcesFileError('CORRUPT', `Source "${sourceId}" in ${filePath} has a malformed "${field}" envelope.`);
+    if (
+      !isRecord(envelope) ||
+      typeof envelope.scheme !== 'string' ||
+      typeof envelope.data !== 'string'
+    ) {
+      throw new SourcesFileError(
+        'CORRUPT',
+        `Source "${sourceId}" in ${filePath} has a malformed "${field}" envelope.`,
+      );
     }
     if (envelope.v !== 1) {
-      throw new SourcesFileError('UNSUPPORTED_VERSION', `Source "${sourceId}" in ${filePath} uses secret envelope version ${String(envelope.v)}, which this Gateway version cannot read. Upgrade the Gateway.`);
+      throw new SourcesFileError(
+        'UNSUPPORTED_VERSION',
+        `Source "${sourceId}" in ${filePath} uses secret envelope version ${String(envelope.v)}, which this Gateway version cannot read. Upgrade the Gateway.`,
+      );
     }
     if (!protector) {
-      throw new SourcesFileError('PROTECTION_UNAVAILABLE', `${filePath} contains encrypted credentials, but OS credential protection is not available on this platform.`);
+      throw new SourcesFileError(
+        'PROTECTION_UNAVAILABLE',
+        `${filePath} contains encrypted credentials, but OS credential protection is not available on this platform.`,
+      );
     }
     if (envelope.scheme !== protector.scheme) {
-      throw new SourcesFileError('UNSUPPORTED_VERSION', `Source "${sourceId}" in ${filePath} uses protection scheme "${envelope.scheme}", which this Gateway cannot read.`);
+      throw new SourcesFileError(
+        'UNSUPPORTED_VERSION',
+        `Source "${sourceId}" in ${filePath} uses protection scheme "${envelope.scheme}", which this Gateway cannot read.`,
+      );
     }
     try {
       out[field] = protector.unprotect(envelope.data);
@@ -160,20 +208,29 @@ function unprotectConnection(
 }
 
 /** Reads sources.json in either format. Never modifies the file. */
-export function readSourcesFile(filePath: string, protector: SecretProtector | null): LoadedSources {
+export function readSourcesFile(
+  filePath: string,
+  protector: SecretProtector | null,
+): LoadedSources {
   let raw: string;
   try {
     raw = readFileSync(filePath, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { sources: [], storage: 'none' };
-    throw new SourcesFileError('CORRUPT', `Could not read the Gateway sources file at ${filePath} (${(err as NodeJS.ErrnoException).code ?? 'error'}).`);
+    throw new SourcesFileError(
+      'CORRUPT',
+      `Could not read the Gateway sources file at ${filePath} (${(err as NodeJS.ErrnoException).code ?? 'error'}).`,
+    );
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new SourcesFileError('CORRUPT', `The Gateway sources file at ${filePath} is not valid JSON.`);
+    throw new SourcesFileError(
+      'CORRUPT',
+      `The Gateway sources file at ${filePath} is not valid JSON.`,
+    );
   }
 
   const label = `the Gateway sources file at ${filePath}`;
@@ -187,7 +244,10 @@ export function readSourcesFile(filePath: string, protector: SecretProtector | n
   }
 
   if (!isRecord(parsed) || parsed.format !== SOURCES_FORMAT) {
-    throw new SourcesFileError('CORRUPT', `The Gateway sources file at ${filePath} is not a recognised format.`);
+    throw new SourcesFileError(
+      'CORRUPT',
+      `The Gateway sources file at ${filePath} is not a recognised format.`,
+    );
   }
   if (parsed.version !== SOURCES_VERSION) {
     throw new SourcesFileError(
@@ -197,7 +257,10 @@ export function readSourcesFile(filePath: string, protector: SecretProtector | n
     );
   }
   if (!Array.isArray(parsed.sources)) {
-    throw new SourcesFileError('CORRUPT', `The Gateway sources file at ${filePath} has no "sources" list.`);
+    throw new SourcesFileError(
+      'CORRUPT',
+      `The Gateway sources file at ${filePath} has no "sources" list.`,
+    );
   }
 
   const plain = parsed.sources.map((entry) => {
@@ -205,9 +268,15 @@ export function readSourcesFile(filePath: string, protector: SecretProtector | n
       throw new SourcesFileError('CORRUPT', `An entry in ${filePath} has no sourceId.`);
     }
     const out: Record<string, unknown> = { ...entry };
-    if (entry.connection !== undefined) out.connection = unprotectConnection(entry.connection, protector, entry.sourceId, filePath);
+    if (entry.connection !== undefined)
+      out.connection = unprotectConnection(entry.connection, protector, entry.sourceId, filePath);
     if (entry.writeConnection !== undefined) {
-      out.writeConnection = unprotectConnection(entry.writeConnection, protector, entry.sourceId, filePath);
+      out.writeConnection = unprotectConnection(
+        entry.writeConnection,
+        protector,
+        entry.sourceId,
+        filePath,
+      );
     }
     return out;
   });
@@ -221,8 +290,15 @@ export function readSourcesFile(filePath: string, protector: SecretProtector | n
 
 /** Validates, then writes atomically: v2 (encrypted) when a protector is
  *  available, v1 plaintext otherwise (non-Windows development only). */
-export function writeSourcesFile(filePath: string, sources: readonly GatewaySourceConfig[], protector: SecretProtector | null): void {
-  const validated = parseSourceConfigEntries(JSON.parse(JSON.stringify(sources)) as unknown, `the Gateway sources file at ${filePath}`);
+export function writeSourcesFile(
+  filePath: string,
+  sources: readonly GatewaySourceConfig[],
+  protector: SecretProtector | null,
+): void {
+  const validated = parseSourceConfigEntries(
+    JSON.parse(JSON.stringify(sources)) as unknown,
+    `the Gateway sources file at ${filePath}`,
+  );
 
   if (!protector) {
     writeFileAtomic(filePath, JSON.stringify(validated, null, 2));
@@ -235,10 +311,16 @@ export function writeSourcesFile(filePath: string, sources: readonly GatewaySour
     if (s.writeConnection) out.writeConnection = protectConnection(s.writeConnection, protector);
     return out;
   });
-  writeFileAtomic(filePath, JSON.stringify({ format: SOURCES_FORMAT, version: SOURCES_VERSION, sources: stored }, null, 2));
+  writeFileAtomic(
+    filePath,
+    JSON.stringify({ format: SOURCES_FORMAT, version: SOURCES_VERSION, sources: stored }, null, 2),
+  );
 }
 
-function upsertInto(existing: GatewaySourceConfig[], additions: readonly GatewaySourceConfig[]): GatewaySourceConfig[] {
+function upsertInto(
+  existing: GatewaySourceConfig[],
+  additions: readonly GatewaySourceConfig[],
+): GatewaySourceConfig[] {
   const ids = new Set(additions.map((a) => a.sourceId));
   return [...existing.filter((s) => !ids.has(s.sourceId)), ...additions];
 }
@@ -270,8 +352,15 @@ export function readPendingSources(stateDir: string): GatewaySourceConfig[] | nu
   } catch {
     throw new SourcesFileError('CORRUPT', `The pending sources file at ${file} is not valid JSON.`);
   }
-  if (!isRecord(parsed) || parsed.format !== PENDING_SOURCES_FORMAT || parsed.version !== PENDING_SOURCES_VERSION) {
-    throw new SourcesFileError('CORRUPT', `The pending sources file at ${file} is not a recognised format.`);
+  if (
+    !isRecord(parsed) ||
+    parsed.format !== PENDING_SOURCES_FORMAT ||
+    parsed.version !== PENDING_SOURCES_VERSION
+  ) {
+    throw new SourcesFileError(
+      'CORRUPT',
+      `The pending sources file at ${file} is not a recognised format.`,
+    );
   }
   try {
     return parseSourceConfigEntries(parsed.upserts, `the pending sources file at ${file}`);
@@ -284,11 +373,18 @@ export function readPendingSources(stateDir: string): GatewaySourceConfig[] | nu
  *  in the pending file and returns how many entries are now pending. Never
  *  touches sources.json. */
 export function appendPendingSource(stateDir: string, source: GatewaySourceConfig): number {
-  const [validated] = parseSourceConfigEntries([JSON.parse(JSON.stringify(source)) as unknown], 'the new source');
+  const [validated] = parseSourceConfigEntries(
+    [JSON.parse(JSON.stringify(source)) as unknown],
+    'the new source',
+  );
   const pending = upsertInto(readPendingSources(stateDir) ?? [], [validated!]);
   writeFileAtomic(
     path.join(stateDir, PENDING_SOURCES_FILE_NAME),
-    JSON.stringify({ format: PENDING_SOURCES_FORMAT, version: PENDING_SOURCES_VERSION, upserts: pending }, null, 2),
+    JSON.stringify(
+      { format: PENDING_SOURCES_FORMAT, version: PENDING_SOURCES_VERSION, upserts: pending },
+      null,
+      2,
+    ),
   );
   return pending.length;
 }
@@ -310,7 +406,10 @@ export function applyPendingSources(stateDir: string, protector: SecretProtector
 
 // --- compatibility entry points (Phase 1/2 signatures) ---------------------
 
-export function loadSourceConfigFromFile(filePath: string, protector: SecretProtector | null = null): GatewaySourceConfig[] {
+export function loadSourceConfigFromFile(
+  filePath: string,
+  protector: SecretProtector | null = null,
+): GatewaySourceConfig[] {
   return readSourcesFile(filePath, protector).sources;
 }
 
@@ -383,7 +482,9 @@ export function applyRevocations(
     next.push({
       ...rest,
       access: keepsRead && keepsWrite ? 'both' : keepsRead ? 'read' : 'write',
-      ...(keepsWrite && cfg.storageRootId !== undefined ? { storageRootId: cfg.storageRootId } : {}),
+      ...(keepsWrite && cfg.storageRootId !== undefined
+        ? { storageRootId: cfg.storageRootId }
+        : {}),
     });
   }
 

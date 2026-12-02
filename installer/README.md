@@ -18,7 +18,7 @@ Get it from <https://www.docker.com/products/docker-desktop/>.
 It does **not** build anything from source. It ships three pre-built Docker
 image tarballs and `docker load`s them, so the customer never needs pnpm,
 Node, git, or this repository. See `scripts/package-images.ps1` — that's the
-step *we* run before cutting a release, not something the customer does.
+step _we_ run before cutting a release, not something the customer does.
 
 **There is no local database.** This installer does not create, start, or
 depend on any local Postgres. There is exactly one DPDP database — the
@@ -41,7 +41,7 @@ No browser is involved in normal use.
 
 ## Desktop shell
 
-`desktop/` is an Electron app that is deliberately *only* a presentation/
+`desktop/` is an Electron app that is deliberately _only_ a presentation/
 startup shell — `desktop/src/main.js` contains no authentication, licensing,
 tenancy, or Gateway logic. It: (1) checks the existing health endpoints,
 (2) if not healthy, runs the existing `scripts\start.ps1` exactly the way a
@@ -153,9 +153,11 @@ source repo for the full mechanism.
 
 **First enrollment** — generate a one-time code in DPDP (Data Sources →
 Enterprise Gateway → Connect Enterprise Gateway), then:
+
 ```powershell
 scripts\start.ps1 -GatewayEnrollmentCode "<the one-time code>"
 ```
+
 The code is passed through as a transient process environment variable for
 that one run only — it is never written to `config\.env`, never baked into
 any image, never committed. Once enrolled, the persisted credential in the
@@ -163,6 +165,7 @@ any image, never committed. Once enrolled, the persisted credential in the
 needed) reuses it.
 
 **What survives what:**
+
 - `docker compose restart` / `scripts\stop.ps1` then `scripts\start.ps1` /
   a full `docker compose down` + `up` (equivalently, an uninstall that
   doesn't touch the volume, followed by reinstall) — the Gateway stays
@@ -170,11 +173,11 @@ needed) reuses it.
 - `docker compose down -v` — removes the `gateway_state` volume along with
   it, so the next start requires a brand-new enrollment code (the backend
   has no record of a device whose local credential is gone). `scripts\
-  uninstall-cleanup.ps1` deliberately does **not** pass `-v`, so a normal
+uninstall-cleanup.ps1` deliberately does **not** pass `-v`, so a normal
   uninstall/reinstall preserves Gateway enrollment.
 - De-enrolling the Gateway itself (`node dist/index.js --deenroll` inside
   the `agent` container, e.g. via `docker compose exec agent node dist/
-  index.js --deenroll`) removes the device centrally and clears the local
+index.js --deenroll`) removes the device centrally and clears the local
   credential — the next start then correctly requires a fresh code.
 
 ## Building a release

@@ -22,8 +22,28 @@ function build(opts: { stageSucceeds?: boolean } = {}) {
   const repo = {
     getForm: async () => ({ id: FORM, name: 'KYC', is_active: true, retention_months: null }),
     listRows: async () => [
-      { id: 'row-1', consent_purpose_id: 'p1', notice_version_id: 'n1', notice_text: 'Offers notice', label: 'Offers', legal_basis: 'CONSENT', purpose_key: 'offers', retention_months: null, statutory_hold_reason: null },
-      { id: 'row-2', consent_purpose_id: 'p2', notice_version_id: 'n2', notice_text: 'KYC notice', label: 'KYC record', legal_basis: 'STATUTORY_OR_SERVICE', purpose_key: 'kyc', retention_months: 96, statutory_hold_reason: 'Income-tax records' },
+      {
+        id: 'row-1',
+        consent_purpose_id: 'p1',
+        notice_version_id: 'n1',
+        notice_text: 'Offers notice',
+        label: 'Offers',
+        legal_basis: 'CONSENT',
+        purpose_key: 'offers',
+        retention_months: null,
+        statutory_hold_reason: null,
+      },
+      {
+        id: 'row-2',
+        consent_purpose_id: 'p2',
+        notice_version_id: 'n2',
+        notice_text: 'KYC notice',
+        label: 'KYC record',
+        legal_basis: 'STATUTORY_OR_SERVICE',
+        purpose_key: 'kyc',
+        retention_months: 96,
+        statutory_hold_reason: 'Income-tax records',
+      },
     ],
     consentRefExists: async () => false,
     listCustomerFields: async () => [
@@ -44,7 +64,10 @@ function build(opts: { stageSucceeds?: boolean } = {}) {
     { stageVaultRecord: calls.stageVaultRecord } as never,
     { getOrThrow: () => ({ tenantId: 't', userId: 'u' }) } as never,
     { annotate: calls.annotate } as never,
-    { resolveEscalationLadder: async () => new Map([['grievance_officer', { fullName: 'Meera', email: 'go@hill.example' }]]) } as never,
+    {
+      resolveEscalationLadder: async () =>
+        new Map([['grievance_officer', { fullName: 'Meera', email: 'go@hill.example' }]]),
+    } as never,
   );
   return { svc, calls };
 }
@@ -74,11 +97,19 @@ describe('submit() stages one vault record for the Gateway', () => {
       { consentPurposeId: 'p2', granted: false, legalBasis: 'STATUTORY_OR_SERVICE' },
     ]);
     const recorded = (calls.recordConsent.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
-    expect(recorded).toMatchObject({ customerId: 'asha@example.com', captureChannel: 'QR_DESK', language: 'en' });
+    expect(recorded).toMatchObject({
+      customerId: 'asha@example.com',
+      captureChannel: 'QR_DESK',
+      language: 'en',
+    });
     expect(r.consentRefId).toBe(recorded.consentRefId);
 
     expect(calls.stageVaultRecord).toHaveBeenCalledTimes(1);
-    const [submissionId, formId, record] = calls.stageVaultRecord.mock.calls[0] as unknown as [string, string, Record<string, any>];
+    const [submissionId, formId, record] = calls.stageVaultRecord.mock.calls[0] as unknown as [
+      string,
+      string,
+      Record<string, any>,
+    ];
     expect(submissionId).toBe('sub-1');
     expect(formId).toBe(FORM);
     expect(record).toMatchObject({
@@ -91,12 +122,29 @@ describe('submit() stages one vault record for the Gateway', () => {
       businessName: 'Hill Inn',
       contacts: { grievanceOfficer: { fullName: 'Meera', email: 'go@hill.example' }, dpo: null },
     });
-    const byKey = Object.fromEntries((record.purposes as Array<Record<string, any>>).map((p) => [p.purposeKey, p]));
+    const byKey = Object.fromEntries(
+      (record.purposes as Array<Record<string, any>>).map((p) => [p.purposeKey, p]),
+    );
     expect(Object.keys(byKey)).toEqual(['offers', 'kyc', 'general']);
-    expect(byKey.offers).toMatchObject({ legalBasis: 'CONSENT', granted: true, fields: [{ fieldId: FIELD_EMAIL, textValue: 'asha@example.com' }] });
-    expect(byKey.kyc).toMatchObject({ legalBasis: 'STATUTORY_OR_SERVICE', granted: null, retentionMonths: 96, statutoryHoldReason: 'Income-tax records', noticeVersionId: 'n2' });
-    expect(byKey.kyc.fields[0]).toMatchObject({ fieldId: FIELD_PROOF, file: { filename: 'scan.pdf', contentBase64: 'JVBERg==' } });
-    expect(byKey.general.fields).toEqual([{ fieldId: FIELD_LOOSE, label: 'Notes', textValue: 'late arrival' }]);
+    expect(byKey.offers).toMatchObject({
+      legalBasis: 'CONSENT',
+      granted: true,
+      fields: [{ fieldId: FIELD_EMAIL, textValue: 'asha@example.com' }],
+    });
+    expect(byKey.kyc).toMatchObject({
+      legalBasis: 'STATUTORY_OR_SERVICE',
+      granted: null,
+      retentionMonths: 96,
+      statutoryHoldReason: 'Income-tax records',
+      noticeVersionId: 'n2',
+    });
+    expect(byKey.kyc.fields[0]).toMatchObject({
+      fieldId: FIELD_PROOF,
+      file: { filename: 'scan.pdf', contentBase64: 'JVBERg==' },
+    });
+    expect(byKey.general.fields).toEqual([
+      { fieldId: FIELD_LOOSE, label: 'Notes', textValue: 'late arrival' },
+    ]);
     // A value for a field not on this form never travels.
     expect(JSON.stringify(record)).not.toContain('dropped');
   });

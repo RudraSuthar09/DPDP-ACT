@@ -108,7 +108,8 @@ export function describeByteSize(bytes: number): string {
 
 /** Why an upload was refused. Stable codes, so the public form can say
  *  something specific without the backend sending it prose. */
-export type UploadRejectionReason = 'TOO_LARGE' | 'EMPTY' | 'TYPE_NOT_ALLOWED' | 'TYPE_UNRECOGNISED';
+export type UploadRejectionReason =
+  'TOO_LARGE' | 'EMPTY' | 'TYPE_NOT_ALLOWED' | 'TYPE_UNRECOGNISED';
 
 export interface UploadInspection {
   ok: boolean;
@@ -134,7 +135,13 @@ export function inspectUpload(
   options: { kind: ConsentFormFileKind; maxBytes: number },
 ): UploadInspection {
   const byteSize = bytes.byteLength;
-  const base: UploadInspection = { ok: false, contentType: null, extension: null, byteSize, reason: null };
+  const base: UploadInspection = {
+    ok: false,
+    contentType: null,
+    extension: null,
+    byteSize,
+    reason: null,
+  };
   if (byteSize === 0) return { ...base, reason: 'EMPTY' };
   if (byteSize > options.maxBytes) return { ...base, reason: 'TOO_LARGE' };
 
@@ -142,9 +149,20 @@ export function inspectUpload(
   if (!matched) return { ...base, reason: 'TYPE_UNRECOGNISED' };
   const allowed = uploadTypesFor(options.kind).some((t) => t.contentType === matched.contentType);
   if (!allowed) {
-    return { ...base, contentType: matched.contentType, extension: matched.extension, reason: 'TYPE_NOT_ALLOWED' };
+    return {
+      ...base,
+      contentType: matched.contentType,
+      extension: matched.extension,
+      reason: 'TYPE_NOT_ALLOWED',
+    };
   }
-  return { ok: true, contentType: matched.contentType, extension: matched.extension, byteSize, reason: null };
+  return {
+    ok: true,
+    contentType: matched.contentType,
+    extension: matched.extension,
+    byteSize,
+    reason: null,
+  };
 }
 
 function matchesSignature(bytes: Uint8Array, spec: UploadTypeSpec): boolean {
@@ -157,7 +175,9 @@ function matchesSignature(bytes: Uint8Array, spec: UploadTypeSpec): boolean {
   // same outer header would be accepted as images.
   if (spec.contentType === 'image/webp') return hasAscii(bytes, 8, 'WEBP');
   if (spec.contentType === 'image/heic') {
-    return ['heic', 'heix', 'hevc', 'heim', 'heis', 'hevm', 'mif1', 'msf1'].some((brand) => hasAscii(bytes, 8, brand));
+    return ['heic', 'heix', 'hevc', 'heim', 'heis', 'hevm', 'mif1', 'msf1'].some((brand) =>
+      hasAscii(bytes, 8, brand),
+    );
   }
   return true;
 }

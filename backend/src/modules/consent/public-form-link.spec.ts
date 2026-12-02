@@ -1,7 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
 import { PUBLIC_FORM_UNAVAILABLE_REASONS } from '@dpdp/shared';
 import { ConsentFormsService } from './consent-forms.service';
-import { FormTenantMiddleware, type RequestWithFormTenant } from '../../tenancy/form-tenant.middleware';
+import {
+  FormTenantMiddleware,
+  type RequestWithFormTenant,
+} from '../../tenancy/form-tenant.middleware';
 
 /**
  * The hosted consent-form link, end to end through the two places that can
@@ -85,8 +88,14 @@ describe('publicFormForLink', () => {
   it('carries the standalone itemised notice: business, purposes, published contact, withdrawal and Board text', async () => {
     const def = await service({ form: liveForm, activeRows: 1 }).publicFormForLink(FORM);
     expect(def.notice.businessName).toBe('Sea View Hotel');
-    expect(def.notice.purposes[0]).toMatchObject({ label: 'Marketing', description: 'We will email you offers.' });
-    expect(def.notice.contacts.dpo).toEqual({ fullName: 'Priya Rao', email: 'dpo@seaview.example' });
+    expect(def.notice.purposes[0]).toMatchObject({
+      label: 'Marketing',
+      description: 'We will email you offers.',
+    });
+    expect(def.notice.contacts.dpo).toEqual({
+      fullName: 'Priya Rao',
+      email: 'dpo@seaview.example',
+    });
     expect(def.notice.contacts.grievanceOfficer).toBeNull();
     expect(def.notice.requestPortalPath).toBe('/portal/sea-view');
     expect(def.notice.withdrawalText).toMatch(/withdraw/i);
@@ -143,7 +152,12 @@ describe('FormTenantMiddleware (the unauthenticated slug door)', () => {
     await mw.use(req, {} as never, next);
 
     expect(next).toHaveBeenCalledWith(); // no error
-    expect(req.formTenant).toEqual({ tenantId: TENANT, slug: SLUG, formId: FORM, formTitle: 'Try form' });
+    expect(req.formTenant).toEqual({
+      tenantId: TENANT,
+      slug: SLUG,
+      formId: FORM,
+      formTitle: 'Try form',
+    });
     // The request runs as an anonymous visitor of that tenant, never as a user.
     expect(ran[0]?.tenantId).toBe(TENANT);
     expect(ran[0]?.anonymous).toBe(true);

@@ -16,7 +16,11 @@ import {
   type CredentialStore,
   type GatewayControlPlaneClient,
 } from './enrollment';
-import { clearDeenrollRequest, clearPendingEnrollment, hasDeenrollRequest } from './pending-enrollment';
+import {
+  clearDeenrollRequest,
+  clearPendingEnrollment,
+  hasDeenrollRequest,
+} from './pending-enrollment';
 import {
   SourcesFileError,
   applyPendingSources,
@@ -60,7 +64,10 @@ export type EnrollmentErrorCode =
 /** DPDP always has POST /gateway/enroll and answers in JSON, so these mean
  *  "wrong address", never "bad code". */
 function isWrongServer(err: unknown): boolean {
-  return err instanceof UnexpectedServerResponseError || (err instanceof ControlPlaneHttpError && (err.status === 404 || err.status === 405));
+  return (
+    err instanceof UnexpectedServerResponseError ||
+    (err instanceof ControlPlaneHttpError && (err.status === 404 || err.status === 405))
+  );
 }
 
 function classifyTransport(err: TransportError): EnrollmentErrorCode {
@@ -83,9 +90,11 @@ export function classifyEnrollmentFailure(err: unknown): EnrollmentErrorCode | n
   if (err instanceof EnrollmentRequiredError) return null; // not an error: simply not paired yet
   if (err instanceof TransportError) return classifyTransport(err);
   if (isWrongServer(err)) return 'WRONG_SERVER';
-  if (err instanceof ControlPlaneHttpError) return err.status >= 500 || err.status === 429 ? 'BACKEND_UNREACHABLE' : 'CODE_REJECTED';
+  if (err instanceof ControlPlaneHttpError)
+    return err.status >= 500 || err.status === 429 ? 'BACKEND_UNREACHABLE' : 'CODE_REJECTED';
   if (err instanceof DpapiError) return 'CREDENTIAL_UNREADABLE';
-  if (err instanceof Error && /Corrupt Gateway credential/.test(err.message)) return 'CREDENTIAL_UNREADABLE';
+  if (err instanceof Error && /Corrupt Gateway credential/.test(err.message))
+    return 'CREDENTIAL_UNREADABLE';
   return 'BACKEND_UNREACHABLE';
 }
 
@@ -127,7 +136,12 @@ export async function processDeenrollRequest(opts: {
     opts.log('Remove Gateway: the saved device credential could not be read; clearing it locally.');
   }
   if (credential && opts.client) {
-    ({ backendNotified } = await deenroll(opts.client, credential, opts.stateDir, opts.credentialStore));
+    ({ backendNotified } = await deenroll(
+      opts.client,
+      credential,
+      opts.stateDir,
+      opts.credentialStore,
+    ));
   }
   opts.credentialStore.clear();
   clearPendingEnrollment(opts.stateDir);
@@ -138,7 +152,9 @@ export async function processDeenrollRequest(opts: {
   } else if (backendNotified) {
     opts.log('Remove Gateway: de-enrolled with DPDP and cleared the local credential.');
   } else {
-    opts.log('Remove Gateway: DPDP could not be reached, but the local credential was cleared. Revoke this device from the DPDP dashboard.');
+    opts.log(
+      'Remove Gateway: DPDP could not be reached, but the local credential was cleared. Revoke this device from the DPDP dashboard.',
+    );
   }
   return { requested: true, backendNotified };
 }
@@ -182,12 +198,16 @@ export async function applyPendingAuthorizations(opts: {
   try {
     queued = readPendingAuthorizations(opts.stateDir);
   } catch (err) {
-    opts.log(`Queued folder approvals could not be read and were left in place: ${(err as Error).message}`);
+    opts.log(
+      `Queued folder approvals could not be read and were left in place: ${(err as Error).message}`,
+    );
     return { applied: 0, pending: 0 };
   }
   if (queued.length === 0) return { applied: 0, pending: 0 };
   if (!opts.client || !opts.deviceToken) {
-    opts.log(`${queued.length} approved folder(s) are waiting until this Gateway is paired with DPDP.`);
+    opts.log(
+      `${queued.length} approved folder(s) are waiting until this Gateway is paired with DPDP.`,
+    );
     return { applied: 0, pending: queued.length };
   }
 
@@ -195,7 +215,10 @@ export async function applyPendingAuthorizations(opts: {
   let applied = 0;
   for (const entry of queued) {
     try {
-      const ids = await opts.client.authorizeFolder(opts.deviceToken, { label: entry.label, access: entry.access });
+      const ids = await opts.client.authorizeFolder(opts.deviceToken, {
+        label: entry.label,
+        access: entry.access,
+      });
       const source: GatewaySourceConfig = {
         // Read access is served under the id DPDP generated; a write-only
         // folder is keyed by its storage location id, exactly as the manual
@@ -211,7 +234,9 @@ export async function applyPendingAuthorizations(opts: {
       opts.log(`Registered folder "${entry.label}" with DPDP (${entry.access}).`);
     } catch (err) {
       stillQueued.push(entry);
-      opts.log(`Folder "${entry.label}" could not be registered with DPDP yet and stays queued: ${describeRegistrationFailure(err)}`);
+      opts.log(
+        `Folder "${entry.label}" could not be registered with DPDP yet and stays queued: ${describeRegistrationFailure(err)}`,
+      );
     }
   }
 
@@ -258,7 +283,9 @@ export async function applyFolderRevocations(opts: {
   try {
     revoked = await opts.client.listFolderRevocations(opts.deviceToken);
   } catch (err) {
-    opts.log(`Removed-folder list could not be fetched from DPDP (will retry): ${describeRegistrationFailure(err)}`);
+    opts.log(
+      `Removed-folder list could not be fetched from DPDP (will retry): ${describeRegistrationFailure(err)}`,
+    );
     return { applied: 0 };
   }
   try {
@@ -267,10 +294,13 @@ export async function applyFolderRevocations(opts: {
       { sourceIds: revoked.revokedSourceIds, storageRootIds: revoked.revokedStorageRootIds },
       opts.protector,
     );
-    if (applied > 0) opts.log(`${applied} folder(s) removed in DPDP are no longer offered by this Gateway.`);
+    if (applied > 0)
+      opts.log(`${applied} folder(s) removed in DPDP are no longer offered by this Gateway.`);
     return { applied };
   } catch (err) {
-    opts.log(`Removed folders could not be applied locally and the list was left unchanged: ${(err as Error).message}`);
+    opts.log(
+      `Removed folders could not be applied locally and the list was left unchanged: ${(err as Error).message}`,
+    );
     return { applied: 0 };
   }
 }
@@ -308,13 +338,16 @@ export function prepareSources(opts: {
     } catch (err) {
       if (!(err instanceof SourcesFileError)) throw err;
       error = err.code;
-      opts.log(`Queued source changes were NOT applied and were kept for the next start: ${err.message}`);
+      opts.log(
+        `Queued source changes were NOT applied and were kept for the next start: ${err.message}`,
+      );
     }
 
     if (opts.protector && !error) {
       try {
         const migrated = migrateLegacySourcesFile(opts.sourcesFilePath, opts.protector);
-        if (migrated > 0) opts.log(`Migrated ${migrated} source(s) to the DPAPI-protected sources format.`);
+        if (migrated > 0)
+          opts.log(`Migrated ${migrated} source(s) to the DPAPI-protected sources format.`);
       } catch (err) {
         if (!(err instanceof SourcesFileError)) throw err;
         error = err.code;
@@ -324,7 +357,10 @@ export function prepareSources(opts: {
   }
 
   try {
-    return { sources: loadEffectiveSourceConfig(opts.sourcesFilePath, opts.env, opts.protector), error };
+    return {
+      sources: loadEffectiveSourceConfig(opts.sourcesFilePath, opts.env, opts.protector),
+      error,
+    };
   } catch (err) {
     if (!(err instanceof SourcesFileError)) throw err;
     opts.log(`Data sources are unavailable: ${err.message}`);

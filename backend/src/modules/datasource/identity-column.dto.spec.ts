@@ -9,9 +9,13 @@ import { parseIdentityColumn } from './data-source.dto';
  */
 describe('Phase 3G-1 — parseIdentityColumn: explicit column choice only', () => {
   it('accepts an explicitly chosen column — not assumed to be email/mobile', () => {
-    expect(parseIdentityColumn({ identityColumn: 'customer_id' })).toEqual({ identityColumn: 'customer_id' });
+    expect(parseIdentityColumn({ identityColumn: 'customer_id' })).toEqual({
+      identityColumn: 'customer_id',
+    });
     expect(parseIdentityColumn({ identityColumn: 'email' })).toEqual({ identityColumn: 'email' });
-    expect(parseIdentityColumn({ identityColumn: 'mobile_number' })).toEqual({ identityColumn: 'mobile_number' });
+    expect(parseIdentityColumn({ identityColumn: 'mobile_number' })).toEqual({
+      identityColumn: 'mobile_number',
+    });
   });
 
   it('null clears the configuration (no identity column configured)', () => {
@@ -19,7 +23,12 @@ describe('Phase 3G-1 — parseIdentityColumn: explicit column choice only', () =
   });
 
   it('rejects a non-identifier string (never used to construct SQL)', () => {
-    for (const evil of ['email; DROP TABLE customers;--', "' OR 1=1 --", 'has space', '1starts_with_digit']) {
+    for (const evil of [
+      'email; DROP TABLE customers;--',
+      "' OR 1=1 --",
+      'has space',
+      '1starts_with_digit',
+    ]) {
       expect(() => parseIdentityColumn({ identityColumn: evil })).toThrow(BadRequestException);
     }
   });

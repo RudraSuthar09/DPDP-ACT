@@ -84,10 +84,14 @@ export default function ConsentFormsPage() {
   async function onPreset(key: string) {
     setError(null);
     try {
-      const created = await apiFetch<{ id: string }>(`/consent/forms/presets/${key}`, { method: 'POST' });
+      const created = await apiFetch<{ id: string }>(`/consent/forms/presets/${key}`, {
+        method: 'POST',
+      });
       router.push(`/consent/forms/${created.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not create the form from that preset.');
+      setError(
+        err instanceof ApiError ? err.message : 'Could not create the form from that preset.',
+      );
     }
   }
 
@@ -123,10 +127,18 @@ export default function ConsentFormsPage() {
       <div className="toolbar" style={{ justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
         {canManage && (
           <>
-            <button type="button" onClick={() => void onPreset('hotel_guest_checkin')} data-testid="preset-hotel">
+            <button
+              type="button"
+              onClick={() => void onPreset('hotel_guest_checkin')}
+              data-testid="preset-hotel"
+            >
               + Hotel guest check-in
             </button>
-            <button type="button" onClick={() => void onPreset('ca_client_onboarding')} data-testid="preset-ca">
+            <button
+              type="button"
+              onClick={() => void onPreset('ca_client_onboarding')}
+              data-testid="preset-ca"
+            >
               + CA client onboarding
             </button>
             <button className="primary" type="button" onClick={() => void onNew()}>
@@ -162,7 +174,11 @@ export default function ConsentFormsPage() {
                       open, so don't call it Live. */}
                   <span
                     className={`badge ${
-                      f.isActive && f.activeRowCount === 0 ? 'warning' : f.isActive ? 'success' : 'neutral'
+                      f.isActive && f.activeRowCount === 0
+                        ? 'warning'
+                        : f.isActive
+                          ? 'success'
+                          : 'neutral'
                     }`}
                     title={
                       f.isActive && f.activeRowCount === 0
@@ -170,12 +186,20 @@ export default function ConsentFormsPage() {
                         : undefined
                     }
                   >
-                    {f.isActive && f.activeRowCount === 0 ? 'Unfinished' : f.isActive ? 'Live' : 'Off'}
+                    {f.isActive && f.activeRowCount === 0
+                      ? 'Unfinished'
+                      : f.isActive
+                        ? 'Live'
+                        : 'Off'}
                   </span>
                 </td>
                 <td>
                   {canManage && (
-                    <button type="button" disabled={busyId === f.id} onClick={() => void onToggleActive(f)}>
+                    <button
+                      type="button"
+                      disabled={busyId === f.id}
+                      onClick={() => void onToggleActive(f)}
+                    >
                       {f.isActive ? 'Turn off' : 'Turn on'}
                     </button>
                   )}

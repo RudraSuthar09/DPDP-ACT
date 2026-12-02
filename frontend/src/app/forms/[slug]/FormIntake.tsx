@@ -80,7 +80,11 @@ async function buildFieldValuesForSubmit(
       if (value && value.trim()) out.push({ fieldId: field.id, textValue: value });
     } else {
       const file = files[field.id];
-      if (file) out.push({ fieldId: field.id, file: { filename: file.name || 'value', contentBase64: await fileToBase64(file) } });
+      if (file)
+        out.push({
+          fieldId: field.id,
+          file: { filename: file.name || 'value', contentBase64: await fileToBase64(file) },
+        });
     }
   }
   return out;
@@ -101,7 +105,8 @@ function fileToBase64(file: File): Promise<string> {
 
 const ACCEPT: Record<'pdf' | 'excel', string> = {
   pdf: 'application/pdf',
-  excel: '.xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  excel:
+    '.xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
 
 /**
@@ -163,25 +168,33 @@ export function FormIntake({
     try {
       const submitFieldValues = await buildFieldValuesForSubmit(fields, fieldValues, fieldFiles);
 
-      const response = await formPortalFetch<SubmitResponse>(`/forms/${encodeURIComponent(slug)}/submit`, {
-        method: 'POST',
-        body: {
-          // Identity: the fixed contact input only (normalised + hashed
-          // server-side into the subject_key; never stored by DPDP).
-          contact: contact.trim(),
-          localReference: localReference.trim() || undefined,
-          captureChannel,
-          language: 'en',
-          noticeAcknowledged: true,
-          // Only optional (CONSENT) purposes are answers; unticked = not given.
-          answers: consentRows.map((r) => ({ consentPurposeId: r.consentPurposeId, granted: !!granted[r.consentPurposeId] })),
-          fieldValues: submitFieldValues.length > 0 ? submitFieldValues : undefined,
+      const response = await formPortalFetch<SubmitResponse>(
+        `/forms/${encodeURIComponent(slug)}/submit`,
+        {
+          method: 'POST',
+          body: {
+            // Identity: the fixed contact input only (normalised + hashed
+            // server-side into the subject_key; never stored by DPDP).
+            contact: contact.trim(),
+            localReference: localReference.trim() || undefined,
+            captureChannel,
+            language: 'en',
+            noticeAcknowledged: true,
+            // Only optional (CONSENT) purposes are answers; unticked = not given.
+            answers: consentRows.map((r) => ({
+              consentPurposeId: r.consentPurposeId,
+              granted: !!granted[r.consentPurposeId],
+            })),
+            fieldValues: submitFieldValues.length > 0 ? submitFieldValues : undefined,
+          },
         },
-      });
+      );
       setConsentRefId(response.consentRefId);
       setDone(true);
     } catch (err) {
-      setError(err instanceof FormPortalApiError ? err.message : 'Something went wrong. Please try again.');
+      setError(
+        err instanceof FormPortalApiError ? err.message : 'Something went wrong. Please try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -190,13 +203,17 @@ export function FormIntake({
   if (done) {
     const receipt = consentRefId && (
       <p>
-        Your reference: <strong className="mono" data-testid="consent-ref-id">{consentRefId}</strong>
+        Your reference:{' '}
+        <strong className="mono" data-testid="consent-ref-id">
+          {consentRefId}
+        </strong>
         <br />
         <span className="muted" style={{ fontSize: '0.85rem' }}>
           Keep this to withdraw consent or make a request later
           {notice.requestPortalPath ? (
             <>
-              {' '}at <a href={notice.requestPortalPath}>our request portal</a>
+              {' '}
+              at <a href={notice.requestPortalPath}>our request portal</a>
             </>
           ) : null}
           .
@@ -225,7 +242,9 @@ export function FormIntake({
           <div key={p.purposeId} className="panel" style={{ padding: 12, marginBottom: 10 }}>
             <strong>{p.label}</strong>{' '}
             <span className={`badge ${p.legalBasis === 'CONSENT' ? 'info' : 'warning'}`}>
-              {p.legalBasis === 'CONSENT' ? 'Optional — only with your consent' : 'Needed for the service / by law'}
+              {p.legalBasis === 'CONSENT'
+                ? 'Optional — only with your consent'
+                : 'Needed for the service / by law'}
             </span>
             <p style={{ margin: '6px 0' }}>{p.description}</p>
             {p.dataItems.length > 0 && (
@@ -234,18 +253,23 @@ export function FormIntake({
               </p>
             )}
             {p.retentionMonths && (
-              <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>Kept for: {p.retentionMonths} months</p>
+              <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
+                Kept for: {p.retentionMonths} months
+              </p>
             )}
           </div>
         ))}
-        <p className="muted" style={{ fontSize: '0.85rem' }}>Also collected for every purpose: {notice.contactItem}.</p>
+        <p className="muted" style={{ fontSize: '0.85rem' }}>
+          Also collected for every purpose: {notice.contactItem}.
+        </p>
         <h3>Your rights</h3>
         <p style={{ fontSize: '0.9rem' }}>{notice.withdrawalText}</p>
         <p style={{ fontSize: '0.9rem' }}>
           You can ask for a summary of your data, correction, erasure or to nominate someone
           {notice.requestPortalPath ? (
             <>
-              {' '}through <a href={notice.requestPortalPath}>our request portal</a>
+              {' '}
+              through <a href={notice.requestPortalPath}>our request portal</a>
             </>
           ) : null}
           .
@@ -255,17 +279,25 @@ export function FormIntake({
         <ul style={{ fontSize: '0.9rem' }}>
           {notice.contacts.dpo && (
             <li>
-              Data Protection Officer: {notice.contacts.dpo.fullName} — <a href={`mailto:${notice.contacts.dpo.email}`}>{notice.contacts.dpo.email}</a>
+              Data Protection Officer: {notice.contacts.dpo.fullName} —{' '}
+              <a href={`mailto:${notice.contacts.dpo.email}`}>{notice.contacts.dpo.email}</a>
             </li>
           )}
           {notice.contacts.grievanceOfficer && (
             <li>
               Grievance Officer: {notice.contacts.grievanceOfficer.fullName} —{' '}
-              <a href={`mailto:${notice.contacts.grievanceOfficer.email}`}>{notice.contacts.grievanceOfficer.email}</a>
+              <a href={`mailto:${notice.contacts.grievanceOfficer.email}`}>
+                {notice.contacts.grievanceOfficer.email}
+              </a>
             </li>
           )}
         </ul>
-        <button className="primary" type="button" onClick={() => setStep('form')} data-testid="notice-continue">
+        <button
+          className="primary"
+          type="button"
+          onClick={() => setStep('form')}
+          data-testid="notice-continue"
+        >
           I have read this — continue
         </button>
       </div>
@@ -293,7 +325,12 @@ export function FormIntake({
       </div>
       <div style={{ margin: '0.75em 0' }}>
         <label htmlFor="local-ref">Booking, folio or client code (optional)</label>
-        <input id="local-ref" value={localReference} onChange={(e) => setLocalReference(e.target.value)} maxLength={100} />
+        <input
+          id="local-ref"
+          value={localReference}
+          onChange={(e) => setLocalReference(e.target.value)}
+          maxLength={100}
+        />
       </div>
 
       {fields.map((field) =>
@@ -317,34 +354,36 @@ export function FormIntake({
             }
           />
         ) : (
-        <div key={field.id} style={{ margin: '0.75em 0' }}>
-          <label htmlFor={`field-${field.id}`}>
-            {field.label}
-            {field.required ? ' *' : ''}
-          </label>
-          {field.fieldType === 'text' ? (
-            <input
-              id={`field-${field.id}`}
-              value={fieldValues[field.id] ?? ''}
-              onChange={(e) => setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))}
-              required={field.required}
-            />
-          ) : (
-            // The two LEGACY upload types keep the plain input they always
-            // had; only 'file' carries the configuration the richer control
-            // needs. Nothing migrates a live form behind its owner's back.
-            <input
-              id={`field-${field.id}`}
-              type="file"
-              accept={ACCEPT[field.fieldType as 'pdf' | 'excel']}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                setFieldFiles((prev) => (file ? { ...prev, [field.id]: file } : prev));
-              }}
-              required={field.required}
-            />
-          )}
-        </div>
+          <div key={field.id} style={{ margin: '0.75em 0' }}>
+            <label htmlFor={`field-${field.id}`}>
+              {field.label}
+              {field.required ? ' *' : ''}
+            </label>
+            {field.fieldType === 'text' ? (
+              <input
+                id={`field-${field.id}`}
+                value={fieldValues[field.id] ?? ''}
+                onChange={(e) =>
+                  setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
+                }
+                required={field.required}
+              />
+            ) : (
+              // The two LEGACY upload types keep the plain input they always
+              // had; only 'file' carries the configuration the richer control
+              // needs. Nothing migrates a live form behind its owner's back.
+              <input
+                id={`field-${field.id}`}
+                type="file"
+                accept={ACCEPT[field.fieldType as 'pdf' | 'excel']}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  setFieldFiles((prev) => (file ? { ...prev, [field.id]: file } : prev));
+                }}
+                required={field.required}
+              />
+            )}
+          </div>
         ),
       )}
 
@@ -352,7 +391,11 @@ export function FormIntake({
         <>
           <h3>Needed for the service</h3>
           {requiredRows.map((r) => (
-            <p key={r.consentPurposeId} style={{ margin: '0.5em 0' }} data-testid={`required-purpose-${r.consentPurposeId}`}>
+            <p
+              key={r.consentPurposeId}
+              style={{ margin: '0.5em 0' }}
+              data-testid={`required-purpose-${r.consentPurposeId}`}
+            >
               <strong>{r.label}</strong>
               {r.noticeText && <span className="muted"> — {r.noticeText}</span>}
             </p>
@@ -370,7 +413,9 @@ export function FormIntake({
                 type="checkbox"
                 style={{ width: 'auto', marginRight: 8 }}
                 checked={!!granted[r.consentPurposeId]}
-                onChange={(e) => setGranted((prev) => ({ ...prev, [r.consentPurposeId]: e.target.checked }))}
+                onChange={(e) =>
+                  setGranted((prev) => ({ ...prev, [r.consentPurposeId]: e.target.checked }))
+                }
                 data-testid={`consent-toggle-${r.consentPurposeId}`}
               />
               <strong>{r.label}</strong>
@@ -380,7 +425,12 @@ export function FormIntake({
         </>
       )}
 
-      <button className="primary" type="submit" disabled={busy || !canSubmit} style={{ marginTop: 16 }}>
+      <button
+        className="primary"
+        type="submit"
+        disabled={busy || !canSubmit}
+        style={{ marginTop: 16 }}
+      >
         {busy ? 'Saving…' : 'Save my choices'}
       </button>
     </form>

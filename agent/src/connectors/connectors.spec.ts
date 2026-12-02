@@ -7,7 +7,11 @@ import { ConnectorError, FilesystemConnector } from './filesystem-connector';
 import { ConnectorRegistry } from './registry';
 
 const SENTINEL = 'AADHAAR_999988887777';
-const CSV = ['Name,Aadhaar,Email', `Asha,${SENTINEL},asha@example.com`, 'Ravi,111122223333,ravi@example.com'].join('\n');
+const CSV = [
+  'Name,Aadhaar,Email',
+  `Asha,${SENTINEL},asha@example.com`,
+  'Ravi,111122223333,ravi@example.com',
+].join('\n');
 
 let root: string;
 let outside: string;
@@ -21,8 +25,19 @@ beforeAll(() => {
   writeFileSync(join(outside, 'secret.csv'), 'a,b\n1,2', 'utf8'); // outside the root
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Name', 'PAN'], ['Asha', 'ABCDE1234F'], ['Ravi', 'PQRSX6789Z']]), 'S1');
-  writeFileSync(join(root, 'sub', 'data.xlsx'), XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['Name', 'PAN'],
+      ['Asha', 'ABCDE1234F'],
+      ['Ravi', 'PQRSX6789Z'],
+    ]),
+    'S1',
+  );
+  writeFileSync(
+    join(root, 'sub', 'data.xlsx'),
+    XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }),
+  );
 });
 
 afterAll(() => {
@@ -35,7 +50,9 @@ describe('Phase 3D — path containment', () => {
     expect(resolveWithinRoots(join(root, 'customers.csv'), [root])).toContain('customers.csv');
   });
   it('forbidden path (outside roots) fails closed', () => {
-    expect(() => resolveWithinRoots(join(outside, 'secret.csv'), [root])).toThrow(PathSecurityError);
+    expect(() => resolveWithinRoots(join(outside, 'secret.csv'), [root])).toThrow(
+      PathSecurityError,
+    );
     try {
       resolveWithinRoots(join(outside, 'secret.csv'), [root]);
     } catch (e) {
@@ -43,7 +60,9 @@ describe('Phase 3D — path containment', () => {
     }
   });
   it('path traversal (..) fails closed', () => {
-    expect(() => resolveWithinRoots(join(root, '..', '..', 'etc', 'passwd'), [root])).toThrow(PathSecurityError);
+    expect(() => resolveWithinRoots(join(root, '..', '..', 'etc', 'passwd'), [root])).toThrow(
+      PathSecurityError,
+    );
   });
   it('an unapproved extension inside a root is rejected', () => {
     try {
@@ -78,7 +97,9 @@ describe('Phase 3D — FilesystemConnector (CSV + XLSX + folder)', () => {
     expect(labels).toEqual(['customers.csv', 'data.xlsx']);
     expect(res.handles.every((h) => h.descriptor.resourceKind === 'file')).toBe(true);
     // handles are opaque (not the filename/path)
-    expect(res.handles.every((h) => !h.handle.includes('customers') && !h.handle.includes('/'))).toBe(true);
+    expect(
+      res.handles.every((h) => !h.handle.includes('customers') && !h.handle.includes('/')),
+    ).toBe(true);
   });
 
   it('CSV works: read returns headers + raw rows', async () => {
@@ -153,7 +174,9 @@ describe('Phase 3D — FilesystemConnector (CSV + XLSX + folder)', () => {
     });
 
     it('an invalid handle fails closed', async () => {
-      await expect(connector().listFields('bogus-handle')).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+      await expect(connector().listFields('bogus-handle')).rejects.toMatchObject({
+        code: 'FILE_NOT_FOUND',
+      });
     });
   });
 

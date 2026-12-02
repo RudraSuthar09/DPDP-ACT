@@ -131,8 +131,8 @@ describe('Phase 3A — Guard 1/2: control-plane DTOs carry NO raw-data field', (
     // Field-name check: split declared fields and compare the KEY, so that a
     // legitimate substring in a comment or a nested type name can't false-trip,
     // and so `boundSourceIds` etc. don't match on "data".
-    const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map(
-      (m) => (m[2] ?? '').toLowerCase(),
+    const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map((m) =>
+      (m[2] ?? '').toLowerCase(),
     );
     for (const forbidden of RAW_DATA_FIELD_NAMES) {
       expect(fieldKeys).not.toContain(forbidden.toLowerCase());
@@ -157,10 +157,20 @@ describe('Phase 3A — Guard 7: session token + nonce carry no customer data', (
     '%s exposes only opaque/id/timestamp fields — no customer value fields',
     (typeName) => {
       const body = interfaceBody(code, typeName);
-      const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map(
-        (m) => (m[2] ?? '').toLowerCase(),
+      const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map((m) =>
+        (m[2] ?? '').toLowerCase(),
       );
-      for (const pii of ['aadhaar', 'pan', 'name', 'email', 'phone', 'address', 'dob', 'value', 'values']) {
+      for (const pii of [
+        'aadhaar',
+        'pan',
+        'name',
+        'email',
+        'phone',
+        'address',
+        'dob',
+        'value',
+        'values',
+      ]) {
         expect(fieldKeys).not.toContain(pii);
       }
     },
@@ -205,7 +215,14 @@ describe('Phase 3A — Guard 3/4: DataConnector is separate; SchemaSource stays 
   it('SchemaSource (S4) still has NO row-reading method — Gateway did not leak into it', () => {
     // Re-pin the S4 promise from the Gateway side: seams.ts must not have grown a
     // row read while the raw-capable connector was introduced elsewhere.
-    for (const forbidden of ['readRows', 'getRows', 'fetchRows', 'sampleRows', 'readData', 'readValues']) {
+    for (const forbidden of [
+      'readRows',
+      'getRows',
+      'fetchRows',
+      'sampleRows',
+      'readData',
+      'readValues',
+    ]) {
       // Allow the intentional "✗ readRows()" doc marker (comments already stripped
       // leaves only code); assert none appears as an actual member of SchemaSource.
       const schemaBody = interfaceBody(seams, 'SchemaSource');
@@ -216,7 +233,16 @@ describe('Phase 3A — Guard 3/4: DataConnector is separate; SchemaSource stays 
 
 describe('Phase 3A — Guard 6: audit + agent-log schemas are metadata-only', () => {
   const PII = ['aadhaar', 'pan', 'phone', 'email', 'address', 'name', 'dob'];
-  const CONTENT = ['rows', 'cells', 'content', 'values', 'fileContents', 'queryResult', 'fileName', 'filePath'];
+  const CONTENT = [
+    'rows',
+    'cells',
+    'content',
+    'values',
+    'fileContents',
+    'queryResult',
+    'fileName',
+    'filePath',
+  ];
 
   it('the agent-log allowlist names no PII and no content field', () => {
     const lower = GATEWAY_LOG_FIELDS.map((f) => f.toLowerCase());
@@ -226,8 +252,11 @@ describe('Phase 3A — Guard 6: audit + agent-log schemas are metadata-only', ()
   it('the audit metadata type names no PII and no content field', () => {
     const code = codeOnly(readFileSync(GATEWAY_CONTRACT, 'utf8'));
     const body = interfaceBody(code, 'GatewayAuditMetadata').toLowerCase();
-    const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-z0-9_]+)\??\s*:/g)).map((m) => m[2] ?? '');
-    for (const banned of [...PII, ...CONTENT]) expect(fieldKeys).not.toContain(banned.toLowerCase());
+    const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-z0-9_]+)\??\s*:/g)).map(
+      (m) => m[2] ?? '',
+    );
+    for (const banned of [...PII, ...CONTENT])
+      expect(fieldKeys).not.toContain(banned.toLowerCase());
   });
 });
 
@@ -235,18 +264,41 @@ describe('Phase 3A — Guard 8: data-plane read/search require source+session, n
   const code = codeOnly(readFileSync(GATEWAY_CONTRACT, 'utf8'));
 
   it('read/search/metadata requests are source-scoped and name no path/SQL/table/credential', () => {
-    for (const typeName of ['GatewaySourceReadRequest', 'GatewaySourceSearchRequest', 'GatewaySourceMetadataRequest']) {
+    for (const typeName of [
+      'GatewaySourceReadRequest',
+      'GatewaySourceSearchRequest',
+      'GatewaySourceMetadataRequest',
+    ]) {
       const body = interfaceBody(code, typeName);
       expect(body).toContain('sourceId');
-      const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map((m) => (m[2] ?? '').toLowerCase());
+      const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map((m) =>
+        (m[2] ?? '').toLowerCase(),
+      );
       // The browser must never name a resource directly — no path/glob, no raw
       // SQL/query, no table/schema name, no connection string or credential. It
       // sends only the OPAQUE handle; the Gateway resolves it internally.
       for (const forbidden of [
-        'path', 'filepath', 'abspath', 'absolutepath', 'fullpath', 'glob',
-        'sql', 'rawsql', 'query', 'statement',
-        'table', 'tablename', 'schema', 'schemaname', 'collection',
-        'connectionstring', 'dsn', 'credential', 'credentials', 'password', 'token',
+        'path',
+        'filepath',
+        'abspath',
+        'absolutepath',
+        'fullpath',
+        'glob',
+        'sql',
+        'rawsql',
+        'query',
+        'statement',
+        'table',
+        'tablename',
+        'schema',
+        'schemaname',
+        'collection',
+        'connectionstring',
+        'dsn',
+        'credential',
+        'credentials',
+        'password',
+        'token',
       ]) {
         expect(fieldKeys).not.toContain(forbidden);
       }
@@ -309,13 +361,35 @@ describe('Phase 3A — Guard: the resource handle is source-agnostic and opaque'
   });
 
   it('ResourceHandle is opaque + descriptor-only — no path/SQL/table/credential/value field', () => {
-    for (const typeName of ['ResourceHandle', 'ResourceDescriptor', 'GatewaySourceBrowseEntry', 'GatewaySourceBrowseRequest']) {
+    for (const typeName of [
+      'ResourceHandle',
+      'ResourceDescriptor',
+      'GatewaySourceBrowseEntry',
+      'GatewaySourceBrowseRequest',
+    ]) {
       const body = interfaceBody(code, typeName);
-      const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map((m) => (m[2] ?? '').toLowerCase());
+      const fieldKeys = Array.from(body.matchAll(/(^|\n)\s*([a-zA-Z0-9_]+)\??\s*:/g)).map((m) =>
+        (m[2] ?? '').toLowerCase(),
+      );
       for (const forbidden of [
-        'path', 'filepath', 'fullpath', 'sql', 'rawsql', 'query', 'statement',
-        'tablename', 'schemaname', 'connectionstring', 'dsn', 'credential',
-        'credentials', 'password', 'token', 'value', 'values', 'rows',
+        'path',
+        'filepath',
+        'fullpath',
+        'sql',
+        'rawsql',
+        'query',
+        'statement',
+        'tablename',
+        'schemaname',
+        'connectionstring',
+        'dsn',
+        'credential',
+        'credentials',
+        'password',
+        'token',
+        'value',
+        'values',
+        'rows',
       ]) {
         expect(fieldKeys).not.toContain(forbidden);
       }

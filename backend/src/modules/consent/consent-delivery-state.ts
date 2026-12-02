@@ -59,7 +59,10 @@ export function deriveDeliveryState(input: {
   const enterprise = input.deliveries.filter((d) => d.target !== null);
 
   const central = centralOutcome(synced, relay, input.centralConfigured ?? true);
-  const parts: Part[] = [...(central === 'not_configured' ? [] : [central]), ...enterprise.map((d) => relayPart(d.status))];
+  const parts: Part[] = [
+    ...(central === 'not_configured' ? [] : [central]),
+    ...enterprise.map((d) => relayPart(d.status)),
+  ];
   const state: ConsentDeliveryState =
     parts.length === 0 || parts.includes('pending')
       ? 'pending'
@@ -71,7 +74,12 @@ export function deriveDeliveryState(input: {
 
   return {
     state,
-    retryAttempts: Math.max(0, ...input.deliveries.filter((d) => d.status === 'pending' || d.status === 'delivering').map((d) => d.attemptCount)),
+    retryAttempts: Math.max(
+      0,
+      ...input.deliveries
+        .filter((d) => d.status === 'pending' || d.status === 'delivering')
+        .map((d) => d.attemptCount),
+    ),
     central,
     enterpriseCopies: {
       total: enterprise.length,
@@ -85,7 +93,11 @@ export function deriveDeliveryState(input: {
  *  Anything actually written or actually failed is reported as such even if
  *  Central has since been unconfigured — only "never happened, and nowhere to
  *  happen" is not_configured. */
-function centralOutcome(synced: boolean, relay: RelayStatus | null, configured: boolean): CentralOutcome {
+function centralOutcome(
+  synced: boolean,
+  relay: RelayStatus | null,
+  configured: boolean,
+): CentralOutcome {
   if (relay === 'delivered') return 'stored';
   if (relay === 'failed') return synced ? 'partial' : 'failed';
   if (relay === 'delivering') return 'pending'; // a Gateway is writing it right now

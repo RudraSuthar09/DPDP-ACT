@@ -46,7 +46,9 @@ export default function PortalStatusPage() {
     setError(null);
     try {
       setView(
-        await portalFetch<PortalRequestView>(`/portal/${slug}/requests/${ticketId}`, { portalToken: token }),
+        await portalFetch<PortalRequestView>(`/portal/${slug}/requests/${ticketId}`, {
+          portalToken: token,
+        }),
       );
     } catch (err) {
       setError(err instanceof PortalApiError ? err.message : 'Could not load this request.');
@@ -86,8 +88,8 @@ export default function PortalStatusPage() {
           <h1>Verify your contact channel</h1>
           <p className="muted">
             We can&apos;t confirm this is your request in this browser. Submit a new request or
-            complete the one-time code verification again — the link from that step brings you
-            here with access.
+            complete the one-time code verification again — the link from that step brings you here
+            with access.
           </p>
         </div>
       </div>

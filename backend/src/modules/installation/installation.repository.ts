@@ -43,7 +43,13 @@ export class InstallationRepository {
         `INSERT INTO installations (plan, deployment_type, version, environment_metadata, registered_by)
          VALUES ($1, $2, $3, $4, $5)
          RETURNING ${INSTALLATION_COLS}`,
-        [input.plan, input.deploymentType, input.version, JSON.stringify(input.environmentMetadata), input.registeredBy],
+        [
+          input.plan,
+          input.deploymentType,
+          input.version,
+          JSON.stringify(input.environmentMetadata),
+          input.registeredBy,
+        ],
       );
       return rows[0]!;
     });

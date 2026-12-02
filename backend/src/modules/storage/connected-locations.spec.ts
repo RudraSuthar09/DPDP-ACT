@@ -49,7 +49,12 @@ interface Folder {
   removable: boolean;
 }
 const pick = jest.requireActual(join(FRONTEND, 'lib', 'gateway-file-source.ts')) as {
-  encodeGatewayFileHint: (r: { src: string; dir: string[]; file: string; size: number | null }) => string;
+  encodeGatewayFileHint: (r: {
+    src: string;
+    dir: string[];
+    file: string;
+    size: number | null;
+  }) => string;
 };
 
 const src = (over: Partial<DataSource>): DataSource =>
@@ -97,7 +102,15 @@ describe('connected locations — one view over the two existing registries', ()
         src({ id: 'r', status: 'tombstoned' as DataSource['status'] }),
         src({ id: 'p', sourceKind: 'csv', connectionHint: picked }),
       ],
-      [root({ id: 't', status: 'tombstoned' }), root({ id: 'f', provider: 'local', gatewayDeviceId: null, name: `${lib.ADDITIONAL_STORAGE_ROOT_PREFIX}Email (abcd1234)` })],
+      [
+        root({ id: 't', status: 'tombstoned' }),
+        root({
+          id: 'f',
+          provider: 'local',
+          gatewayDeviceId: null,
+          name: `${lib.ADDITIONAL_STORAGE_ROOT_PREFIX}Email (abcd1234)`,
+        }),
+      ],
     );
     expect(out).toEqual([]);
   });
@@ -105,34 +118,62 @@ describe('connected locations — one view over the two existing registries', ()
   it('databases are readable locations too; the route to each root is reported as-is', () => {
     const out = lib.connectedLocations(
       [src({ id: 'db', name: 'CRM', sourceKind: 'postgresql' })],
-      [root({ id: 'srv', name: 'Server share', provider: 'server', gatewayDeviceId: null }), root({ id: 'loc', name: 'Laptop', provider: 'local', gatewayDeviceId: null })],
+      [
+        root({ id: 'srv', name: 'Server share', provider: 'server', gatewayDeviceId: null }),
+        root({ id: 'loc', name: 'Laptop', provider: 'local', gatewayDeviceId: null }),
+      ],
     );
-    expect(out.map((l) => `${l.name}:${l.capability}:${l.via}`)).toEqual(['CRM:read:gateway', 'Laptop:write:local', 'Server share:write:server']);
+    expect(out.map((l) => `${l.name}:${l.capability}:${l.via}`)).toEqual([
+      'CRM:read:gateway',
+      'Laptop:write:local',
+      'Server share:write:server',
+    ]);
   });
 
   it('the per-field root naming helper still recognises old per-field roots', () => {
-    expect(lib.isPerFieldAdditionalRoot({ name: `${lib.ADDITIONAL_STORAGE_ROOT_PREFIX}x` })).toBe(true);
+    expect(lib.isPerFieldAdditionalRoot({ name: `${lib.ADDITIONAL_STORAGE_ROOT_PREFIX}x` })).toBe(
+      true,
+    );
   });
 });
 
 describe('the unified Sources list reports type and current availability', () => {
   it('labels each location type in customer language, never an internal provider name', () => {
     const out = lib.connectedLocations(
-      [src({ id: 'f', name: 'Finance share', sourceKind: 'filesystem' }), src({ id: 'db', name: 'CRM', sourceKind: 'postgresql' })],
-      [root({ id: 'g', name: 'Consent copies' }), root({ id: 's', name: 'Server share', provider: 'server', gatewayDeviceId: null })],
+      [
+        src({ id: 'f', name: 'Finance share', sourceKind: 'filesystem' }),
+        src({ id: 'db', name: 'CRM', sourceKind: 'postgresql' }),
+      ],
+      [
+        root({ id: 'g', name: 'Consent copies' }),
+        root({ id: 's', name: 'Server share', provider: 'server', gatewayDeviceId: null }),
+      ],
     );
     expect(out.map((l) => `${l.name}=${l.detail}`).sort()).toEqual(
-      ['CRM=PostgreSQL database', 'Consent copies=Enterprise folder', 'Finance share=Network folder', 'Server share=Server folder'].sort(),
+      [
+        'CRM=PostgreSQL database',
+        'Consent copies=Enterprise folder',
+        'Finance share=Network folder',
+        'Server share=Server folder',
+      ].sort(),
     );
   });
 
   it('availability comes from the right probe per route, and is "Not checked" when unknown', () => {
     const sources = [src({})];
-    const roots = [root({ id: 'g' }), root({ id: 's', provider: 'server', gatewayDeviceId: null }), root({ id: 'l', provider: 'local', gatewayDeviceId: null })];
+    const roots = [
+      root({ id: 'g' }),
+      root({ id: 's', provider: 'server', gatewayDeviceId: null }),
+      root({ id: 'l', provider: 'local', gatewayDeviceId: null }),
+    ];
     const unknown = lib.connectedLocations(sources, roots);
     expect(new Set(unknown.map((l) => l.availability))).toEqual(new Set(['unknown']));
 
-    const known = lib.connectedLocations(sources, roots, { gatewayOnline: false, serverRootAvailable: true, localStorageConnected: true });
+    const known = lib.connectedLocations(sources, roots, {
+      gatewayOnline: false,
+      serverRootAvailable: true,
+      localStorageConnected: true,
+    });
     const byVia = Object.fromEntries(known.map((l) => [`${l.kind}:${l.via}`, l.availability]));
     // The Gateway being offline marks BOTH its readable source and its
     // writable location unavailable — one device, one answer.
@@ -145,7 +186,11 @@ describe('the unified Sources list reports type and current availability', () =>
   it('one folder authorized for BOTH reading and writing appears for both uses, from one Gateway authorization', () => {
     // Gateway Setup's "Read and write" grant produces a data_sources row AND
     // a storage_roots row; the customer authorized the folder once.
-    const out = lib.connectedLocations([src({ id: 'ds', name: 'Shared drive' })], [root({ id: 'sr', name: 'Shared drive' })], { gatewayOnline: true });
+    const out = lib.connectedLocations(
+      [src({ id: 'ds', name: 'Shared drive' })],
+      [root({ id: 'sr', name: 'Shared drive' })],
+      { gatewayOnline: true },
+    );
     expect(out.map((l) => l.capability).sort()).toEqual(['read', 'write']);
     expect(new Set(out.map((l) => l.name))).toEqual(new Set(['Shared drive']));
     expect(new Set(out.map((l) => l.availability))).toEqual(new Set(['available']));
@@ -180,14 +225,27 @@ describe('the simplified UI keeps every existing capability reachable', () => {
 
   it('the customer page speaks plain language and offers one recovery action', () => {
     const customer = page(['app', '(app)', 'data-sources', 'page.tsx']);
-    for (const phrase of ['Connected folders', 'Choose folder', 'Connection available', 'Reconnect required', 'check again']) {
+    for (const phrase of [
+      'Connected folders',
+      'Choose folder',
+      'Connection available',
+      'Reconnect required',
+      'check again',
+    ]) {
       expect({ phrase, present: customer.includes(phrase) }).toEqual({ phrase, present: true });
     }
   });
 
   it('every removed control still exists, on the administration page only', () => {
     const admin = page(['components', 'SourceAdministration.tsx']);
-    for (const kept of ['EnterpriseGatewayPanel', 'Gateway source ID', 'Add a data source', 'Select files', 'Revoke Gateway', 'Gateway address']) {
+    for (const kept of [
+      'EnterpriseGatewayPanel',
+      'Gateway source ID',
+      'Add a data source',
+      'Select files',
+      'Revoke Gateway',
+      'Gateway address',
+    ]) {
       expect({ kept, present: admin.includes(kept) }).toEqual({ kept, present: true });
     }
     // Mounted on /storage, and reachable from Settings — never from the nav.
@@ -203,7 +261,9 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     // behind "Remove folder", which creates no location record — it tombstones
     // the two this folder already had. No create/update route is reachable
     // from here, and browsing on its own still writes nothing.
-    const posts = [...customer.matchAll(/apiFetch<[^>]*>\(\s*'([^']+)'\s*,\s*\{\s*\n?\s*method: 'POST'/g)].map((m) => m[1]);
+    const posts = [
+      ...customer.matchAll(/apiFetch<[^>]*>\(\s*'([^']+)'\s*,\s*\{\s*\n?\s*method: 'POST'/g),
+    ].map((m) => m[1]);
     expect(posts).toEqual(['/gateway/folders/revoke']);
     expect(customer).not.toMatch(/method: '(PUT|PATCH)'/);
   });
@@ -213,14 +273,23 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     for (const kept of ['Local vault', 'VAULT_FOLDERS', 'GatewayStorageLocations']) {
       expect({ kept, present: storage.includes(kept) }).toEqual({ kept, present: true });
     }
-    for (const gone of ['Main storage folder', 'Enterprise Server Storage', 'Sync pending consent submissions']) {
+    for (const gone of [
+      'Main storage folder',
+      'Enterprise Server Storage',
+      'Sync pending consent submissions',
+    ]) {
       expect({ gone, present: storage.includes(gone) }).toEqual({ gone, present: false });
     }
   });
 
   it('a form field has no per-field destination any more: it is saved under its purpose in the vault', () => {
     const form = page(['app', '(app)', 'consent', 'forms', '[id]', 'page.tsx']);
-    for (const gone of ['Choose destination', '<DestinationPicker', "'consent_form_field'", 'onRemoveFieldStorage']) {
+    for (const gone of [
+      'Choose destination',
+      '<DestinationPicker',
+      "'consent_form_field'",
+      'onRemoveFieldStorage',
+    ]) {
       expect({ gone, present: form.includes(gone) }).toEqual({ gone, present: false });
     }
     expect(form).toContain('03_purpose_records/');
@@ -231,7 +300,9 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     expect(nav).toContain("label: 'Sources & Storage'");
     expect(nav).not.toMatch(/href: '\/storage'/); // not a second nav item...
     expect(page(['app', '(app)', 'settings', 'page.tsx'])).toContain('href="/storage"'); // ...reached from Settings
-    expect(page(['app', '(app)', 'storage', 'page.tsx'])).toContain('Gateway &amp; storage administration');
+    expect(page(['app', '(app)', 'storage', 'page.tsx'])).toContain(
+      'Gateway &amp; storage administration',
+    );
   });
 
   it('no screen still tells a customer to create a source and copy a Gateway source ID', () => {
@@ -248,7 +319,11 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     for (const parts of customerFacing) {
       const src = page(parts);
       for (const banned of ['Gateway source ID', 'Enable Gateway', 'create a Filesystem source']) {
-        expect({ file: parts.join('/'), banned, present: src.includes(banned) }).toEqual({ file: parts.join('/'), banned, present: false });
+        expect({ file: parts.join('/'), banned, present: src.includes(banned) }).toEqual({
+          file: parts.join('/'),
+          banned,
+          present: false,
+        });
       }
     }
     // And the picker's empty state points at the real workflow instead.
@@ -271,11 +346,18 @@ describe('Gateway storage location helpers', () => {
   };
   it('only active Gateway-provider roots can be chosen', () => {
     expect(
-      dest.gatewayStorageRoots([root({ id: 'g' }), root({ id: 'l', provider: 'local', gatewayDeviceId: null }), root({ id: 't', status: 'tombstoned' })]).map((r) => r.id),
+      dest
+        .gatewayStorageRoots([
+          root({ id: 'g' }),
+          root({ id: 'l', provider: 'local', gatewayDeviceId: null }),
+          root({ id: 't', status: 'tombstoned' }),
+        ])
+        .map((r) => r.id),
     ).toEqual(['g']);
   });
   it('folder names the Gateway would refuse are caught before saving', () => {
-    for (const bad of ['', ' ', '.', '..', 'a/b', 'a\\b', 'C:', 'x*', 'a|b']) expect(dest.folderNameProblem(bad)).not.toBeNull();
+    for (const bad of ['', ' ', '.', '..', 'a/b', 'a\\b', 'C:', 'x*', 'a|b'])
+      expect(dest.folderNameProblem(bad)).not.toBeNull();
     expect(dest.folderNameProblem('Consent copies 2026')).toBeNull();
   });
 });
@@ -284,10 +366,14 @@ describe('removing a connected folder — what the customer sees and can do', ()
   const page = readFileSync(join(FRONTEND, 'app', '(app)', 'data-sources', 'page.tsx'), 'utf8');
 
   it('one folder granted read AND write is ONE row with both permissions, not two identical rows', () => {
-    const out = lib.connectedFolders(lib.connectedLocations([src({ name: 'Hotel data' })], [root({ name: 'Hotel data' })]));
+    const out = lib.connectedFolders(
+      lib.connectedLocations([src({ name: 'Hotel data' })], [root({ name: 'Hotel data' })]),
+    );
     expect(out).toHaveLength(1);
     expect(out[0]!.capabilities).toEqual(['read', 'write']);
-    expect(lib.permissionSentence(out[0]!.capabilities)).toBe('DPDP can read from it and save into it');
+    expect(lib.permissionSentence(out[0]!.capabilities)).toBe(
+      'DPDP can read from it and save into it',
+    );
     // The one Remove acts on the folder, so it takes both grants with it.
     expect(out[0]!.removable).toBe(true);
     expect(out[0]!.readSourceId).toBe('ds-1');
@@ -295,7 +381,10 @@ describe('removing a connected folder — what the customer sees and can do', ()
 
   it('two folders with different names stay two rows', () => {
     const out = lib.connectedFolders(
-      lib.connectedLocations([src({ id: 'ds-1', name: 'Guest records' })], [root({ id: 'sr-1', name: 'Consent copies' })]),
+      lib.connectedLocations(
+        [src({ id: 'ds-1', name: 'Guest records' })],
+        [root({ id: 'sr-1', name: 'Consent copies' })],
+      ),
     );
     expect(out.map((f) => [f.name, f.capabilities])).toEqual([
       ['Consent copies', ['write']],
@@ -304,7 +393,15 @@ describe('removing a connected folder — what the customer sees and can do', ()
   });
 
   it('only a Gateway folder is removable from here, never a server mount or a local one', () => {
-    const out = lib.connectedFolders(lib.connectedLocations([], [root({ provider: 'server', name: 'Server folder' }), root({ id: 'sr-2', provider: 'local', name: 'Main storage folder' })]));
+    const out = lib.connectedFolders(
+      lib.connectedLocations(
+        [],
+        [
+          root({ provider: 'server', name: 'Server folder' }),
+          root({ id: 'sr-2', provider: 'local', name: 'Main storage folder' }),
+        ],
+      ),
+    );
     expect(out.map((f) => [f.name, f.removable])).toEqual([
       ['Main storage folder', false],
       ['Server folder', false],
@@ -313,13 +410,20 @@ describe('removing a connected folder — what the customer sees and can do', ()
 
   it('the least optimistic availability wins, so a half-reachable folder is never shown as available', () => {
     const out = lib.connectedFolders(
-      lib.connectedLocations([src({ name: 'Hotel data' })], [root({ name: 'Hotel data' })], { gatewayOnline: false }),
+      lib.connectedLocations([src({ name: 'Hotel data' })], [root({ name: 'Hotel data' })], {
+        gatewayOnline: false,
+      }),
     );
     expect(out[0]!.availability).toBe('unavailable');
   });
 
   it('a name shared across different kinds of place is NOT merged: they are different places', () => {
-    const out = lib.connectedFolders(lib.connectedLocations([src({ name: 'Shared' })], [root({ name: 'Shared', provider: 'server' })]));
+    const out = lib.connectedFolders(
+      lib.connectedLocations(
+        [src({ name: 'Shared' })],
+        [root({ name: 'Shared', provider: 'server' })],
+      ),
+    );
     expect(out).toHaveLength(2);
   });
 
@@ -334,7 +438,7 @@ describe('removing a connected folder — what the customer sees and can do', ()
   });
 
   it('the page keys removal by the folder NAME the customer clicked, never by an id', () => {
-    expect(page).toContain("body: { label: folder.name }");
+    expect(page).toContain('body: { label: folder.name }');
     expect(page).not.toMatch(/body: \{\s*(sourceId|storageRootId|deviceId)/);
   });
 
@@ -343,15 +447,18 @@ describe('removing a connected folder — what the customer sees and can do', ()
     expect(page).toMatch(/as soon as it reconnects/);
     expect(page).toContain('Removal pending');
   });
-
 });
 
 describe('the Submissions view shows storage delivery separately from the recorded consent', () => {
-  const page = readFileSync(join(FRONTEND, 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx'), 'utf8');
+  const page = readFileSync(
+    join(FRONTEND, 'app', '(app)', 'consent', 'forms', '[id]', 'page.tsx'),
+    'utf8',
+  );
   it('renders a Vault column from deliveryState, beside the consent answers and the reference', () => {
     expect(page).toContain('<th>Consent (recorded)</th>');
     expect(page).toContain('<th>Vault</th>');
     expect(page).toContain('<th>Reference</th>');
-    for (const state of ["'delivered'", "'partially_delivered'", "'failed'"]) expect(page).toContain(`case ${state}`);
+    for (const state of ["'delivered'", "'partially_delivered'", "'failed'"])
+      expect(page).toContain(`case ${state}`);
   });
 });

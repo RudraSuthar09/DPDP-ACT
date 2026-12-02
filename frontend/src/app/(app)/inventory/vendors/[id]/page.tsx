@@ -46,7 +46,13 @@ export default function VendorDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ name: '', description: '', contactEmail: '', dpaReference: '', country: '' });
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    contactEmail: '',
+    dpaReference: '',
+    country: '',
+  });
   const { showToast } = useToast();
 
   const load = useCallback(async () => {
@@ -120,7 +126,10 @@ export default function VendorDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/inventory/vendors/${id}`, { method: 'DELETE', body: { reason: reason.trim() } });
+      await apiFetch(`/inventory/vendors/${id}`, {
+        method: 'DELETE',
+        body: { reason: reason.trim() },
+      });
       showToast('Vendor removed.');
       await load();
     } catch (err) {
@@ -140,17 +149,27 @@ export default function VendorDetailPage() {
   return (
     <div>
       <p className="muted" style={{ marginBottom: 4 }}>
-        <a href="#" onClick={(e) => { e.preventDefault(); router.push('/inventory/vendors'); }}>
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            router.push('/inventory/vendors');
+          }}
+        >
           ← Back to Vendors &amp; processors
         </a>
       </p>
       <h1>{current.name}</h1>
-      <span className={`badge ${vendor.status === 'active' ? 'success' : 'denied'}`}>{vendor.status}</span>
+      <span className={`badge ${vendor.status === 'active' ? 'success' : 'denied'}`}>
+        {vendor.status}
+      </span>
 
       {vendor.status === 'tombstoned' && (
         <div className="notice" style={{ marginTop: 12 }}>
-          Tombstoned{vendor.tombstonedAt ? ` on ${new Date(vendor.tombstonedAt).toLocaleString()}` : ''}
-          {vendor.tombstoneReason ? ` — ${vendor.tombstoneReason}` : ''}. Never deleted, no longer editable.
+          Tombstoned
+          {vendor.tombstonedAt ? ` on ${new Date(vendor.tombstonedAt).toLocaleString()}` : ''}
+          {vendor.tombstoneReason ? ` — ${vendor.tombstoneReason}` : ''}. Never deleted, no longer
+          editable.
         </div>
       )}
 
@@ -168,7 +187,10 @@ export default function VendorDetailPage() {
         ) : (
           <>
             <label>Name</label>
-            <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+            <input
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            />
             <label>Description</label>
             <input
               value={form.description}
@@ -185,12 +207,20 @@ export default function VendorDetailPage() {
               onChange={(e) => setForm((f) => ({ ...f, dpaReference: e.target.value }))}
             />
             <label>Country</label>
-            <input value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} />
+            <input
+              value={form.country}
+              onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+            />
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
               <button type="button" disabled={busy} onClick={() => setEditing(false)}>
                 Cancel
               </button>
-              <button className="primary" type="button" disabled={busy || !canSave} onClick={() => void onSaveEdit()}>
+              <button
+                className="primary"
+                type="button"
+                disabled={busy || !canSave}
+                onClick={() => void onSaveEdit()}
+              >
                 {busy ? 'Saving…' : 'Save (new version)'}
               </button>
             </div>

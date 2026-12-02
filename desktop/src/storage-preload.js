@@ -65,7 +65,8 @@ contextBridge.exposeInMainWorld('electronStorage', {
   writeJson: (path, filename, data) => ipcRenderer.invoke(CH.writeJson, { path, filename, data }),
   /** Raw bytes for a PDF/Excel upload — `base64` is decoded in main and
    *  written unchanged; the original filename is preserved. */
-  writeFile: (path, filename, base64) => ipcRenderer.invoke(CH.writeFile, { path, filename, base64 }),
+  writeFile: (path, filename, base64) =>
+    ipcRenderer.invoke(CH.writeFile, { path, filename, base64 }),
 });
 
 /**
@@ -75,5 +76,6 @@ contextBridge.exposeInMainWorld('electronStorage', {
  * name; the user chooses where to save it. No arbitrary filesystem access.
  */
 contextBridge.exposeInMainWorld('electronDialog', {
-  saveFile: (defaultName, base64) => ipcRenderer.invoke('dialog:save-file', { defaultName, base64 }),
+  saveFile: (defaultName, base64) =>
+    ipcRenderer.invoke('dialog:save-file', { defaultName, base64 }),
 });

@@ -1,7 +1,13 @@
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createSubdirectory, isRealDirectory, listSubdirectories, resolveContainedDir, StorageSecurityError } from './path-safety';
+import {
+  createSubdirectory,
+  isRealDirectory,
+  listSubdirectories,
+  resolveContainedDir,
+  StorageSecurityError,
+} from './path-safety';
 
 describe('storage path-safety — containment for real folder operations', () => {
   let root: string;
@@ -28,7 +34,9 @@ describe('storage path-safety — containment for real folder operations', () =>
 
   it('rejects a segment containing a path separator (embedded traversal)', () => {
     expect(() => resolveContainedDir(root, ['a/../../etc'], true)).toThrow(StorageSecurityError);
-    expect(() => resolveContainedDir(root, ['a\\..\\..\\windows'], true)).toThrow(StorageSecurityError);
+    expect(() => resolveContainedDir(root, ['a\\..\\..\\windows'], true)).toThrow(
+      StorageSecurityError,
+    );
   });
 
   it('rejects an absolute-looking segment', () => {
@@ -68,7 +76,9 @@ describe('storage path-safety — containment for real folder operations', () =>
   });
 
   it('a not-yet-existing INTERMEDIATE segment still fails even when mustExist=false', () => {
-    expect(() => resolveContainedDir(root, ['NoSuchParent', 'Target'], false)).toThrow(StorageSecurityError);
+    expect(() => resolveContainedDir(root, ['NoSuchParent', 'Target'], false)).toThrow(
+      StorageSecurityError,
+    );
   });
 
   it('createSubdirectory creates a real directory, and is idempotent on re-creation', () => {

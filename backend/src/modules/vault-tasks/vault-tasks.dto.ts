@@ -19,13 +19,17 @@ function count(obj: Record<string, unknown>, key: string): number {
 
 /** The Gateway's report: a status, an optional hold reason/date, and counts. */
 export function parseTaskResult(body: unknown): VaultTaskResult {
-  const obj = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  const obj =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
   const status = obj['status'];
   if (status !== 'COMPLETED' && status !== 'HELD_BY_STATUTORY_LAW') {
     throw new BadRequestException('status must be COMPLETED or HELD_BY_STATUTORY_LAW.');
   }
   const holdRaw = obj['holdReason'];
-  const holdReason = typeof holdRaw === 'string' && holdRaw.trim() ? holdRaw.trim().slice(0, 500) : null;
+  const holdReason =
+    typeof holdRaw === 'string' && holdRaw.trim() ? holdRaw.trim().slice(0, 500) : null;
   const dateRaw = obj['retainUntil'];
   const retainUntil = typeof dateRaw === 'string' && DATE_RE.test(dateRaw) ? dateRaw : null;
   if (status === 'HELD_BY_STATUTORY_LAW' && !holdReason) {

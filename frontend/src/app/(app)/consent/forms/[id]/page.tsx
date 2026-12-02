@@ -55,7 +55,11 @@ const LEGAL_BASIS_LABEL: Record<LegalBasis, string> = {
 /** The three ways a form link is handed out; each stamps its own capture channel. */
 const SHARE_CHANNELS: Array<{ ch: string; title: string; hint: string }> = [
   { ch: 'web', title: 'Web link', hint: 'Send by WhatsApp, SMS or email.' },
-  { ch: 'qr', title: 'Front-desk QR code', hint: 'Print and place at reception; guests scan with their phone.' },
+  {
+    ch: 'qr',
+    title: 'Front-desk QR code',
+    hint: 'Print and place at reception; guests scan with their phone.',
+  },
   { ch: 'ca', title: 'CA client onboarding link', hint: 'Send to a new client during onboarding.' },
 ];
 interface InventoryOption {
@@ -70,7 +74,12 @@ interface Submission {
   channel: 'widget' | 'link';
   localReference: string | null;
   submittedAt: string;
-  answers: Array<{ consentPurposeId: string; purposeName: string | null; granted: boolean; legalBasis?: LegalBasis }>;
+  answers: Array<{
+    consentPurposeId: string;
+    purposeName: string | null;
+    granted: boolean;
+    legalBasis?: LegalBasis;
+  }>;
   /** Vault delivery only — the answers above are already recorded either way. */
   deliveryState: ConsentDeliveryState;
   deliveryAttempts: number;
@@ -81,18 +90,32 @@ interface Submission {
 function deliveryBadge(s: Submission): { className: string; label: string; title: string } {
   switch (s.deliveryState) {
     case 'delivered':
-      return { className: 'badge success', label: 'In vault', title: 'Written to your local vault by the DPDP Gateway.' };
+      return {
+        className: 'badge success',
+        label: 'In vault',
+        title: 'Written to your local vault by the DPDP Gateway.',
+      };
     case 'partially_delivered':
     case 'failed':
       return {
         className: 'badge denied',
         label: 'Vault write failed',
-        title: 'The Gateway could not write this submission to the vault after repeated attempts. The consent itself is recorded.',
+        title:
+          'The Gateway could not write this submission to the vault after repeated attempts. The consent itself is recorded.',
       };
     default:
       return s.deliveryAttempts > 0
-        ? { className: 'badge warning', label: `Retrying (${s.deliveryAttempts})`, title: 'A vault write failed and will be retried automatically.' }
-        : { className: 'badge info', label: 'Waiting for Gateway', title: 'Will be written to the vault when your DPDP Gateway is next online with a vault folder set.' };
+        ? {
+            className: 'badge warning',
+            label: `Retrying (${s.deliveryAttempts})`,
+            title: 'A vault write failed and will be retried automatically.',
+          }
+        : {
+            className: 'badge info',
+            label: 'Waiting for Gateway',
+            title:
+              'Will be written to the vault when your DPDP Gateway is next online with a vault folder set.',
+          };
   }
 }
 
@@ -185,7 +208,14 @@ export default function ConsentFormBuilderPage() {
   const [purposeRetention, setPurposeRetention] = useState('');
   // Inline edit of an existing purpose
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
-  const [edit, setEdit] = useState<{ label: string; noticeText: string; legalBasis: LegalBasis; purposeKey: string; holdReason: string; retention: string }>({
+  const [edit, setEdit] = useState<{
+    label: string;
+    noticeText: string;
+    legalBasis: LegalBasis;
+    purposeKey: string;
+    holdReason: string;
+    retention: string;
+  }>({
     label: '',
     noticeText: '',
     legalBasis: 'CONSENT',
@@ -230,13 +260,24 @@ export default function ConsentFormBuilderPage() {
 
   async function onRename() {
     if (!form) return;
-    const name = await promptText({ title: 'Rename form', label: 'Form name', initialValue: form.name, required: true, confirmLabel: 'Rename' });
+    const name = await promptText({
+      title: 'Rename form',
+      label: 'Form name',
+      initialValue: form.name,
+      required: true,
+      confirmLabel: 'Rename',
+    });
     if (name === null || name.trim().length < 2) return;
     await mutate(
       () =>
         apiFetch(`/consent/forms/${id}`, {
           method: 'PUT',
-          body: { name: name.trim(), description: form.description, noticeText: form.noticeText, retentionMonths: form.retentionMonths },
+          body: {
+            name: name.trim(),
+            description: form.description,
+            noticeText: form.noticeText,
+            retentionMonths: form.retentionMonths,
+          },
         }),
       'Form renamed.',
     );
@@ -248,7 +289,12 @@ export default function ConsentFormBuilderPage() {
       () =>
         apiFetch(`/consent/forms/${id}`, {
           method: 'PUT',
-          body: { name: form.name, description: form.description, noticeText: formNoticeText.trim() || null, retentionMonths: form.retentionMonths },
+          body: {
+            name: form.name,
+            description: form.description,
+            noticeText: formNoticeText.trim() || null,
+            retentionMonths: form.retentionMonths,
+          },
         }),
       'Notice saved.',
     );
@@ -258,7 +304,8 @@ export default function ConsentFormBuilderPage() {
     if (!form) return;
     const turningOn = !form.isActive;
     await mutate(
-      () => apiFetch(`/consent/forms/${id}/active`, { method: 'PATCH', body: { isActive: turningOn } }),
+      () =>
+        apiFetch(`/consent/forms/${id}/active`, { method: 'PATCH', body: { isActive: turningOn } }),
       turningOn ? 'Form turned on.' : 'Form turned off.',
     );
   }
@@ -295,7 +342,8 @@ export default function ConsentFormBuilderPage() {
           inventoryEntryId,
           legalBasis,
           purposeKey: purposeKey.trim() || null,
-          statutoryHoldReason: legalBasis === 'STATUTORY_OR_SERVICE' ? holdReason.trim() || null : null,
+          statutoryHoldReason:
+            legalBasis === 'STATUTORY_OR_SERVICE' ? holdReason.trim() || null : null,
           retentionMonths: purposeRetention.trim() ? Number(purposeRetention) : null,
         },
       });
@@ -340,7 +388,8 @@ export default function ConsentFormBuilderPage() {
             inventoryEntryId: row.inventoryEntryId,
             legalBasis: edit.legalBasis,
             purposeKey: edit.purposeKey.trim() || null,
-            statutoryHoldReason: edit.legalBasis === 'STATUTORY_OR_SERVICE' ? edit.holdReason.trim() || null : null,
+            statutoryHoldReason:
+              edit.legalBasis === 'STATUTORY_OR_SERVICE' ? edit.holdReason.trim() || null : null,
             retentionMonths: edit.retention.trim() ? Number(edit.retention) : null,
           },
         }),
@@ -373,14 +422,28 @@ export default function ConsentFormBuilderPage() {
   async function onToggleRow(row: Row) {
     const activating = !row.active;
     await mutate(
-      () => apiFetch(`/consent/forms/${id}/rows/${row.id}/active`, { method: 'PATCH', body: { active: activating } }),
+      () =>
+        apiFetch(`/consent/forms/${id}/rows/${row.id}/active`, {
+          method: 'PATCH',
+          body: { active: activating },
+        }),
       activating ? 'Consent item activated.' : 'Consent item deactivated.',
     );
   }
 
   async function onRemoveRow(row: Row) {
-    if (!(await confirm({ message: `Remove the "${row.label}" consent item from this form?`, confirmLabel: 'Remove', danger: true }))) return;
-    await mutate(() => apiFetch(`/consent/forms/${id}/rows/${row.id}`, { method: 'DELETE' }), 'Consent item removed.');
+    if (
+      !(await confirm({
+        message: `Remove the "${row.label}" consent item from this form?`,
+        confirmLabel: 'Remove',
+        danger: true,
+      }))
+    )
+      return;
+    await mutate(
+      () => apiFetch(`/consent/forms/${id}/rows/${row.id}`, { method: 'DELETE' }),
+      'Consent item removed.',
+    );
   }
 
   async function mutate(fn: () => Promise<unknown>, successMessage?: string) {
@@ -436,8 +499,18 @@ export default function ConsentFormBuilderPage() {
   }
 
   async function onRemoveCustomerField(field: ConsentFormCustomerField) {
-    if (!(await confirm({ message: `Remove the "${field.label}" field from this form?`, confirmLabel: 'Remove', danger: true }))) return;
-    await mutate(() => apiFetch(`/consent/forms/${id}/customer-fields/${field.id}`, { method: 'DELETE' }), 'Field removed.');
+    if (
+      !(await confirm({
+        message: `Remove the "${field.label}" field from this form?`,
+        confirmLabel: 'Remove',
+        danger: true,
+      }))
+    )
+      return;
+    await mutate(
+      () => apiFetch(`/consent/forms/${id}/customer-fields/${field.id}`, { method: 'DELETE' }),
+      'Field removed.',
+    );
   }
 
   // --- submissions export ----------------------------------------------------
@@ -461,10 +534,13 @@ export default function ConsentFormBuilderPage() {
     }
   }
 
-  if (!form) return error ? <div className="error">{error}</div> : <p className="muted">Loading…</p>;
+  if (!form)
+    return error ? <div className="error">{error}</div> : <p className="muted">Loading…</p>;
 
   const hostedLink =
-    form.slug && typeof window !== 'undefined' ? `${window.location.origin}/forms/${form.slug}` : null;
+    form.slug && typeof window !== 'undefined'
+      ? `${window.location.origin}/forms/${form.slug}`
+      : null;
   const shareText = encodeURIComponent('Please review and complete this consent form: ');
   /** A form with no consent item on it has nothing to ask, so the public page
    *  refuses to open it even while the form is switched on. Say so here rather
@@ -476,22 +552,31 @@ export default function ConsentFormBuilderPage() {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h1 style={{ margin: 0 }}>{form.name}</h1>
-        <span className={`badge ${liveButEmpty ? 'warning' : form.isActive ? 'success' : 'neutral'}`}>
+        <span
+          className={`badge ${liveButEmpty ? 'warning' : form.isActive ? 'success' : 'neutral'}`}
+        >
           {liveButEmpty ? 'Unfinished' : form.isActive ? 'Live' : 'Off'}
         </span>
         {canManage && (
           <>
-            <button type="button" disabled={busy} onClick={() => void onRename()}>Rename</button>
-            <button type="button" className={form.isActive ? '' : 'primary'} disabled={busy} onClick={() => void onToggleForm()}>
+            <button type="button" disabled={busy} onClick={() => void onRename()}>
+              Rename
+            </button>
+            <button
+              type="button"
+              className={form.isActive ? '' : 'primary'}
+              disabled={busy}
+              onClick={() => void onToggleForm()}
+            >
               {form.isActive ? 'Turn off' : 'Turn on'}
             </button>
           </>
         )}
       </div>
       <p className="muted">
-        Build your consent form in one place: a Notice, the fields you want to collect, and the consent
-        items your customer agrees to. Toggle the form on to make it live on your website embed and its
-        hosted link.
+        Build your consent form in one place: a Notice, the fields you want to collect, and the
+        consent items your customer agrees to. Toggle the form on to make it live on your website
+        embed and its hosted link.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -511,8 +596,8 @@ export default function ConsentFormBuilderPage() {
       <div className="panel">
         <h2 style={{ marginTop: 0 }}>Notice / Terms</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Shown once, at the top of your form. This is your own content — write it however you want; DPDP
-          never generates or edits it for you.
+          Shown once, at the top of your form. This is your own content — write it however you want;
+          DPDP never generates or edits it for you.
         </p>
         <label htmlFor="form-notice">Notice / Terms &amp; Conditions text (optional)</label>
         <textarea
@@ -525,7 +610,11 @@ export default function ConsentFormBuilderPage() {
         />
         {canManage && (
           <div style={{ marginTop: 8 }}>
-            <button type="button" onClick={() => void onSaveNotice()} disabled={busy || formNoticeText === (form.noticeText ?? '')}>
+            <button
+              type="button"
+              onClick={() => void onSaveNotice()}
+              disabled={busy || formNoticeText === (form.noticeText ?? '')}
+            >
               Save notice
             </button>
           </div>
@@ -536,19 +625,25 @@ export default function ConsentFormBuilderPage() {
       <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Form Fields</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Create the information you want to collect from the customer. Each value is saved in your local vault,
-          in the folder of the purpose it is collected for (<span className="mono">03_purpose_records/&lt;purpose&gt;/</span>).
-          DPDP itself never keeps it.
+          Create the information you want to collect from the customer. Each value is saved in your
+          local vault, in the folder of the purpose it is collected for (
+          <span className="mono">03_purpose_records/&lt;purpose&gt;/</span>). DPDP itself never
+          keeps it.
         </p>
 
         {form.customerFields.length > 0 && (
           <div style={{ marginTop: 12 }}>
             {form.customerFields.map((f) => {
               return (
-                <div key={f.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                <div
+                  key={f.id}
+                  style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}
+                >
                   <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <div
+                        style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+                      >
                         <strong>{f.label}</strong>
                         <span className="badge neutral">{f.fieldType}</span>
                         {f.required && <span className="badge warning">required</span>}
@@ -563,16 +658,27 @@ export default function ConsentFormBuilderPage() {
                           >
                             <option value="">— choose purpose —</option>
                             {form.rows.map((r) => (
-                              <option key={r.id} value={r.id}>For: {r.label}</option>
+                              <option key={r.id} value={r.id}>
+                                For: {r.label}
+                              </option>
                             ))}
                           </select>
                         ) : (
-                          <span className="badge info">For: {form.rows.find((r) => r.id === f.purposeRowId)?.label ?? 'no purpose'}</span>
+                          <span className="badge info">
+                            For:{' '}
+                            {form.rows.find((r) => r.id === f.purposeRowId)?.label ?? 'no purpose'}
+                          </span>
                         )}
                       </div>
                     </div>
                     {canManage && (
-                      <button type="button" disabled={busy} onClick={() => void onRemoveCustomerField(f)}>Remove field</button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onRemoveCustomerField(f)}
+                      >
+                        Remove field
+                      </button>
                     )}
                   </div>
                 </div>
@@ -580,33 +686,62 @@ export default function ConsentFormBuilderPage() {
             })}
           </div>
         )}
-        {form.customerFields.length === 0 && <p className="muted">No fields yet — add your first below.</p>}
+        {form.customerFields.length === 0 && (
+          <p className="muted">No fields yet — add your first below.</p>
+        )}
 
         {canManage && (
           <div style={{ marginTop: 16, borderTop: '2px solid var(--border)', paddingTop: 16 }}>
             <h3 style={{ marginTop: 0 }}>+ Add Field</h3>
 
             <label htmlFor="cf-preset">Quick add (optional)</label>
-            <select id="cf-preset" onChange={(e) => onPickPreset(e.target.value)} disabled={busy} defaultValue="">
+            <select
+              id="cf-preset"
+              onChange={(e) => onPickPreset(e.target.value)}
+              disabled={busy}
+              defaultValue=""
+            >
               <option value="">Custom field…</option>
               {FIELD_LABEL_PRESETS.map((p) => (
-                <option key={p.label} value={p.label}>{p.label}</option>
+                <option key={p.label} value={p.label}>
+                  {p.label}
+                </option>
               ))}
             </select>
 
             <label htmlFor="cf-label">Field Name</label>
-            <input id="cf-label" value={cfLabel} onChange={(e) => setCfLabel(e.target.value)} placeholder="e.g. Aadhaar Number" disabled={busy} />
+            <input
+              id="cf-label"
+              value={cfLabel}
+              onChange={(e) => setCfLabel(e.target.value)}
+              placeholder="e.g. Aadhaar Number"
+              disabled={busy}
+            />
 
             <label htmlFor="cf-type">Field Type</label>
-            <select id="cf-type" value={cfType} onChange={(e) => setCfType(e.target.value as ConsentFormFieldType)} disabled={busy}>
+            <select
+              id="cf-type"
+              value={cfType}
+              onChange={(e) => setCfType(e.target.value as ConsentFormFieldType)}
+              disabled={busy}
+            >
               {CONSENT_FORM_FIELD_TYPES.map((t) => (
-                <option key={t} value={t}>{FIELD_TYPE_LABEL[t]}</option>
+                <option key={t} value={t}>
+                  {FIELD_TYPE_LABEL[t]}
+                </option>
               ))}
             </select>
 
             {/* Only a File upload field has anything more to configure. */}
             {cfType === 'file' && (
-              <div className="reveal" style={{ marginTop: 8, paddingLeft: 12, borderLeft: '2px solid var(--accent-soft-border)' }}>
+              <div
+                className="reveal"
+                style={{
+                  marginTop: 8,
+                  paddingLeft: 12,
+                  borderLeft: '2px solid var(--accent-soft-border)',
+                }}
+              >
                 <label htmlFor="cf-kinds">What can they upload?</label>
                 <select
                   id="cf-kinds"
@@ -619,14 +754,21 @@ export default function ConsentFormBuilderPage() {
                   <option value="pdf">PDF only</option>
                 </select>
                 <p className="muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
-                  {describeUploadKind(cfFileKinds)}. DPDP checks the file itself, not its name — a renamed
-                  program or any other file type is refused.
+                  {describeUploadKind(cfFileKinds)}. DPDP checks the file itself, not its name — a
+                  renamed program or any other file type is refused.
                 </p>
 
                 <label htmlFor="cf-max-mb">Largest file allowed</label>
-                <select id="cf-max-mb" value={cfMaxMb} onChange={(e) => setCfMaxMb(Number(e.target.value))} disabled={busy}>
+                <select
+                  id="cf-max-mb"
+                  value={cfMaxMb}
+                  onChange={(e) => setCfMaxMb(Number(e.target.value))}
+                  disabled={busy}
+                >
                   {UPLOAD_SIZE_CHOICES_MB.map((mb) => (
-                    <option key={mb} value={mb}>{mb} MB</option>
+                    <option key={mb} value={mb}>
+                      {mb} MB
+                    </option>
                   ))}
                 </select>
 
@@ -642,25 +784,44 @@ export default function ConsentFormBuilderPage() {
             )}
 
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
-              <input type="checkbox" style={{ width: 'auto' }} checked={cfRequired} onChange={(e) => setCfRequired(e.target.checked)} disabled={busy} />
+              <input
+                type="checkbox"
+                style={{ width: 'auto' }}
+                checked={cfRequired}
+                onChange={(e) => setCfRequired(e.target.checked)}
+                disabled={busy}
+              />
               Required
             </label>
 
             <label htmlFor="cf-purpose">Collected for which purpose?</label>
-            <select id="cf-purpose" value={cfPurposeRowId} onChange={(e) => setCfPurposeRowId(e.target.value)} disabled={busy}>
+            <select
+              id="cf-purpose"
+              value={cfPurposeRowId}
+              onChange={(e) => setCfPurposeRowId(e.target.value)}
+              disabled={busy}
+            >
               <option value="">— choose purpose —</option>
               {form.rows.map((r) => (
-                <option key={r.id} value={r.id}>{r.label}</option>
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
               ))}
             </select>
             <p className="muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
-              The value is listed under this purpose on the customer&apos;s notice and saved in that purpose&apos;s
-              vault folder. Every form also asks for a mobile number or email, which identifies the person for
-              withdrawal and rights requests; a system reference (CR-…) identifies each submission.
+              The value is listed under this purpose on the customer&apos;s notice and saved in that
+              purpose&apos;s vault folder. Every form also asks for a mobile number or email, which
+              identifies the person for withdrawal and rights requests; a system reference (CR-…)
+              identifies each submission.
             </p>
 
             <div style={{ marginTop: 12 }}>
-              <button className="primary" type="button" disabled={busy || !cfLabel.trim()} onClick={() => void onAddCustomerField()}>
+              <button
+                className="primary"
+                type="button"
+                disabled={busy || !cfLabel.trim()}
+                onClick={() => void onAddCustomerField()}
+              >
                 {busy ? 'Adding…' : 'Add Field'}
               </button>
             </div>
@@ -672,28 +833,45 @@ export default function ConsentFormBuilderPage() {
       <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Purposes</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Each purpose says why you collect data. <strong>Consent</strong> purposes appear as an optional
-          tick-box that starts unticked. <strong>Required for service / by law</strong> purposes are shown as
-          information with no tick-box; their records are kept (not erased) when someone withdraws, for the
-          reason and period you give. Each purpose has its own vault folder.
+          Each purpose says why you collect data. <strong>Consent</strong> purposes appear as an
+          optional tick-box that starts unticked. <strong>Required for service / by law</strong>{' '}
+          purposes are shown as information with no tick-box; their records are kept (not erased)
+          when someone withdraws, for the reason and period you give. Each purpose has its own vault
+          folder.
         </p>
-        {form.rows.length === 0 && <p className="muted">No purposes yet — add your first below, or start from a Hotel / CA preset.</p>}
+        {form.rows.length === 0 && (
+          <p className="muted">
+            No purposes yet — add your first below, or start from a Hotel / CA preset.
+          </p>
+        )}
         {form.rows.map((row) => (
-          <div key={row.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }} data-testid={`purpose-${row.purposeKey ?? row.id}`}>
+          <div
+            key={row.id}
+            style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}
+            data-testid={`purpose-${row.purposeKey ?? row.id}`}
+          >
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <strong>{row.legalBasis === 'CONSENT' ? '☐' : '■'} {row.label}</strong>
-                  <span className={`badge ${row.legalBasis === 'CONSENT' ? 'info' : 'warning'}`}>{LEGAL_BASIS_LABEL[row.legalBasis]}</span>
+                  <strong>
+                    {row.legalBasis === 'CONSENT' ? '☐' : '■'} {row.label}
+                  </strong>
+                  <span className={`badge ${row.legalBasis === 'CONSENT' ? 'info' : 'warning'}`}>
+                    {LEGAL_BASIS_LABEL[row.legalBasis]}
+                  </span>
                   {row.purposeKey ? (
                     <span className="badge neutral mono">03_purpose_records/{row.purposeKey}/</span>
                   ) : (
                     <span className="badge error">no vault folder</span>
                   )}
                   {!row.active && <span className="badge neutral">inactive</span>}
-                  {row.inventoryEntryCategory && <span className="badge info">→ {row.inventoryEntryCategory}</span>}
+                  {row.inventoryEntryCategory && (
+                    <span className="badge info">→ {row.inventoryEntryCategory}</span>
+                  )}
                 </div>
-                <div className="muted" style={{ fontSize: '0.85rem', marginTop: 2 }}>{row.noticeText}</div>
+                <div className="muted" style={{ fontSize: '0.85rem', marginTop: 2 }}>
+                  {row.noticeText}
+                </div>
                 {row.legalBasis === 'STATUTORY_OR_SERVICE' && (
                   <div className="muted" style={{ fontSize: '0.8rem', marginTop: 2 }}>
                     Held because: {row.statutoryHoldReason ?? '— not stated —'} · Keep for:{' '}
@@ -703,20 +881,42 @@ export default function ConsentFormBuilderPage() {
               </div>
               {canManage && (
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" disabled={busy} onClick={() => startEditRow(row)}>Edit</button>
+                  <button type="button" disabled={busy} onClick={() => startEditRow(row)}>
+                    Edit
+                  </button>
                   <button type="button" disabled={busy} onClick={() => void onToggleRow(row)}>
                     {row.active ? 'Deactivate' : 'Activate'}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => void onRemoveRow(row)}>Remove</button>
+                  <button type="button" disabled={busy} onClick={() => void onRemoveRow(row)}>
+                    Remove
+                  </button>
                 </div>
               )}
             </div>
             {editingRowId === row.id && (
-              <div className="reveal" style={{ marginTop: 8, paddingLeft: 12, borderLeft: '2px solid var(--accent-soft-border)' }}>
+              <div
+                className="reveal"
+                style={{
+                  marginTop: 8,
+                  paddingLeft: 12,
+                  borderLeft: '2px solid var(--accent-soft-border)',
+                }}
+              >
                 <label htmlFor={`edit-label-${row.id}`}>Purpose</label>
-                <input id={`edit-label-${row.id}`} value={edit.label} onChange={(e) => setEdit({ ...edit, label: e.target.value })} disabled={busy} />
+                <input
+                  id={`edit-label-${row.id}`}
+                  value={edit.label}
+                  onChange={(e) => setEdit({ ...edit, label: e.target.value })}
+                  disabled={busy}
+                />
                 <label htmlFor={`edit-notice-${row.id}`}>What you tell the person</label>
-                <textarea id={`edit-notice-${row.id}`} rows={2} value={edit.noticeText} onChange={(e) => setEdit({ ...edit, noticeText: e.target.value })} disabled={busy} />
+                <textarea
+                  id={`edit-notice-${row.id}`}
+                  rows={2}
+                  value={edit.noticeText}
+                  onChange={(e) => setEdit({ ...edit, noticeText: e.target.value })}
+                  disabled={busy}
+                />
                 <PurposeSettingsFields
                   idPrefix={`edit-${row.id}`}
                   legalBasis={edit.legalBasis}
@@ -727,10 +927,17 @@ export default function ConsentFormBuilderPage() {
                   onChange={(v) => setEdit({ ...edit, ...v })}
                 />
                 <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                  <button className="primary" type="button" disabled={busy || !edit.label.trim() || !edit.noticeText.trim()} onClick={() => void onSaveRowEdit(row)}>
+                  <button
+                    className="primary"
+                    type="button"
+                    disabled={busy || !edit.label.trim() || !edit.noticeText.trim()}
+                    onClick={() => void onSaveRowEdit(row)}
+                  >
                     Save purpose
                   </button>
-                  <button type="button" disabled={busy} onClick={() => setEditingRowId(null)}>Cancel</button>
+                  <button type="button" disabled={busy} onClick={() => setEditingRowId(null)}>
+                    Cancel
+                  </button>
                 </div>
               </div>
             )}
@@ -741,9 +948,22 @@ export default function ConsentFormBuilderPage() {
           <div style={{ marginTop: 16, borderTop: '2px solid var(--border)', paddingTop: 16 }}>
             <h3 style={{ marginTop: 0 }}>+ Add purpose</h3>
             <label htmlFor="row-label">Purpose</label>
-            <input id="row-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Offers & updates" disabled={busy} />
+            <input
+              id="row-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g. Offers & updates"
+              disabled={busy}
+            />
             <label htmlFor="row-notice">What you tell the person</label>
-            <textarea id="row-notice" rows={2} value={noticeText} onChange={(e) => setNoticeText(e.target.value)} placeholder="e.g. Send you offers by SMS or email. Optional — you can withdraw any time." disabled={busy} />
+            <textarea
+              id="row-notice"
+              rows={2}
+              value={noticeText}
+              onChange={(e) => setNoticeText(e.target.value)}
+              placeholder="e.g. Send you offers by SMS or email. Optional — you can withdraw any time."
+              disabled={busy}
+            />
             <PurposeSettingsFields
               idPrefix="row"
               legalBasis={legalBasis}
@@ -759,23 +979,56 @@ export default function ConsentFormBuilderPage() {
               }}
             />
             <label htmlFor="row-inv">Link to a Data Inventory element (optional)</label>
-            <select id="row-inv" value={inventoryChoice} onChange={(e) => setInventoryChoice(e.target.value)} disabled={busy}>
+            <select
+              id="row-inv"
+              value={inventoryChoice}
+              onChange={(e) => setInventoryChoice(e.target.value)}
+              disabled={busy}
+            >
               <option value="">Not linked</option>
               {inventory.map((e) => (
-                <option key={e.id} value={e.id}>{e.category}</option>
+                <option key={e.id} value={e.id}>
+                  {e.category}
+                </option>
               ))}
               <option value={INVENTORY_NEW}>+ Add new element…</option>
             </select>
             {inventoryChoice === INVENTORY_NEW && (
-              <div className="reveal" style={{ marginTop: 8, paddingLeft: 12, borderLeft: '2px solid var(--accent-soft-border)' }}>
-                <label htmlFor="new-el-cat" style={{ marginTop: 0 }}>New element category</label>
-                <input id="new-el-cat" value={newElementCategory} onChange={(e) => setNewElementCategory(e.target.value)} placeholder="e.g. Aadhaar Card" disabled={busy} />
+              <div
+                className="reveal"
+                style={{
+                  marginTop: 8,
+                  paddingLeft: 12,
+                  borderLeft: '2px solid var(--accent-soft-border)',
+                }}
+              >
+                <label htmlFor="new-el-cat" style={{ marginTop: 0 }}>
+                  New element category
+                </label>
+                <input
+                  id="new-el-cat"
+                  value={newElementCategory}
+                  onChange={(e) => setNewElementCategory(e.target.value)}
+                  placeholder="e.g. Aadhaar Card"
+                  disabled={busy}
+                />
                 <label htmlFor="new-el-store">Storage location</label>
-                <input id="new-el-store" value={newElementStorage} onChange={(e) => setNewElementStorage(e.target.value)} placeholder="e.g. Firm's document server" disabled={busy} />
+                <input
+                  id="new-el-store"
+                  value={newElementStorage}
+                  onChange={(e) => setNewElementStorage(e.target.value)}
+                  placeholder="e.g. Firm's document server"
+                  disabled={busy}
+                />
               </div>
             )}
             <div style={{ marginTop: 12 }}>
-              <button className="primary" type="button" disabled={busy || !label.trim() || !noticeText.trim()} onClick={() => void onAddRow()}>
+              <button
+                className="primary"
+                type="button"
+                disabled={busy || !label.trim() || !noticeText.trim()}
+                onClick={() => void onAddRow()}
+              >
                 {busy ? 'Adding…' : 'Add purpose'}
               </button>
             </div>
@@ -788,9 +1041,14 @@ export default function ConsentFormBuilderPage() {
         <h2 style={{ marginTop: 0 }}>Share this specific form</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
           A direct link to just this form, for sending one consent ask to one person. Your website
-          embed is separate and covers all live forms at once — see the <a href="/consent/integration">Integration</a> tab.
+          embed is separate and covers all live forms at once — see the{' '}
+          <a href="/consent/integration">Integration</a> tab.
         </p>
-        {!form.isActive && <div className="notice">This form is currently off — the link will not work until you turn it on.</div>}
+        {!form.isActive && (
+          <div className="notice">
+            This form is currently off — the link will not work until you turn it on.
+          </div>
+        )}
         {liveButEmpty && (
           <div className="notice">
             This form has no consent item turned on yet, so the link will not open for your
@@ -804,26 +1062,75 @@ export default function ConsentFormBuilderPage() {
             const link = ch === 'web' ? hostedLink : `${hostedLink}?ch=${ch}`;
             return (
               <div key={ch} style={{ marginTop: 12 }}>
-                <strong>{title}</strong> <span className="muted" style={{ fontSize: '0.8rem' }}>{hint}</span>
-                <div className="mono panel" style={{ wordBreak: 'break-all', display: 'flex', gap: 10, alignItems: 'center', marginTop: 4 }}>
-                  <span style={{ flex: 1 }} data-testid={`share-link-${ch}`}>{link}</span>
-                  <button type="button" onClick={() => { void navigator.clipboard?.writeText(link); setCopied(ch); }}>
+                <strong>{title}</strong>{' '}
+                <span className="muted" style={{ fontSize: '0.8rem' }}>
+                  {hint}
+                </span>
+                <div
+                  className="mono panel"
+                  style={{
+                    wordBreak: 'break-all',
+                    display: 'flex',
+                    gap: 10,
+                    alignItems: 'center',
+                    marginTop: 4,
+                  }}
+                >
+                  <span style={{ flex: 1 }} data-testid={`share-link-${ch}`}>
+                    {link}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(link);
+                      setCopied(ch);
+                    }}
+                  >
                     {copied === ch ? 'Copied' : 'Copy link'}
                   </button>
                 </div>
                 {ch === 'web' && (
                   <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                    <a className="badge success" href={`https://wa.me/?text=${shareText}${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
-                    <a className="badge neutral" href={`mailto:?subject=${encodeURIComponent(form.name)}&body=${shareText}${encodeURIComponent(link)}`}>Share by email</a>
-                    <a className="badge neutral" href={`sms:?body=${shareText}${encodeURIComponent(link)}`}>Share by SMS</a>
+                    <a
+                      className="badge success"
+                      href={`https://wa.me/?text=${shareText}${encodeURIComponent(link)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Share on WhatsApp
+                    </a>
+                    <a
+                      className="badge neutral"
+                      href={`mailto:?subject=${encodeURIComponent(form.name)}&body=${shareText}${encodeURIComponent(link)}`}
+                    >
+                      Share by email
+                    </a>
+                    <a
+                      className="badge neutral"
+                      href={`sms:?body=${shareText}${encodeURIComponent(link)}`}
+                    >
+                      Share by SMS
+                    </a>
                   </div>
                 )}
                 {ch === 'qr' && qrDataUrl && (
                   <div style={{ marginTop: 8 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={qrDataUrl} alt={`QR code for ${form.name}`} width={180} height={180} data-testid="share-qr" />
+                    <img
+                      src={qrDataUrl}
+                      alt={`QR code for ${form.name}`}
+                      width={180}
+                      height={180}
+                      data-testid="share-qr"
+                    />
                     <div>
-                      <a className="badge neutral" href={qrDataUrl} download={`${form.name.replace(/[^\w-]+/g, '_')}_QR.png`}>Download QR to print</a>
+                      <a
+                        className="badge neutral"
+                        href={qrDataUrl}
+                        download={`${form.name.replace(/[^\w-]+/g, '_')}_QR.png`}
+                      >
+                        Download QR to print
+                      </a>
                     </div>
                   </div>
                 )}
@@ -850,8 +1157,9 @@ export default function ConsentFormBuilderPage() {
         {canManage && (
           <p className="muted" style={{ fontSize: '0.8rem', marginTop: 0 }}>
             The spreadsheet lists every submission with its consent reference and answers. What the
-            customer typed or uploaded is kept in your local vault, not in DPDP — use Gateway Setup →
-            Vault &amp; exports on your PC for full PDF/Excel exports and one person&apos;s records.
+            customer typed or uploaded is kept in your local vault, not in DPDP — use Gateway Setup
+            → Vault &amp; exports on your PC for full PDF/Excel exports and one person&apos;s
+            records.
           </p>
         )}
 
@@ -871,17 +1179,27 @@ export default function ConsentFormBuilderPage() {
                 <tr key={s.id}>
                   <td className="mono">
                     {s.consentRefId ?? '—'}
-                    {s.localReference && <div className="muted" style={{ fontSize: '0.75rem' }}>{s.localReference}</div>}
+                    {s.localReference && (
+                      <div className="muted" style={{ fontSize: '0.75rem' }}>
+                        {s.localReference}
+                      </div>
+                    )}
                   </td>
                   <td>{s.channel === 'widget' ? 'Website embed' : 'Shared link'}</td>
                   <td className="muted">{new Date(s.submittedAt).toLocaleString()}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {s.answers.filter((a) => a.legalBasis !== 'STATUTORY_OR_SERVICE').map((a) => (
-                        <span key={a.consentPurposeId} className={`badge ${a.granted ? 'success' : 'denied'}`}>
-                          {a.purposeName ?? a.consentPurposeId}: {a.granted ? 'granted' : 'declined'}
-                        </span>
-                      ))}
+                      {s.answers
+                        .filter((a) => a.legalBasis !== 'STATUTORY_OR_SERVICE')
+                        .map((a) => (
+                          <span
+                            key={a.consentPurposeId}
+                            className={`badge ${a.granted ? 'success' : 'denied'}`}
+                          >
+                            {a.purposeName ?? a.consentPurposeId}:{' '}
+                            {a.granted ? 'granted' : 'declined'}
+                          </span>
+                        ))}
                     </div>
                   </td>
                   <td>
@@ -898,7 +1216,9 @@ export default function ConsentFormBuilderPage() {
               ))}
               {submissions.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>No submissions yet.</td>
+                  <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                    No submissions yet.
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -918,7 +1238,14 @@ function PurposeSettingsFields(props: {
   holdReason: string;
   retention: string;
   disabled: boolean;
-  onChange: (v: Partial<{ legalBasis: LegalBasis; purposeKey: string; holdReason: string; retention: string }>) => void;
+  onChange: (
+    v: Partial<{
+      legalBasis: LegalBasis;
+      purposeKey: string;
+      holdReason: string;
+      retention: string;
+    }>,
+  ) => void;
 }) {
   const { idPrefix, legalBasis, purposeKey, holdReason, retention, disabled, onChange } = props;
   return (
@@ -962,7 +1289,8 @@ function PurposeSettingsFields(props: {
             disabled={disabled}
           />
           <p className="muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
-            Check the period with your CA or legal adviser; presets use common working figures, not legal advice.
+            Check the period with your CA or legal adviser; presets use common working figures, not
+            legal advice.
           </p>
         </>
       )}

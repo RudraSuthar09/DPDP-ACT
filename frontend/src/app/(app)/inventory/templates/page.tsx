@@ -72,7 +72,9 @@ export default function SectorTemplatesPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await apiFetch<{ templates: TemplateListItem[] }>('/inventory/sector-templates');
+        const res = await apiFetch<{ templates: TemplateListItem[] }>(
+          '/inventory/sector-templates',
+        );
         setTemplates(res.templates);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to load sector templates.');
@@ -117,17 +119,17 @@ export default function SectorTemplatesPage() {
     <div>
       <h1>Sector templates</h1>
       <p className="muted">
-        Pre-seed a starting register for your sector — data elements with their
-        processing purposes, legal basis and retention, the systems those elements live on, and the
-        vendors and recipients they reach. Nothing already in your registers is changed.
+        Pre-seed a starting register for your sector — data elements with their processing purposes,
+        legal basis and retention, the systems those elements live on, and the vendors and
+        recipients they reach. Nothing already in your registers is changed.
       </p>
 
       <div className="notice" style={{ marginBottom: 16 }}>
-        <strong>A starting point, not a locked list.</strong> These are the things a practice of this
-        kind <em>typically</em> handles — the same &ldquo;such as&rdquo; sense your own SOP uses.
-        Once applied, every row is ordinary data in your registers: edit it, rename it, add to it or
-        remove it exactly as if you had typed it yourself, and every change is versioned and audited
-        the same way.
+        <strong>A starting point, not a locked list.</strong> These are the things a practice of
+        this kind <em>typically</em> handles — the same &ldquo;such as&rdquo; sense your own SOP
+        uses. Once applied, every row is ordinary data in your registers: edit it, rename it, add to
+        it or remove it exactly as if you had typed it yourself, and every change is versioned and
+        audited the same way.
         <br />
         <br />
         <strong>Retention periods are indicative.</strong> They are a place to start the
@@ -148,7 +150,8 @@ export default function SectorTemplatesPage() {
                 <li key={c.entryId}>
                   <Link href={`/inventory/${c.entryId}`}>{c.category}</Link>{' '}
                   <span className="muted">
-                    ({c.purposeCount} purpose{c.purposeCount === 1 ? '' : 's'}, {c.systemCount} system
+                    ({c.purposeCount} purpose{c.purposeCount === 1 ? '' : 's'}, {c.systemCount}{' '}
+                    system
                     {c.systemCount === 1 ? '' : 's'}, {c.vendorCount} vendor
                     {c.vendorCount === 1 ? '' : 's'})
                   </span>

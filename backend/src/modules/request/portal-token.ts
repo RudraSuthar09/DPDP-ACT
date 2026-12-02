@@ -39,17 +39,13 @@ export function signPortalToken(
   if (!secret) {
     throw new Error('JWT secret is not configured');
   }
-  return jwt.sign(
-    { tenant_id: claims.tenantId, typ: PORTAL_TOKEN_TYPE },
-    secret,
-    {
-      subject: claims.ticketId,
-      issuer: JWT_ISSUER,
-      audience: JWT_AUDIENCE,
-      algorithm: 'HS256',
-      expiresIn: ttlSeconds,
-    },
-  );
+  return jwt.sign({ tenant_id: claims.tenantId, typ: PORTAL_TOKEN_TYPE }, secret, {
+    subject: claims.ticketId,
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    algorithm: 'HS256',
+    expiresIn: ttlSeconds,
+  });
 }
 
 /** Verify a portal token. Fail-closed in the same shape as verifyTenantJwt:
@@ -69,7 +65,12 @@ export function verifyPortalToken(token: string, secret: string): PortalTokenCla
     throw new Error(`Expected a ${PORTAL_TOKEN_TYPE} token, got ${String(decoded.typ)}`);
   }
   const tenantId = decoded.tenant_id;
-  if (typeof decoded.sub !== 'string' || !decoded.sub || typeof tenantId !== 'string' || !tenantId) {
+  if (
+    typeof decoded.sub !== 'string' ||
+    !decoded.sub ||
+    typeof tenantId !== 'string' ||
+    !tenantId
+  ) {
     throw new Error('Portal token is missing required claims');
   }
   return { ticketId: decoded.sub, tenantId };

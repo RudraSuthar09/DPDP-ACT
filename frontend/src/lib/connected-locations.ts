@@ -61,8 +61,16 @@ export interface AvailabilityInputs {
   localStorageConnected?: boolean;
 }
 
-function availabilityFor(via: ConnectedLocation['via'], a: AvailabilityInputs): LocationAvailability {
-  const flag = via === 'gateway' ? a.gatewayOnline : via === 'server' ? a.serverRootAvailable : a.localStorageConnected;
+function availabilityFor(
+  via: ConnectedLocation['via'],
+  a: AvailabilityInputs,
+): LocationAvailability {
+  const flag =
+    via === 'gateway'
+      ? a.gatewayOnline
+      : via === 'server'
+        ? a.serverRootAvailable
+        : a.localStorageConnected;
   return flag === undefined ? 'unknown' : flag ? 'available' : 'unavailable';
 }
 
@@ -80,7 +88,12 @@ export function connectedLocations(
   availability: AvailabilityInputs = {},
 ): ConnectedLocation[] {
   const readable: ConnectedLocation[] = sources
-    .filter((s) => s.status === 'active' && s.dataAccessMode === 'gateway_connected' && decodeGatewayFileHint(s.connectionHint) === null)
+    .filter(
+      (s) =>
+        s.status === 'active' &&
+        s.dataAccessMode === 'gateway_connected' &&
+        decodeGatewayFileHint(s.connectionHint) === null,
+    )
     .map((s) => ({
       key: `data_source:${s.id}`,
       kind: 'data_source',
@@ -100,7 +113,12 @@ export function connectedLocations(
       name: r.name,
       capability: 'write',
       via: r.provider,
-      detail: r.provider === 'gateway' ? 'Enterprise folder' : r.provider === 'server' ? 'Server folder' : 'Local folder',
+      detail:
+        r.provider === 'gateway'
+          ? 'Enterprise folder'
+          : r.provider === 'server'
+            ? 'Server folder'
+            : 'Local folder',
       availability: availabilityFor(r.provider, availability),
     }));
   return [...readable, ...writable].sort((a, b) => a.name.localeCompare(b.name));
@@ -163,7 +181,8 @@ export function connectedFolders(locations: readonly ConnectedLocation[]): Conne
     if (l.capability === 'read' && l.kind === 'data_source') existing.readSourceId = l.id;
     // The least optimistic answer wins: a folder is only shown as reachable
     // when every grant on it is.
-    if (existing.availability === 'available' && l.availability !== 'available') existing.availability = l.availability;
+    if (existing.availability === 'available' && l.availability !== 'available')
+      existing.availability = l.availability;
   }
   for (const f of byFolder.values()) {
     f.capabilities.sort((a, b) => (a === b ? 0 : a === 'read' ? -1 : 1));
@@ -203,4 +222,3 @@ export function viaLabel(v: ConnectedLocation['via']): string {
   if (v === 'server') return 'This server';
   return 'This computer';
 }
-

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isAbsoluteEnterprisePath, verifyServerPathWritable } from './server-storage-fs';
 
 describe('isAbsoluteEnterprisePath', () => {
-  it('rejects a bare relative folder name — the exact reproduced bug (a picked folder\'s handle.name on its own)', () => {
+  it("rejects a bare relative folder name — the exact reproduced bug (a picked folder's handle.name on its own)", () => {
     expect(isAbsoluteEnterprisePath('DPDP-Enterprise-Test')).toBe(false);
   });
 
@@ -29,11 +29,13 @@ describe('isAbsoluteEnterprisePath', () => {
 });
 
 describe('verifyServerPathWritable', () => {
-  it('returns false immediately for a non-absolute path, without ever attempting a filesystem write — this is what stops the reproduced bug from resolving inside the process\'s own working directory', async () => {
+  it("returns false immediately for a non-absolute path, without ever attempting a filesystem write — this is what stops the reproduced bug from resolving inside the process's own working directory", async () => {
     // A relative path that WOULD resolve successfully if attempted (this
     // process's cwd is always writable in CI) — proving the false-positive
     // this guard exists to prevent, not just an unreachable-path case.
-    await expect(verifyServerPathWritable('a-relative-name-that-would-otherwise-succeed')).resolves.toBe(false);
+    await expect(
+      verifyServerPathWritable('a-relative-name-that-would-otherwise-succeed'),
+    ).resolves.toBe(false);
   });
 
   it('returns true for a real, writable absolute directory', async () => {

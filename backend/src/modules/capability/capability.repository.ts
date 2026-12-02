@@ -11,11 +11,15 @@ import { TenantDatabaseService } from '../../database/database.service';
 export class CapabilityRepository {
   constructor(private readonly db: TenantDatabaseService) {}
 
-  getOrganisationDefaults(): Promise<{ plan: 'saas' | 'enterprise'; deploymentType: 'hosted' | 'client_server' } | null> {
+  getOrganisationDefaults(): Promise<{
+    plan: 'saas' | 'enterprise';
+    deploymentType: 'hosted' | 'client_server';
+  } | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<{ plan: 'saas' | 'enterprise'; deployment_type: 'hosted' | 'client_server' }>(
-        `SELECT plan, deployment_type FROM organisations WHERE id = app.current_tenant()`,
-      );
+      const { rows } = await client.query<{
+        plan: 'saas' | 'enterprise';
+        deployment_type: 'hosted' | 'client_server';
+      }>(`SELECT plan, deployment_type FROM organisations WHERE id = app.current_tenant()`);
       const row = rows[0];
       return row ? { plan: row.plan, deploymentType: row.deployment_type } : null;
     });

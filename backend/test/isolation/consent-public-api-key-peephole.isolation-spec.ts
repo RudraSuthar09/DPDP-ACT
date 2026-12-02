@@ -50,7 +50,12 @@ describe('Consent SDK — the public API key peephole is exactly as narrow as cl
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO users (tenant_id, email, full_name, password_hash, role)
          VALUES ($1, $2, $3, $4, 'owner') RETURNING id`,
-        [tenantA, `a-${tenantA.slice(0, 8)}@tenant-a.example`, `${A_MARKER} Owner`, 'scrypt$32768$8$1$c2FsdA==$aGFzaA=='],
+        [
+          tenantA,
+          `a-${tenantA.slice(0, 8)}@tenant-a.example`,
+          `${A_MARKER} Owner`,
+          'scrypt$32768$8$1$c2FsdA==$aGFzaA==',
+        ],
       );
       userA = rows[0]!.id;
 
@@ -82,7 +87,12 @@ describe('Consent SDK — the public API key peephole is exactly as narrow as cl
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO users (tenant_id, email, full_name, password_hash, role)
          VALUES ($1, $2, $3, $4, 'owner') RETURNING id`,
-        [tenantB, `b-${tenantB.slice(0, 8)}@tenant-b.example`, `${B_MARKER} Owner`, 'scrypt$32768$8$1$c2FsdA==$aGFzaA=='],
+        [
+          tenantB,
+          `b-${tenantB.slice(0, 8)}@tenant-b.example`,
+          `${B_MARKER} Owner`,
+          'scrypt$32768$8$1$c2FsdA==$aGFzaA==',
+        ],
       );
       userB = rows[0]!.id;
     });
@@ -155,9 +165,10 @@ describe('Consent SDK — the public API key peephole is exactly as narrow as cl
 
   it("tenant B cannot read tenant A's key row even knowing the exact key id", async () => {
     const rows = await asTenant(pool, tenantB, async (client) => {
-      const result = await client.query('SELECT id, key_hash, label FROM consent_api_keys WHERE id = $1', [
-        keyIdA,
-      ]);
+      const result = await client.query(
+        'SELECT id, key_hash, label FROM consent_api_keys WHERE id = $1',
+        [keyIdA],
+      );
       return result.rows;
     });
     if (rows.length > 0) {
@@ -189,7 +200,9 @@ describe('Consent SDK — the public API key peephole is exactly as narrow as cl
 
     // And the key still works afterwards — the no-op UPDATE did not revoke it.
     const { rows } = await withRawConnection(pool, (c) =>
-      c.query<{ revoked_at: string | null }>('SELECT * FROM app.resolve_public_api_key($1)', [hashA]),
+      c.query<{ revoked_at: string | null }>('SELECT * FROM app.resolve_public_api_key($1)', [
+        hashA,
+      ]),
     );
     expect(rows[0]!.revoked_at).toBeNull();
   });

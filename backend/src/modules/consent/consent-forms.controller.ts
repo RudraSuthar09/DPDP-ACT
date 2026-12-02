@@ -102,7 +102,11 @@ export class ConsentFormsController {
   @Put(':id/customer-fields/:fieldId')
   @Roles(...MANAGE)
   @Audited('consent.form.customer_field_updated')
-  async updateCustomerField(@Param('id') id: string, @Param('fieldId') fieldId: string, @Body() body: unknown) {
+  async updateCustomerField(
+    @Param('id') id: string,
+    @Param('fieldId') fieldId: string,
+    @Body() body: unknown,
+  ) {
     return this.forms.updateCustomerField(id, fieldId, parseSaveCustomerField(body));
   }
 

@@ -1,4 +1,14 @@
-import { Body, Controller, HttpCode, HttpStatus, Param, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import type { RequestWithGatewayDevice } from '../../tenancy/gateway-device.middleware';
 import { AllowGatewayDevice } from '../identity/rbac/roles.decorator';
@@ -28,8 +38,16 @@ export class VaultTasksController {
   @AllowGatewayDevice()
   @Audited('vault.task.completed')
   @HttpCode(HttpStatus.OK)
-  async complete(@Req() req: RequestWithGatewayDevice, @Param('id') id: string, @Body() body: unknown) {
-    const task = await this.tasks.complete(requireTaskId(id), requireDevice(req), parseTaskResult(body));
+  async complete(
+    @Req() req: RequestWithGatewayDevice,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const task = await this.tasks.complete(
+      requireTaskId(id),
+      requireDevice(req),
+      parseTaskResult(body),
+    );
     return { ok: task !== null };
   }
 
@@ -38,7 +56,9 @@ export class VaultTasksController {
   @AllowGatewayDevice()
   @HttpCode(HttpStatus.OK)
   async fail(@Req() req: RequestWithGatewayDevice, @Param('id') id: string, @Body() body: unknown) {
-    return { ok: await this.tasks.fail(requireTaskId(id), requireDevice(req), parseTaskError(body)) };
+    return {
+      ok: await this.tasks.fail(requireTaskId(id), requireDevice(req), parseTaskError(body)),
+    };
   }
 }
 

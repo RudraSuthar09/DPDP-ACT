@@ -1,6 +1,14 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, B_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  B_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * Central DPDP Storage automatic sync — Enterprise half
@@ -28,7 +36,11 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
     await pool?.end();
   });
 
-  async function createServerRoot(tenantId: string, name: string, rootPath: string | null): Promise<string> {
+  async function createServerRoot(
+    tenantId: string,
+    name: string,
+    rootPath: string | null,
+  ): Promise<string> {
     return asTenant(pool, tenantId, async (c) => {
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO storage_roots (name, provider, root_path) VALUES ($1, 'server', $2) RETURNING id`,
@@ -39,9 +51,9 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
   }
 
   it('a "server" root REQUIRES root_path — the worker has nothing to synchronize to otherwise', async () => {
-    await expect(createServerRoot(A.id, `${A_MARKER}-no-path-${randomUUID().slice(0, 8)}`, null)).rejects.toThrow(
-      /storage_roots_provider_binding/,
-    );
+    await expect(
+      createServerRoot(A.id, `${A_MARKER}-no-path-${randomUUID().slice(0, 8)}`, null),
+    ).rejects.toThrow(/storage_roots_provider_binding/);
   });
 
   it('a "server" root REJECTS a gateway_device_id — this is explicitly not the Gateway path', async () => {
@@ -60,15 +72,23 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
   });
 
   it('a valid "server" root (path set, no gateway device) is accepted', async () => {
-    const id = await createServerRoot(A.id, `${A_MARKER}-valid-${randomUUID().slice(0, 8)}`, '/srv/dpdp-storage');
+    const id = await createServerRoot(
+      A.id,
+      `${A_MARKER}-valid-${randomUUID().slice(0, 8)}`,
+      '/srv/dpdp-storage',
+    );
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  describe('app.storage_server_roots_active() — the sync worker\'s cross-tenant scheduler peephole', () => {
+  describe("app.storage_server_roots_active() — the sync worker's cross-tenant scheduler peephole", () => {
     it('returns an active "server" root with the correct tenant_id and path, and excludes "local"/"gateway" roots', async () => {
       const marker = randomUUID().slice(0, 8);
       const serverRootPath = `/srv/dpdp-${marker}`;
-      const serverRootId = await createServerRoot(A.id, `${A_MARKER}-peephole-${marker}`, serverRootPath);
+      const serverRootId = await createServerRoot(
+        A.id,
+        `${A_MARKER}-peephole-${marker}`,
+        serverRootPath,
+      );
       // A decoy 'local' root for the SAME tenant — must never appear via this peephole.
       const decoyId = await asTenant(pool, A.id, async (c) => {
         const { rows } = await c.query<{ id: string }>(
@@ -81,7 +101,11 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
       // Fixture tenants are reused across `it` blocks in this file, so scope
       // strictly to the two roots THIS test just created, not "everything
       // tenant A has ever had" — otherwise an earlier test's root leaks in.
-      const { rows } = await pool.query<{ tenant_id: string; storage_root_id: string; root_path: string }>(
+      const { rows } = await pool.query<{
+        tenant_id: string;
+        storage_root_id: string;
+        root_path: string;
+      }>(
         'SELECT tenant_id, storage_root_id, root_path FROM app.storage_server_roots_active() WHERE storage_root_id = ANY($1::uuid[])',
         [[serverRootId, decoyId]],
       );
@@ -93,11 +117,18 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
 
     it('excludes a TOMBSTONED "server" root — a removed root is not swept', async () => {
       const marker = randomUUID().slice(0, 8);
-      const id = await createServerRoot(A.id, `${A_MARKER}-tombstoned-${marker}`, `/srv/dpdp-tomb-${marker}`);
+      const id = await createServerRoot(
+        A.id,
+        `${A_MARKER}-tombstoned-${marker}`,
+        `/srv/dpdp-tomb-${marker}`,
+      );
       await asTenant(pool, A.id, (c) =>
         c.query(`UPDATE storage_roots SET status = 'tombstoned' WHERE id = $1`, [id]),
       );
-      const { rows } = await pool.query('SELECT 1 FROM app.storage_server_roots_active() WHERE storage_root_id = $1', [id]);
+      const { rows } = await pool.query(
+        'SELECT 1 FROM app.storage_server_roots_active() WHERE storage_root_id = $1',
+        [id],
+      );
       expect(rows).toHaveLength(0);
     });
 
@@ -108,7 +139,11 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
       const idA = await createServerRoot(A.id, `${A_MARKER}-multi-${marker}`, pathA);
       const idB = await createServerRoot(B.id, `${B_MARKER}-multi-${marker}`, pathB);
 
-      const { rows } = await pool.query<{ tenant_id: string; storage_root_id: string; root_path: string }>(
+      const { rows } = await pool.query<{
+        tenant_id: string;
+        storage_root_id: string;
+        root_path: string;
+      }>(
         'SELECT tenant_id, storage_root_id, root_path FROM app.storage_server_roots_active() WHERE storage_root_id = ANY($1::uuid[])',
         [[idA, idB]],
       );
@@ -122,14 +157,24 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
   });
 
   it('tenant B cannot see tenant A\'s "server" storage root under ordinary RLS (only the SECURITY DEFINER peephole crosses tenants)', async () => {
-    const id = await createServerRoot(A.id, `${A_MARKER}-isolated-${randomUUID().slice(0, 8)}`, '/srv/isolated');
-    const asB = await asTenant(pool, B.id, (c) => c.query('SELECT * FROM storage_roots WHERE id = $1', [id]));
+    const id = await createServerRoot(
+      A.id,
+      `${A_MARKER}-isolated-${randomUUID().slice(0, 8)}`,
+      '/srv/isolated',
+    );
+    const asB = await asTenant(pool, B.id, (c) =>
+      c.query('SELECT * FROM storage_roots WHERE id = $1', [id]),
+    );
     expect(asB.rows).toHaveLength(0);
   });
 
   describe('customer-folder mapping idempotency (what resolveCustomerFolder relies on)', () => {
     it('upserting the SAME (data_principal, customerId) mapping twice never creates a second row — running the synchronizer twice cannot duplicate a customer folder', async () => {
-      const rootId = await createServerRoot(A.id, `${A_MARKER}-idem-root-${randomUUID().slice(0, 8)}`, '/srv/idem');
+      const rootId = await createServerRoot(
+        A.id,
+        `${A_MARKER}-idem-root-${randomUUID().slice(0, 8)}`,
+        '/srv/idem',
+      );
       const customerId = randomUUID();
       const folderId1 = await asTenant(pool, A.id, async (c) => {
         const { rows } = await c.query<{ id: string }>(
@@ -156,7 +201,10 @@ describe('storage_roots "server" provider — Enterprise automatic sync substrat
       );
 
       const { rows } = await asTenant(pool, A.id, (c) =>
-        c.query('SELECT id FROM storage_mappings WHERE module_key = $1 AND entity_id = $2', ['data_principal', customerId]),
+        c.query('SELECT id FROM storage_mappings WHERE module_key = $1 AND entity_id = $2', [
+          'data_principal',
+          customerId,
+        ]),
       );
       expect(rows).toHaveLength(1);
     });

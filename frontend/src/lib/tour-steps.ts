@@ -103,7 +103,7 @@ export const TOUR_STEPS: TourStep[] = [
     body: [
       'Documents reach you somehow, and sometimes they have to go somewhere else. Both halves belong on the record.',
       'Systems are the places documents come in and sit: your office WhatsApp number, the office email, a client portal, your document server. Each one can record who in the firm is allowed to open it — "staff on the assignment only, need-to-know basis".',
-      'Vendors are everyone else who receives a document: the Income Tax Portal, the GST Portal, a client\'s bank. Use the Vendors tab beside this one.',
+      "Vendors are everyone else who receives a document: the Income Tax Portal, the GST Portal, a client's bank. Use the Vendors tab beside this one.",
     ],
     href: '/inventory/systems',
     anchor: '[data-tour="systems-register"]',
@@ -160,7 +160,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'closing',
     title: 'One last thing, and it matters',
     body: [
-      'Your clients\' actual documents stay on your own systems. We never hold a scan of an Aadhaar card, a PAN copy, or a bank statement — and there is no way for us to.',
+      "Your clients' actual documents stay on your own systems. We never hold a scan of an Aadhaar card, a PAN copy, or a bank statement — and there is no way for us to.",
       'What we hold is the record that proves you are handling them properly: what you collect, why, where it lives, who you share it with, how long you keep it, and everything anyone did about it.',
       'That is the whole idea. Your files stay yours; the proof lives here.',
     ],

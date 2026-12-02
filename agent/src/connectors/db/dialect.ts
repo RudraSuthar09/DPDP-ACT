@@ -39,9 +39,22 @@ export interface SqlDialect {
    *  guess a column called "id"). */
   primaryKeySql(schema: string, table: string): SqlText;
   /** Find one row by the (Gateway-configured) identity column, parameterized. */
-  resolveCustomerSql(schema: string, table: string, pkColumn: string, identityColumn: string, identityValue: string): SqlText;
+  resolveCustomerSql(
+    schema: string,
+    table: string,
+    pkColumn: string,
+    identityColumn: string,
+    identityValue: string,
+  ): SqlText;
   /** Update explicitly-mapped columns of one row by primary key, parameterized. */
-  updateCustomerSql(schema: string, table: string, pkColumn: string, pkValue: string, columns: string[], values: string[]): SqlText;
+  updateCustomerSql(
+    schema: string,
+    table: string,
+    pkColumn: string,
+    pkValue: string,
+    columns: string[],
+    values: string[],
+  ): SqlText;
   /** Insert a new row from explicitly-mapped columns, parameterized. */
   insertCustomerSql(schema: string, table: string, columns: string[], values: string[]): SqlText;
   /** The controlled ALTER TABLE ADD COLUMN. `sqlType` is the dialect's NATIVE
@@ -72,7 +85,7 @@ export const postgresDialect: SqlDialect = {
   healthSql: () => 'SELECT 1',
   listTablesSql: (maxTables) => ({
     sql:
-      "SELECT table_schema, table_name FROM information_schema.tables " +
+      'SELECT table_schema, table_name FROM information_schema.tables ' +
       "WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog','information_schema') " +
       'ORDER BY table_schema, table_name LIMIT $1',
     params: [maxTables],

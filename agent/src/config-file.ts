@@ -68,7 +68,11 @@ const MAX_CA_FILE_BYTES = 1024 * 1024;
  * trust anchor that a standard user could replace would let them intercept
  * the device token. Error messages do not echo the path.
  */
-export function loadCaBundleFile(configFilePath: string, caFile: string, label = '"tls.extraCaCertsFile" in config.json'): string[] {
+export function loadCaBundleFile(
+  configFilePath: string,
+  caFile: string,
+  label = '"tls.extraCaCertsFile" in config.json',
+): string[] {
   const configDir = path.dirname(path.resolve(configFilePath));
   const candidate = path.resolve(configDir, caFile);
   let realDir: string;
@@ -81,11 +85,16 @@ export function loadCaBundleFile(configFilePath: string, caFile: string, label =
   }
   const rel = path.relative(realDir, realFile);
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new AgentConfigError(`${label} must name a file inside the Gateway config directory (the folder that holds config.json).`);
+    throw new AgentConfigError(
+      `${label} must name a file inside the Gateway config directory (the folder that holds config.json).`,
+    );
   }
   const st = statSync(realFile);
   if (!st.isFile()) throw new AgentConfigError(`${label} must name a file.`);
-  if (st.size > MAX_CA_FILE_BYTES) throw new AgentConfigError(`${label} is larger than 1 MiB; supply only the CA certificates needed.`);
+  if (st.size > MAX_CA_FILE_BYTES)
+    throw new AgentConfigError(
+      `${label} is larger than 1 MiB; supply only the CA certificates needed.`,
+    );
   return parseCaBundle(readFileSync(realFile, 'utf8'), label);
 }
 
@@ -105,7 +114,9 @@ export function loadConfigFile(filePath: string): AgentFileConfig | null {
     raw = readFileSync(filePath, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new AgentConfigError(`Could not read the Gateway config file at ${filePath}: ${(err as Error).message}`);
+    throw new AgentConfigError(
+      `Could not read the Gateway config file at ${filePath}: ${(err as Error).message}`,
+    );
   }
 
   let parsed: unknown;
@@ -160,50 +171,71 @@ function validateObject(obj: Record<string, unknown>, filePath: string): AgentFi
     }
   }
   if (obj.stateDir !== undefined) result.stateDir = requireString(obj, 'stateDir', filePath);
-  if (obj.displayName !== undefined) result.displayName = requireString(obj, 'displayName', filePath);
+  if (obj.displayName !== undefined)
+    result.displayName = requireString(obj, 'displayName', filePath);
   if (obj.vaultRoot !== undefined) {
     result.vaultRoot = requireString(obj, 'vaultRoot', filePath);
     if (!isAbsoluteVaultPath(result.vaultRoot)) {
-      throw new AgentConfigError(`"vaultRoot" in ${filePath} must be an absolute folder path, e.g. C:\\DPDP_Vault.`);
+      throw new AgentConfigError(
+        `"vaultRoot" in ${filePath} must be an absolute folder path, e.g. C:\\DPDP_Vault.`,
+      );
     }
   }
   if (obj.bindHost !== undefined) {
     result.bindHost = requireString(obj, 'bindHost', filePath);
     if (!isValidBindHost(result.bindHost)) {
-      throw new AgentConfigError(`"bindHost" in ${filePath} is not a valid IP address or hostname.`);
+      throw new AgentConfigError(
+        `"bindHost" in ${filePath} is not a valid IP address or hostname.`,
+      );
     }
   }
   if (obj.bindPort !== undefined) {
     const n = obj.bindPort;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 65535) {
-      throw new AgentConfigError(`"bindPort" in ${filePath} must be an integer between 1 and 65535.`);
+      throw new AgentConfigError(
+        `"bindPort" in ${filePath} must be an integer between 1 and 65535.`,
+      );
     }
     result.bindPort = n;
   }
   if (obj.heartbeatIntervalSeconds !== undefined) {
     const n = obj.heartbeatIntervalSeconds;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 5) {
-      throw new AgentConfigError(`"heartbeatIntervalSeconds" in ${filePath} must be an integer of at least 5.`);
+      throw new AgentConfigError(
+        `"heartbeatIntervalSeconds" in ${filePath} must be an integer of at least 5.`,
+      );
     }
     result.heartbeatIntervalSeconds = n;
   }
   if (obj.allowedOrigins !== undefined) {
-    if (!Array.isArray(obj.allowedOrigins) || !obj.allowedOrigins.every((o) => typeof o === 'string')) {
+    if (
+      !Array.isArray(obj.allowedOrigins) ||
+      !obj.allowedOrigins.every((o) => typeof o === 'string')
+    ) {
       throw new AgentConfigError(`"allowedOrigins" in ${filePath} must be an array of strings.`);
     }
     for (const origin of obj.allowedOrigins as string[]) {
       if (origin.includes('*')) {
-        throw new AgentConfigError(`"allowedOrigins" in ${filePath} must not contain a wildcard "*". List exact origins only.`);
+        throw new AgentConfigError(
+          `"allowedOrigins" in ${filePath} must not contain a wildcard "*". List exact origins only.`,
+        );
       }
       if (!isExactOrigin(origin)) {
-        throw new AgentConfigError(`"allowedOrigins" in ${filePath} contains an invalid origin. Each must be scheme://host[:port].`);
+        throw new AgentConfigError(
+          `"allowedOrigins" in ${filePath} contains an invalid origin. Each must be scheme://host[:port].`,
+        );
       }
     }
     result.allowedOrigins = obj.allowedOrigins as string[];
   }
   if (obj.logLevel !== undefined) {
-    if (typeof obj.logLevel !== 'string' || !(LOG_LEVELS as readonly string[]).includes(obj.logLevel)) {
-      throw new AgentConfigError(`"logLevel" in ${filePath} must be one of: ${LOG_LEVELS.join(', ')}.`);
+    if (
+      typeof obj.logLevel !== 'string' ||
+      !(LOG_LEVELS as readonly string[]).includes(obj.logLevel)
+    ) {
+      throw new AgentConfigError(
+        `"logLevel" in ${filePath} must be one of: ${LOG_LEVELS.join(', ')}.`,
+      );
     }
     result.logLevel = obj.logLevel as LogLevel;
   }
@@ -216,12 +248,16 @@ function validateObject(obj: Record<string, unknown>, filePath: string): AgentFi
 function validateProxy(value: unknown, filePath: string): FileProxyConfig {
   if (value === 'none') return 'none';
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new AgentConfigError(`"proxy" in ${filePath} must be "none" or an object like {"url": "http://proxy.example:8080"}.`);
+    throw new AgentConfigError(
+      `"proxy" in ${filePath} must be "none" or an object like {"url": "http://proxy.example:8080"}.`,
+    );
   }
   const p = value as Record<string, unknown>;
   const unknownKeys = Object.keys(p).filter((k) => k !== 'url' && k !== 'noProxy');
   if (unknownKeys.length) {
-    throw new AgentConfigError(`"proxy" in ${filePath} has unsupported field(s): ${unknownKeys.join(', ')}. Allowed: url, noProxy.`);
+    throw new AgentConfigError(
+      `"proxy" in ${filePath} has unsupported field(s): ${unknownKeys.join(', ')}. Allowed: url, noProxy.`,
+    );
   }
   if (typeof p.url !== 'string' || !p.url.trim()) {
     throw new AgentConfigError(`"proxy.url" in ${filePath} must be a non-empty string.`);
@@ -243,7 +279,9 @@ function validateTls(value: unknown, filePath: string): FileTlsConfig {
     throw new AgentConfigError(`"tls" in ${filePath} must be an object.`);
   }
   const t = value as Record<string, unknown>;
-  const unknownKeys = Object.keys(t).filter((k) => k !== 'extraCaCertsFile' && k !== 'useWindowsCertificateStore');
+  const unknownKeys = Object.keys(t).filter(
+    (k) => k !== 'extraCaCertsFile' && k !== 'useWindowsCertificateStore',
+  );
   if (unknownKeys.length) {
     // Deliberately strict: a misspelt option, or an attempt at something like
     // "rejectUnauthorized", must fail loudly rather than be ignored.
@@ -253,10 +291,13 @@ function validateTls(value: unknown, filePath: string): FileTlsConfig {
     );
   }
   const result: FileTlsConfig = {};
-  if (t.extraCaCertsFile !== undefined) result.extraCaCertsFile = requireString(t, 'extraCaCertsFile', filePath);
+  if (t.extraCaCertsFile !== undefined)
+    result.extraCaCertsFile = requireString(t, 'extraCaCertsFile', filePath);
   if (t.useWindowsCertificateStore !== undefined) {
     if (typeof t.useWindowsCertificateStore !== 'boolean') {
-      throw new AgentConfigError(`"tls.useWindowsCertificateStore" in ${filePath} must be true or false.`);
+      throw new AgentConfigError(
+        `"tls.useWindowsCertificateStore" in ${filePath} must be true or false.`,
+      );
     }
     result.useWindowsCertificateStore = t.useWindowsCertificateStore;
   }
@@ -286,14 +327,19 @@ export function mergeFileConfigIntoEnv(
 ): NodeJS.ProcessEnv {
   if (!file) return env;
   const merged: NodeJS.ProcessEnv = { ...env };
-  if (file.controlPlaneUrl !== undefined && !merged.GATEWAY_CONTROL_PLANE_URL) merged.GATEWAY_CONTROL_PLANE_URL = file.controlPlaneUrl;
-  if (file.stateDir !== undefined && !merged.GATEWAY_STATE_DIR) merged.GATEWAY_STATE_DIR = file.stateDir;
-  if (file.displayName !== undefined && !merged.GATEWAY_DISPLAY_NAME) merged.GATEWAY_DISPLAY_NAME = file.displayName;
+  if (file.controlPlaneUrl !== undefined && !merged.GATEWAY_CONTROL_PLANE_URL)
+    merged.GATEWAY_CONTROL_PLANE_URL = file.controlPlaneUrl;
+  if (file.stateDir !== undefined && !merged.GATEWAY_STATE_DIR)
+    merged.GATEWAY_STATE_DIR = file.stateDir;
+  if (file.displayName !== undefined && !merged.GATEWAY_DISPLAY_NAME)
+    merged.GATEWAY_DISPLAY_NAME = file.displayName;
   if (file.heartbeatIntervalSeconds !== undefined && !merged.GATEWAY_HEARTBEAT_INTERVAL_SECONDS) {
     merged.GATEWAY_HEARTBEAT_INTERVAL_SECONDS = String(file.heartbeatIntervalSeconds);
   }
-  if (file.bindHost !== undefined && !merged.GATEWAY_BIND_HOST) merged.GATEWAY_BIND_HOST = file.bindHost;
-  if (file.bindPort !== undefined && !merged.GATEWAY_BIND_PORT) merged.GATEWAY_BIND_PORT = String(file.bindPort);
+  if (file.bindHost !== undefined && !merged.GATEWAY_BIND_HOST)
+    merged.GATEWAY_BIND_HOST = file.bindHost;
+  if (file.bindPort !== undefined && !merged.GATEWAY_BIND_PORT)
+    merged.GATEWAY_BIND_PORT = String(file.bindPort);
   if (file.allowedOrigins !== undefined && !merged.GATEWAY_ALLOWED_ORIGINS) {
     merged.GATEWAY_ALLOWED_ORIGINS = file.allowedOrigins.join(',');
   }

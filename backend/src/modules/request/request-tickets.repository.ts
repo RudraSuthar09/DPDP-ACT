@@ -133,7 +133,11 @@ export class RequestTicketsRepository {
 
   /** For the staff queue. `status`/`requestType` are optional filters; RLS is
    *  what scopes it to the tenant, never a WHERE clause this file remembers. */
-  list(filters: { status?: RequestStatus; requestType?: RequestType; limit: number }): Promise<TicketRow[]> {
+  list(filters: {
+    status?: RequestStatus;
+    requestType?: RequestType;
+    limit: number;
+  }): Promise<TicketRow[]> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<TicketRow>(
         `SELECT ${TICKET_COLUMNS} FROM request_tickets

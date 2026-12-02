@@ -6,9 +6,16 @@
  * §10).
  */
 
-export type FeatureKey = 'saas' | 'enterprise' | 'enterpriseGateway' | 'databaseConnectors' | 'localConnectors';
+export type FeatureKey =
+  'saas' | 'enterprise' | 'enterpriseGateway' | 'databaseConnectors' | 'localConnectors';
 
-export const KNOWN_FEATURES: readonly FeatureKey[] = ['saas', 'enterprise', 'enterpriseGateway', 'databaseConnectors', 'localConnectors'];
+export const KNOWN_FEATURES: readonly FeatureKey[] = [
+  'saas',
+  'enterprise',
+  'enterpriseGateway',
+  'databaseConnectors',
+  'localConnectors',
+];
 
 /**
  * Plan-based feature defaults. `enterpriseGateway` follows the PLAN only:
@@ -19,7 +26,10 @@ export const KNOWN_FEATURES: readonly FeatureKey[] = ['saas', 'enterprise', 'ent
  * `deploymentType` is kept in the signature: it still drives everything else
  * that reads it (licence matching, installation records, Gateway profile).
  */
-export function deriveFeatureDefaults(plan: 'saas' | 'enterprise', _deploymentType: 'hosted' | 'client_server'): Record<FeatureKey, boolean> {
+export function deriveFeatureDefaults(
+  plan: 'saas' | 'enterprise',
+  _deploymentType: 'hosted' | 'client_server',
+): Record<FeatureKey, boolean> {
   return {
     saas: plan === 'saas',
     enterprise: plan === 'enterprise',

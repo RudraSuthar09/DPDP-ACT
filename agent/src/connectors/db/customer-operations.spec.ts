@@ -55,7 +55,9 @@ function fakeClient(cfg: {
       // MySQL/SQL Server use information_schema.table_constraints; PostgreSQL
       // uses pg_catalog (pg_index.indisprimary) — see dialect.ts for why.
       if (/table_constraints|TABLE_CONSTRAINTS|indisprimary/i.test(sql)) {
-        return cfg.pkColumn ? { columns: ['column_name'], rows: [[cfg.pkColumn]] } : { columns: ['column_name'], rows: [] };
+        return cfg.pkColumn
+          ? { columns: ['column_name'], rows: [[cfg.pkColumn]] }
+          : { columns: ['column_name'], rows: [] };
       }
       if (/information_schema\.columns|INFORMATION_SCHEMA\.COLUMNS/i.test(sql)) {
         return { columns: ['column_name', 'data_type', 'is_nullable'], rows: cfg.columns };
@@ -70,7 +72,9 @@ function fakeClient(cfg: {
       // FIRST bound parameter.
       const identityValue = String(params[0]);
       const pk = cfg.identityIndex.get(identityValue);
-      return pk ? { columns: [cfg.pkColumn ?? 'id'], rows: [[pk]] } : { columns: [cfg.pkColumn ?? 'id'], rows: [] };
+      return pk
+        ? { columns: [cfg.pkColumn ?? 'id'], rows: [[pk]] }
+        : { columns: [cfg.pkColumn ?? 'id'], rows: [] };
     },
     async close() {},
   };
@@ -79,7 +83,12 @@ function fakeClient(cfg: {
 function make(
   kind: DataSourceKind,
   options: DatabaseConnectorOptions,
-  cfgOverrides: Partial<{ columns: string[][]; pkColumn: string | null; identityIndex: Map<string, string>; throwErr: Error }> = {},
+  cfgOverrides: Partial<{
+    columns: string[][];
+    pkColumn: string | null;
+    identityIndex: Map<string, string>;
+    throwErr: Error;
+  }> = {},
 ) {
   const readCalls: Call[] = [];
   const writeCalls: Call[] = [];
@@ -93,11 +102,18 @@ function make(
   const identityIndex = cfgOverrides.identityIndex ?? new Map([['rahul@example.com', PK_VALUE]]);
 
   const readClient = fakeClient({ calls: readCalls, columns, pkColumn, identityIndex });
-  const writeClient = fakeClient({ calls: writeCalls, columns, pkColumn, identityIndex, throwErr: cfgOverrides.throwErr });
+  const writeClient = fakeClient({
+    calls: writeCalls,
+    columns,
+    pkColumn,
+    identityIndex,
+    throwErr: cfgOverrides.throwErr,
+  });
 
   const connector = new DatabaseConnector(dialectFor(kind)!, () => readClient, {
     ...options,
-    makeWriteClient: options.makeWriteClient === undefined ? () => writeClient : options.makeWriteClient,
+    makeWriteClient:
+      options.makeWriteClient === undefined ? () => writeClient : options.makeWriteClient,
   });
   return { connector, readCalls, writeCalls };
 }
@@ -132,34 +148,50 @@ describe.each(DIALECTS)('Phase 3G-2 — %s customer resolution', (_name, kind) =
   it('6/7. identity column not configured at all fails closed', async () => {
     const { connector } = make(kind, {}); // no identityColumn
     const { handles } = await connector.discover();
-    await expect(connector.resolveCustomer(handles[0]!.handle, 'x')).rejects.toMatchObject({ code: 'IDENTITY_NOT_CONFIGURED' });
+    await expect(connector.resolveCustomer(handles[0]!.handle, 'x')).rejects.toMatchObject({
+      code: 'IDENTITY_NOT_CONFIGURED',
+    });
   });
 
   it('6/7. identity column configured but not a real column of the table fails closed', async () => {
     const { connector } = make(kind, { identityColumn: 'not_a_real_column' });
     const { handles } = await connector.discover();
-    await expect(connector.resolveCustomer(handles[0]!.handle, 'x')).rejects.toMatchObject({ code: 'IDENTITY_NOT_CONFIGURED' });
+    await expect(connector.resolveCustomer(handles[0]!.handle, 'x')).rejects.toMatchObject({
+      code: 'IDENTITY_NOT_CONFIGURED',
+    });
   });
 
   it('a table with no primary key fails safely rather than guessing a column called "id"', async () => {
     const { connector } = make(kind, { identityColumn: 'email' }, { pkColumn: null });
     const { handles } = await connector.discover();
-    await expect(connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com')).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' });
+    await expect(
+      connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com'),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' });
   });
 
   it('an invalid/unknown resource handle fails closed (same as read/metadata)', async () => {
     const { connector } = make(kind, { identityColumn: 'email' });
     await connector.discover();
-    await expect(connector.resolveCustomer('tampered-handle', 'x')).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' });
+    await expect(connector.resolveCustomer('tampered-handle', 'x')).rejects.toMatchObject({
+      code: 'FILE_NOT_FOUND',
+    });
   });
 });
 
 describe.each(DIALECTS)('Phase 3G-2 — %s controlled customer write', (_name, kind) => {
   it('1. a valid mapped-field update succeeds, values parameterized', async () => {
-    const { connector, writeCalls } = make(kind, { identityColumn: 'email', writableColumns: ['aadhaar_number', 'mobile'] });
+    const { connector, writeCalls } = make(kind, {
+      identityColumn: 'email',
+      writableColumns: ['aadhaar_number', 'mobile'],
+    });
     const { handles } = await connector.discover();
-    const { customerRef } = await connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com');
-    const res = await connector.writeCustomerFields(customerRef!, { aadhaar_number: SENTINEL_AADHAAR });
+    const { customerRef } = await connector.resolveCustomer(
+      handles[0]!.handle,
+      'rahul@example.com',
+    );
+    const res = await connector.writeCustomerFields(customerRef!, {
+      aadhaar_number: SENTINEL_AADHAAR,
+    });
     expect(res).toEqual({ success: true });
     const updateCall = writeCalls.find((c) => /UPDATE/i.test(c.sql))!;
     expect(updateCall.params).toContain(SENTINEL_AADHAAR); // bound, not concatenated
@@ -169,8 +201,13 @@ describe.each(DIALECTS)('Phase 3G-2 — %s controlled customer write', (_name, k
   it('2/3. an unmapped/arbitrary column is rejected — never blindly updated', async () => {
     const { connector } = make(kind, { identityColumn: 'email', writableColumns: ['mobile'] }); // aadhaar_number NOT writable
     const { handles } = await connector.discover();
-    const { customerRef } = await connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com');
-    await expect(connector.writeCustomerFields(customerRef!, { aadhaar_number: SENTINEL_AADHAAR })).rejects.toMatchObject({
+    const { customerRef } = await connector.resolveCustomer(
+      handles[0]!.handle,
+      'rahul@example.com',
+    );
+    await expect(
+      connector.writeCustomerFields(customerRef!, { aadhaar_number: SENTINEL_AADHAAR }),
+    ).rejects.toMatchObject({
       code: 'COLUMN_NOT_MAPPED',
     });
   });
@@ -182,14 +219,25 @@ describe.each(DIALECTS)('Phase 3G-2 — %s controlled customer write', (_name, k
       { columns: [['email', 'text', 'YES']] }, // ghost_column not a real column
     );
     const { handles } = await connector.discover();
-    const { customerRef } = await connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com');
-    await expect(connector.writeCustomerFields(customerRef!, { ghost_column: 'x' })).rejects.toMatchObject({ code: 'COLUMN_NOT_MAPPED' });
+    const { customerRef } = await connector.resolveCustomer(
+      handles[0]!.handle,
+      'rahul@example.com',
+    );
+    await expect(
+      connector.writeCustomerFields(customerRef!, { ghost_column: 'x' }),
+    ).rejects.toMatchObject({ code: 'COLUMN_NOT_MAPPED' });
   });
 
   it('4. a SQL-injection-shaped VALUE never alters the generated SQL text', async () => {
-    const { connector, writeCalls } = make(kind, { identityColumn: 'email', writableColumns: ['mobile'] });
+    const { connector, writeCalls } = make(kind, {
+      identityColumn: 'email',
+      writableColumns: ['mobile'],
+    });
     const { handles } = await connector.discover();
-    const { customerRef } = await connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com');
+    const { customerRef } = await connector.resolveCustomer(
+      handles[0]!.handle,
+      'rahul@example.com',
+    );
     const evil = "'; DROP TABLE customers; --";
     await connector.writeCustomerFields(customerRef!, { mobile: evil });
     const updateCall = writeCalls.find((c) => /UPDATE/i.test(c.sql))!;
@@ -201,73 +249,123 @@ describe.each(DIALECTS)('Phase 3G-2 — %s controlled customer write', (_name, k
   it('7. an invalid/unknown customerRef is rejected — never CUSTOMER_NOT_FOUND-bypassed', async () => {
     const { connector } = make(kind, { identityColumn: 'email', writableColumns: ['mobile'] });
     await connector.discover();
-    await expect(connector.writeCustomerFields('made-up-ref', { mobile: '123' })).rejects.toMatchObject({ code: 'CUSTOMER_NOT_FOUND' });
+    await expect(
+      connector.writeCustomerFields('made-up-ref', { mobile: '123' }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_NOT_FOUND' });
   });
 
   it('an empty field set is rejected (no legitimate "write nothing" call)', async () => {
     const { connector } = make(kind, { identityColumn: 'email', writableColumns: ['mobile'] });
     const { handles } = await connector.discover();
-    const { customerRef } = await connector.resolveCustomer(handles[0]!.handle, 'rahul@example.com');
-    await expect(connector.writeCustomerFields(customerRef!, {})).rejects.toMatchObject({ code: 'COLUMN_NOT_MAPPED' });
+    const { customerRef } = await connector.resolveCustomer(
+      handles[0]!.handle,
+      'rahul@example.com',
+    );
+    await expect(connector.writeCustomerFields(customerRef!, {})).rejects.toMatchObject({
+      code: 'COLUMN_NOT_MAPPED',
+    });
   });
 
   it('missing write credential fails closed (WRITE_NOT_CONFIGURED), even though the read worked', async () => {
     const { connector } = make(kind, { identityColumn: 'email', writableColumns: ['mobile'] }, {});
     // Rebuild WITHOUT a write client this time.
     const dialect = dialectFor(kind)!;
-    const readClient = fakeClient({ calls: [], columns: [['email', 'text', 'YES'], ['mobile', 'text', 'YES']], pkColumn: 'id', identityIndex: new Map([['rahul@example.com', PK_VALUE]]) });
-    const noWriteConnector = new DatabaseConnector(dialect, () => readClient, { identityColumn: 'email', writableColumns: ['mobile'] });
+    const readClient = fakeClient({
+      calls: [],
+      columns: [
+        ['email', 'text', 'YES'],
+        ['mobile', 'text', 'YES'],
+      ],
+      pkColumn: 'id',
+      identityIndex: new Map([['rahul@example.com', PK_VALUE]]),
+    });
+    const noWriteConnector = new DatabaseConnector(dialect, () => readClient, {
+      identityColumn: 'email',
+      writableColumns: ['mobile'],
+    });
     const { handles } = await noWriteConnector.discover();
-    const { customerRef } = await noWriteConnector.resolveCustomer(handles[0]!.handle, 'rahul@example.com');
-    await expect(noWriteConnector.writeCustomerFields(customerRef!, { mobile: '123' })).rejects.toMatchObject({ code: 'WRITE_NOT_CONFIGURED' });
+    const { customerRef } = await noWriteConnector.resolveCustomer(
+      handles[0]!.handle,
+      'rahul@example.com',
+    );
+    await expect(
+      noWriteConnector.writeCustomerFields(customerRef!, { mobile: '123' }),
+    ).rejects.toMatchObject({ code: 'WRITE_NOT_CONFIGURED' });
     void connector; // (unused connector from make(); the point of this test is the rebuild above)
   });
 });
 
 describe.each(DIALECTS)('Phase 3G-2 — %s controlled customer creation', (_name, kind) => {
   it('1. creation enabled → succeeds, inserts only identity + mapped fields, parameterized', async () => {
-    const { connector, writeCalls } = make(kind, {
-      identityColumn: 'email',
-      allowCustomerCreate: true,
-      writableColumns: ['customer_name', 'mobile'],
-    }, { identityIndex: new Map() }); // nobody exists yet
+    const { connector, writeCalls } = make(
+      kind,
+      {
+        identityColumn: 'email',
+        allowCustomerCreate: true,
+        writableColumns: ['customer_name', 'mobile'],
+      },
+      { identityIndex: new Map() },
+    ); // nobody exists yet
     const { handles } = await connector.discover();
-    const res = await connector.createCustomer(handles[0]!.handle, 'new@example.com', { customer_name: 'Asha', mobile: '9876543210' });
+    const res = await connector.createCustomer(handles[0]!.handle, 'new@example.com', {
+      customer_name: 'Asha',
+      mobile: '9876543210',
+    });
     expect(res.created).toBe(true);
     expect(res.exists).toBe(false);
     expect(res.customerRef).toBeTruthy();
     const insertCall = writeCalls.find((c) => /INSERT INTO/i.test(c.sql))!;
-    expect(insertCall.params).toEqual(expect.arrayContaining(['Asha', '9876543210', 'new@example.com']));
+    expect(insertCall.params).toEqual(
+      expect.arrayContaining(['Asha', '9876543210', 'new@example.com']),
+    );
     expect(insertCall.sql).not.toContain('Asha'); // values bound, not concatenated
   });
 
   it('2. creation disabled → rejected, no insert attempted', async () => {
-    const { connector, writeCalls } = make(kind, { identityColumn: 'email', allowCustomerCreate: false, writableColumns: ['mobile'] });
+    const { connector, writeCalls } = make(kind, {
+      identityColumn: 'email',
+      allowCustomerCreate: false,
+      writableColumns: ['mobile'],
+    });
     const { handles } = await connector.discover();
-    await expect(connector.createCustomer(handles[0]!.handle, 'x@example.com', { mobile: '1' })).rejects.toMatchObject({
+    await expect(
+      connector.createCustomer(handles[0]!.handle, 'x@example.com', { mobile: '1' }),
+    ).rejects.toMatchObject({
       code: 'CUSTOMER_CREATION_DISABLED',
     });
     expect(writeCalls.some((c) => /INSERT/i.test(c.sql))).toBe(false);
   });
 
   it('3. an existing identity is NEVER duplicated — the existing ref is returned instead', async () => {
-    const { connector, writeCalls } = make(kind, { identityColumn: 'email', allowCustomerCreate: true, writableColumns: ['mobile'] });
+    const { connector, writeCalls } = make(kind, {
+      identityColumn: 'email',
+      allowCustomerCreate: true,
+      writableColumns: ['mobile'],
+    });
     const { handles } = await connector.discover();
-    const res = await connector.createCustomer(handles[0]!.handle, 'rahul@example.com', { mobile: '1' }); // rahul already exists
+    const res = await connector.createCustomer(handles[0]!.handle, 'rahul@example.com', {
+      mobile: '1',
+    }); // rahul already exists
     expect(res).toMatchObject({ created: false, exists: true });
     expect(res.customerRef).toBeTruthy();
     expect(writeCalls.some((c) => /INSERT/i.test(c.sql))).toBe(false);
   });
 
   it('4/5. an unmapped/arbitrary field is rejected — no insert with it', async () => {
-    const { connector, writeCalls } = make(kind, {
-      identityColumn: 'email',
-      allowCustomerCreate: true,
-      writableColumns: ['mobile'],
-    }, { identityIndex: new Map() });
+    const { connector, writeCalls } = make(
+      kind,
+      {
+        identityColumn: 'email',
+        allowCustomerCreate: true,
+        writableColumns: ['mobile'],
+      },
+      { identityIndex: new Map() },
+    );
     const { handles } = await connector.discover();
     await expect(
-      connector.createCustomer(handles[0]!.handle, 'new@example.com', { aadhaar_number: SENTINEL_AADHAAR }),
+      connector.createCustomer(handles[0]!.handle, 'new@example.com', {
+        aadhaar_number: SENTINEL_AADHAAR,
+      }),
     ).rejects.toMatchObject({ code: 'COLUMN_NOT_MAPPED' });
     expect(writeCalls.some((c) => /INSERT/i.test(c.sql))).toBe(false);
   });
@@ -275,7 +373,9 @@ describe.each(DIALECTS)('Phase 3G-2 — %s controlled customer creation', (_name
   it('creation without an identity column configured fails closed', async () => {
     const { connector } = make(kind, { allowCustomerCreate: true, writableColumns: ['mobile'] }); // no identityColumn
     const { handles } = await connector.discover();
-    await expect(connector.createCustomer(handles[0]!.handle, 'x@example.com', { mobile: '1' })).rejects.toMatchObject({
+    await expect(
+      connector.createCustomer(handles[0]!.handle, 'x@example.com', { mobile: '1' }),
+    ).rejects.toMatchObject({
       code: 'IDENTITY_NOT_CONFIGURED',
     });
   });
@@ -295,25 +395,41 @@ describe.each(DIALECTS)('Phase 3G-2 — %s controlled column creation', (_name, 
   it('3. an invalid identifier is rejected regardless of what the caller already validated', async () => {
     const { connector } = make(kind, {});
     const { handles } = await connector.discover();
-    for (const evil of ['pan_number; DROP TABLE customers;--', "' OR 1=1 --", 'has space', '1starts_with_digit']) {
-      await expect(connector.createColumn(handles[0]!.handle, evil, 'text')).rejects.toMatchObject({ code: 'INVALID_IDENTIFIER' });
+    for (const evil of [
+      'pan_number; DROP TABLE customers;--',
+      "' OR 1=1 --",
+      'has space',
+      '1starts_with_digit',
+    ]) {
+      await expect(connector.createColumn(handles[0]!.handle, evil, 'text')).rejects.toMatchObject({
+        code: 'INVALID_IDENTIFIER',
+      });
     }
   });
 
   it('4. a column that already exists is rejected', async () => {
     const { connector } = make(kind, {});
     const { handles } = await connector.discover();
-    await expect(connector.createColumn(handles[0]!.handle, 'aadhaar_number', 'text')).rejects.toMatchObject({
+    await expect(
+      connector.createColumn(handles[0]!.handle, 'aadhaar_number', 'text'),
+    ).rejects.toMatchObject({
       code: 'COLUMN_ALREADY_EXISTS',
     });
   });
 
   it('5. missing write credential → fails closed (WRITE_NOT_CONFIGURED)', async () => {
     const dialect = dialectFor(kind)!;
-    const readClient = fakeClient({ calls: [], columns: [['email', 'text', 'YES']], pkColumn: 'id', identityIndex: new Map() });
+    const readClient = fakeClient({
+      calls: [],
+      columns: [['email', 'text', 'YES']],
+      pkColumn: 'id',
+      identityIndex: new Map(),
+    });
     const connector = new DatabaseConnector(dialect, () => readClient, {}); // no makeWriteClient
     const { handles } = await connector.discover();
-    await expect(connector.createColumn(handles[0]!.handle, 'new_col', 'text')).rejects.toMatchObject({ code: 'WRITE_NOT_CONFIGURED' });
+    await expect(
+      connector.createColumn(handles[0]!.handle, 'new_col', 'text'),
+    ).rejects.toMatchObject({ code: 'WRITE_NOT_CONFIGURED' });
   });
 
   it('every allowed type maps to a real native SQL type in the generated ALTER', async () => {
@@ -335,21 +451,33 @@ describe('Phase 3G-2 — CSV/XLSX (filesystem) unsupported, not silently ignored
   it('all four 3G-2 operations are unsupported for file sources', async () => {
     const { FilesystemConnector } = await import('../filesystem-connector');
     const connector = new FilesystemConnector('csv', []);
-    await expect(connector.resolveCustomer('h', 'x')).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' });
-    await expect(connector.writeCustomerFields('ref', {})).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' });
-    await expect(connector.createCustomer('h', 'x', {})).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' });
-    await expect(connector.createColumn('h', 'col', 'text')).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' });
+    await expect(connector.resolveCustomer('h', 'x')).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SOURCE',
+    });
+    await expect(connector.writeCustomerFields('ref', {})).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SOURCE',
+    });
+    await expect(connector.createCustomer('h', 'x', {})).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SOURCE',
+    });
+    await expect(connector.createColumn('h', 'col', 'text')).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SOURCE',
+    });
   });
 });
 
 describe('Phase 3G-2 — RAW-DATA / CREDENTIAL / SQL-INJECTION boundary guard', () => {
   const dir = __dirname;
   const FILES = ['database-connector.ts', 'dialect.ts'].map((f) => join(dir, f));
-  const codeOnly = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const codeOnly = (s: string) =>
+    s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 
   it('no console logging anywhere in the connector/dialect files (identity/field values never logged)', () => {
     for (const f of FILES) {
-      expect({ f, hit: /\bconsole\s*\./.test(codeOnly(readFileSync(f, 'utf8'))) }).toEqual({ f, hit: false });
+      expect({ f, hit: /\bconsole\s*\./.test(codeOnly(readFileSync(f, 'utf8'))) }).toEqual({
+        f,
+        hit: false,
+      });
     }
   });
 
@@ -374,7 +502,13 @@ describe('Phase 3G-2 — RAW-DATA / CREDENTIAL / SQL-INJECTION boundary guard', 
   it('no arbitrary-SQL route/field exists (no rawSql/query/statement field anywhere)', () => {
     for (const f of [...FILES, join(dir, '..', '..', 'data-plane.ts')]) {
       const code = codeOnly(readFileSync(f, 'utf8'));
-      for (const banned of ['rawSql', 'executeSql', "body['sql']", "body['query']", "body['statement']"]) {
+      for (const banned of [
+        'rawSql',
+        'executeSql',
+        "body['sql']",
+        "body['query']",
+        "body['statement']",
+      ]) {
         expect({ f, banned, hit: code.includes(banned) }).toEqual({ f, banned, hit: false });
       }
     }

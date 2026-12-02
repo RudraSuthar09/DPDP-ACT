@@ -40,12 +40,17 @@ export class PlatformAdminRepository {
 
   resolveLogin(email: string): Promise<PlatformAdminLoginResolution | null> {
     return this.db.runUntenanted(async (client) => {
-      const { rows } = await client.query<{ id: string; password_hash: string; password_algo: string }>(
-        'SELECT id, password_hash, password_algo FROM app.resolve_platform_admin_login($1)',
-        [email],
-      );
+      const { rows } = await client.query<{
+        id: string;
+        password_hash: string;
+        password_algo: string;
+      }>('SELECT id, password_hash, password_algo FROM app.resolve_platform_admin_login($1)', [
+        email,
+      ]);
       const row = rows[0];
-      return row ? { id: row.id, passwordHash: row.password_hash, passwordAlgo: row.password_algo } : null;
+      return row
+        ? { id: row.id, passwordHash: row.password_hash, passwordAlgo: row.password_algo }
+        : null;
     });
   }
 
@@ -59,10 +64,18 @@ export class PlatformAdminRepository {
    *  1737005700000): id/email/created_at/last_login_at, never credentials. */
   listAdmins(): Promise<PlatformAdminSummary[]> {
     return this.db.runUntenanted(async (client) => {
-      const { rows } = await client.query<{ id: string; email: string; created_at: Date; last_login_at: Date | null }>(
-        'SELECT id, email, created_at, last_login_at FROM app.list_platform_admins()',
-      );
-      return rows.map((r) => ({ id: r.id, email: r.email, createdAt: r.created_at, lastLoginAt: r.last_login_at }));
+      const { rows } = await client.query<{
+        id: string;
+        email: string;
+        created_at: Date;
+        last_login_at: Date | null;
+      }>('SELECT id, email, created_at, last_login_at FROM app.list_platform_admins()');
+      return rows.map((r) => ({
+        id: r.id,
+        email: r.email,
+        createdAt: r.created_at,
+        lastLoginAt: r.last_login_at,
+      }));
     });
   }
 
@@ -75,7 +88,9 @@ export class PlatformAdminRepository {
         deployment_type: 'hosted' | 'client_server';
         owner_email: string | null;
         created_at: Date;
-      }>('SELECT id, name, plan, deployment_type, owner_email, created_at FROM app.list_organisations()');
+      }>(
+        'SELECT id, name, plan, deployment_type, owner_email, created_at FROM app.list_organisations()',
+      );
       return rows.map((r) => ({
         id: r.id,
         name: r.name,

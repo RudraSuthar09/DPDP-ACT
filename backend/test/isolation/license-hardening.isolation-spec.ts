@@ -1,6 +1,14 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, B_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  B_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * License hardening (locked-architecture license model follow-up):
@@ -28,7 +36,11 @@ describe('License hardening — DB-level constraints', () => {
         `INSERT INTO users (tenant_id, email, full_name, password_hash)
          VALUES ($1, $2, $3, 'not-a-real-hash')
          RETURNING id`,
-        [tenantId, `${marker.toLowerCase()}-${randomUUID().slice(0, 8)}@license-hardening.invalid`, marker],
+        [
+          tenantId,
+          `${marker.toLowerCase()}-${randomUUID().slice(0, 8)}@license-hardening.invalid`,
+          marker,
+        ],
       );
       return rows[0]!.id;
     });
@@ -58,11 +70,17 @@ describe('License hardening — DB-level constraints', () => {
     userA = await insertUser(A.id, A_MARKER);
     userB = await insertUser(B.id, B_MARKER);
     installationA = await asTenant(pool, A.id, async (c) => {
-      const { rows } = await c.query<{ id: string }>(`SELECT id FROM installations WHERE tenant_id = $1 LIMIT 1`, [A.id]);
+      const { rows } = await c.query<{ id: string }>(
+        `SELECT id FROM installations WHERE tenant_id = $1 LIMIT 1`,
+        [A.id],
+      );
       return rows[0]!.id;
     });
     installationB = await asTenant(pool, B.id, async (c) => {
-      const { rows } = await c.query<{ id: string }>(`SELECT id FROM installations WHERE tenant_id = $1 LIMIT 1`, [B.id]);
+      const { rows } = await c.query<{ id: string }>(
+        `SELECT id FROM installations WHERE tenant_id = $1 LIMIT 1`,
+        [B.id],
+      );
       return rows[0]!.id;
     });
   });
@@ -94,7 +112,9 @@ describe('License hardening — DB-level constraints', () => {
     it('a license cannot be created referencing another tenant’s installation', async () => {
       await expect(
         insertLicense(A.id, userA, { status: 'pending', installationId: installationB }),
-      ).rejects.toThrow(/licenses_installation_tenant_consistency|violates foreign key constraint/i);
+      ).rejects.toThrow(
+        /licenses_installation_tenant_consistency|violates foreign key constraint/i,
+      );
     });
 
     it('a license CAN reference its own tenant’s installation', async () => {
@@ -104,20 +124,27 @@ describe('License hardening — DB-level constraints', () => {
     });
 
     it('a pending license with NO installation yet (NULL) is still allowed (MATCH SIMPLE unaffected)', async () => {
-      await expect(insertLicense(B.id, userB, { status: 'pending', installationId: null })).resolves.toBeTruthy();
+      await expect(
+        insertLicense(B.id, userB, { status: 'pending', installationId: null }),
+      ).resolves.toBeTruthy();
     });
 
     it('re-pointing an existing license to another tenant’s installation via UPDATE is also rejected', async () => {
       const licenseId = await insertLicense(A.id, userA, { status: 'pending' });
       await expect(
         asTenant(pool, A.id, (c) =>
-          c.query('UPDATE licenses SET installation_id = $2 WHERE id = $1', [licenseId, installationB]),
+          c.query('UPDATE licenses SET installation_id = $2 WHERE id = $1', [
+            licenseId,
+            installationB,
+          ]),
         ),
-      ).rejects.toThrow(/licenses_installation_tenant_consistency|violates foreign key constraint/i);
+      ).rejects.toThrow(
+        /licenses_installation_tenant_consistency|violates foreign key constraint/i,
+      );
     });
   });
 
-  describe('11. a license cannot be activated twice (LicensingRepository.activate’s WHERE status = \'pending\' guard, unmodified by this change)', () => {
+  describe("11. a license cannot be activated twice (LicensingRepository.activate’s WHERE status = 'pending' guard, unmodified by this change)", () => {
     // A fresh, dedicated tenant: A/B above accumulate active licenses across
     // earlier tests in this file (that's constraint B working correctly), and
     // reusing either here would collide with licenses_one_active_per_tenant
@@ -177,7 +204,9 @@ describe('License hardening — DB-level constraints', () => {
       // Confirm it is still bound to its ORIGINAL installation, not silently
       // rebound to the second call's argument.
       const current = await asTenant(pool, C.id, (c) =>
-        c.query<{ installation_id: string }>('SELECT installation_id FROM licenses WHERE id = $1', [licenseId]),
+        c.query<{ installation_id: string }>('SELECT installation_id FROM licenses WHERE id = $1', [
+          licenseId,
+        ]),
       );
       expect(current.rows[0]!.installation_id).toBe(installationC);
     });

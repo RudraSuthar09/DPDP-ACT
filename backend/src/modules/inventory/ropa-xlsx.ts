@@ -100,7 +100,10 @@ export async function renderRopaXlsx(input: {
       .map((s) => `${s.name}: ${s.accessControlNote}`)
       .join('; ');
     const vendorsText = entry.vendors
-      .map((v) => `${v.name}${v.country ? ` (${v.country})` : ''}${v.transferNotes ? ` — ${v.transferNotes}` : ''}`)
+      .map(
+        (v) =>
+          `${v.name}${v.country ? ` (${v.country})` : ''}${v.transferNotes ? ` — ${v.transferNotes}` : ''}`,
+      )
       .join('; ');
     const piiClassification = entry.pii_category
       ? `${entry.pii_category}${entry.pii_confidence ? ` (${entry.pii_confidence})` : ''}`

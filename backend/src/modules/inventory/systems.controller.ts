@@ -65,7 +65,11 @@ export class SystemsController {
       createdAt: system.created_at,
       updatedAt: system.updated_at,
       versions: versions.map(toVersionResponse),
-      linkedEntries: linkedEntries.map((e) => ({ linkId: e.linkId, entryId: e.entryId, category: e.category })),
+      linkedEntries: linkedEntries.map((e) => ({
+        linkId: e.linkId,
+        entryId: e.entryId,
+        category: e.category,
+      })),
     };
   }
 

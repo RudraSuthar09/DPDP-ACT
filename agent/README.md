@@ -53,7 +53,7 @@ supplied). The state directory itself defaults to
 **Why `%ProgramData%` and not `%APPDATA%` on Windows:** the agent runs as a
 Windows Service under its own account (`NT SERVICE\DPDPGatewayAgent`), while
 `config.json` and the hand-off files are written by the Gateway Setup app's
-elevated helper, running as a *different* Windows account. `%APPDATA%` is
+elevated helper, running as a _different_ Windows account. `%APPDATA%` is
 per-account; `%ProgramData%` is machine-wide. `config\` is writable only by
 Administrators (it decides where the device token is sent); `state\` only by
 the service account and Administrators. See `gateway-installer/README.md`.
@@ -99,13 +99,13 @@ self-test makes a failure visible immediately; see the acceptance checklist.
 
 ## Configuration — three SEPARATE network concepts
 
-| Variable | Concept | Default | Notes |
-| --- | --- | --- | --- |
-| `GATEWAY_BIND_HOST` | Where the agent **listens** | `127.0.0.1` | Never auto-`0.0.0.0`. A non-loopback value is allowed but reported loudly. |
-| `GATEWAY_BIND_PORT` | Listen port | `7071` | 1–65535. |
-| `GATEWAY_ALLOWED_ORIGINS` | Which **web origins** may call the agent | *(empty)* | Exact, comma-separated. No `*`, no substring/loose matching. |
-| `GATEWAY_ALLOWED_HOSTS` | Extra **Host header** names accepted | *(empty)* | Only for browsers reaching the agent through a DNS name. Loopback names and the bind host are always accepted. |
-| `GATEWAY_CONTROL_PLANE_URL` | The DPDP workspace (enrol, heartbeat, pairing, delivery) | *(none)* | The Setup app only accepts `https://` (or `http://localhost`). |
+| Variable                    | Concept                                                  | Default     | Notes                                                                                                          |
+| --------------------------- | -------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `GATEWAY_BIND_HOST`         | Where the agent **listens**                              | `127.0.0.1` | Never auto-`0.0.0.0`. A non-loopback value is allowed but reported loudly.                                     |
+| `GATEWAY_BIND_PORT`         | Listen port                                              | `7071`      | 1–65535.                                                                                                       |
+| `GATEWAY_ALLOWED_ORIGINS`   | Which **web origins** may call the agent                 | _(empty)_   | Exact, comma-separated. No `*`, no substring/loose matching.                                                   |
+| `GATEWAY_ALLOWED_HOSTS`     | Extra **Host header** names accepted                     | _(empty)_   | Only for browsers reaching the agent through a DNS name. Loopback names and the bind host are always accepted. |
+| `GATEWAY_CONTROL_PLANE_URL` | The DPDP workspace (enrol, heartbeat, pairing, delivery) | _(none)_    | The Setup app only accepts `https://` (or `http://localhost`).                                                 |
 
 These are independent: the bind address is not the origin allowlist, and neither
 is the control-plane URL.
@@ -125,7 +125,7 @@ with a non-loopback address the agent:
 
 - binds to it (LAN/enterprise/Docker address you supply), and
 - **detects and prints a prominent warning** that it is reachable over the
-  network — it is never *silently* exposed.
+  network — it is never _silently_ exposed.
 
 For any non-loopback deployment you **must** add network controls (firewall
 rules restricting the port to trusted devices). The listener is plain HTTP;
@@ -135,6 +135,7 @@ a non-loopback bind (and its `config.json` is writable only by Administrators).
 ## Local listener security model
 
 Applied to **every** request, in this order:
+
 1. **Size**: bodies over 4 KiB are refused (`413`) before routing.
 2. **Host** (`src/host-auth.ts`): the `Host` header must name a loopback
    address (`localhost`, `127.0.0.0/8`, `[::1]`), the bind host, or a name in
@@ -162,6 +163,7 @@ to a caller that sends **no `Origin`** and uses a **loopback `Host`**: the
 Setup app's main process, or any process already running on this machine.
 
 **Residual risks (documented, not fixed):**
+
 - Any local process (any user on the machine) can read that status block:
   whether the device is paired, its device ID, and how many sources of each
   kind exist. It cannot read credentials, change anything, or trigger
@@ -186,12 +188,12 @@ listener never use it: they are not backend HTTP calls and are never proxied.
 
 ### Proxy
 
-| Precedence | Setting | Notes |
-|---|---|---|
-| 1 | `config.json` `"proxy": { "url": "http://proxy.corp:8080", "noProxy": ["intranet.corp"] }` | Recommended for the service. Applies to http:// and https:// destinations. |
-| 1 | `config.json` `"proxy": "none"` | Forces direct connections and ignores proxy environment variables. |
-| 2 | `https_proxy`/`HTTPS_PROXY` (https:// destinations), `http_proxy`/`HTTP_PROXY` (http://), `no_proxy`/`NO_PROXY` | Used only when config.json has no `"proxy"`. Lower-case wins. HTTP_PROXY alone does **not** proxy https:// (curl/Node.js convention; a startup warning says so). |
-| 3 | nothing set | Direct. |
+| Precedence | Setting                                                                                                         | Notes                                                                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1          | `config.json` `"proxy": { "url": "http://proxy.corp:8080", "noProxy": ["intranet.corp"] }`                      | Recommended for the service. Applies to http:// and https:// destinations.                                                                                       |
+| 1          | `config.json` `"proxy": "none"`                                                                                 | Forces direct connections and ignores proxy environment variables.                                                                                               |
+| 2          | `https_proxy`/`HTTPS_PROXY` (https:// destinations), `http_proxy`/`HTTP_PROXY` (http://), `no_proxy`/`NO_PROXY` | Used only when config.json has no `"proxy"`. Lower-case wins. HTTP_PROXY alone does **not** proxy https:// (curl/Node.js convention; a startup warning says so). |
+| 3          | nothing set                                                                                                     | Direct.                                                                                                                                                          |
 
 - Proxy URLs: `http://` or `https://` (TLS to the proxy), `host:port`
   without a scheme means `http://`. SOCKS, PAC files, WPAD and the Windows
@@ -287,11 +289,11 @@ Database connections do **not** use the outbound HTTP transport or its
 `config.json` `tls` trust: each database source has its own settings, on its
 `connection` (and `writeConnection`) object:
 
-| Field | Meaning |
-|---|---|
-| `"ssl": true` | Require TLS. The server certificate **and host name** are verified (equivalent to libpq `sslmode=verify-full`). If the server refuses TLS, or the certificate is untrusted, expired or for another host, the connection fails; it never falls back to plaintext and never skips verification. |
+| Field                      | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"ssl": true`              | Require TLS. The server certificate **and host name** are verified (equivalent to libpq `sslmode=verify-full`). If the server refuses TLS, or the certificate is untrusted, expired or for another host, the connection fails; it never falls back to plaintext and never skips verification.                                                                                                                                                                 |
 | `"sslCaFile": "pg-ca.pem"` | Optional; requires `"ssl": true`. PEM file of the CA(s) that issued the server's certificate (private PKI, a self-signed server certificate that is itself a CA, or a cloud provider bundle such as Amazon RDS's). Must live **inside the Gateway config directory** (`%ProgramData%\DPDP Gateway\config` on Windows; admin-only) and contain only valid CA certificates. When set, **only** these CAs are trusted for that connection (libpq `sslrootcert`). |
-| `ssl` absent or `false` | Plaintext, unchanged from before. Use only on networks where that is acceptable. |
+| `ssl` absent or `false`    | Plaintext, unchanged from before. Use only on networks where that is acceptable.                                                                                                                                                                                                                                                                                                                                                                              |
 
 Without `sslCaFile`, the server certificate must chain to Node.js's bundled
 public roots. The host in `"host"` must appear in the certificate's SAN (a DNS

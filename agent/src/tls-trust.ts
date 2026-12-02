@@ -29,7 +29,10 @@ export interface TlsTrustSettings {
   useWindowsCertificateStore: boolean;
 }
 
-export const DEFAULT_TLS_TRUST: TlsTrustSettings = { extraCaCertificates: [], useWindowsCertificateStore: false };
+export const DEFAULT_TLS_TRUST: TlsTrustSettings = {
+  extraCaCertificates: [],
+  useWindowsCertificateStore: false,
+};
 
 /**
  * Validates a PEM CA bundle. Rejects anything that is not purely CA
@@ -40,11 +43,15 @@ export const DEFAULT_TLS_TRUST: TlsTrustSettings = { extraCaCertificates: [], us
  */
 export function parseCaBundle(pem: string, label: string, now: Date = new Date()): string[] {
   if (/PRIVATE KEY-----/.test(pem)) {
-    throw new AgentConfigError(`${label} contains a private key. It must contain only CA certificates; remove the key from the file.`);
+    throw new AgentConfigError(
+      `${label} contains a private key. It must contain only CA certificates; remove the key from the file.`,
+    );
   }
   const blocks = pem.match(PEM_CERT) ?? [];
   if (blocks.length === 0) {
-    throw new AgentConfigError(`${label} contains no PEM certificates (-----BEGIN CERTIFICATE-----).`);
+    throw new AgentConfigError(
+      `${label} contains no PEM certificates (-----BEGIN CERTIFICATE-----).`,
+    );
   }
   return blocks.map((block, i) => {
     let cert: X509Certificate;
@@ -54,13 +61,17 @@ export function parseCaBundle(pem: string, label: string, now: Date = new Date()
       throw new AgentConfigError(`${label}: certificate #${i + 1} could not be parsed.`);
     }
     if (!cert.ca) {
-      throw new AgentConfigError(`${label}: certificate #${i + 1} is not a CA certificate. Supply your organisation's root or issuing CA, not a server certificate.`);
+      throw new AgentConfigError(
+        `${label}: certificate #${i + 1} is not a CA certificate. Supply your organisation's root or issuing CA, not a server certificate.`,
+      );
     }
     if (new Date(cert.validTo).getTime() < now.getTime()) {
       throw new AgentConfigError(`${label}: certificate #${i + 1} expired on ${cert.validTo}.`);
     }
     if (new Date(cert.validFrom).getTime() > now.getTime()) {
-      throw new AgentConfigError(`${label}: certificate #${i + 1} is not valid until ${cert.validFrom}.`);
+      throw new AgentConfigError(
+        `${label}: certificate #${i + 1} is not valid until ${cert.validFrom}.`,
+      );
     }
     return block;
   });
@@ -78,14 +89,20 @@ function getCaCertificates(): GetCaCertificates | null {
  * The CA list to pass as the `ca` TLS option, or `undefined` to keep Node's
  * default trust (bundled roots + NODE_EXTRA_CA_CERTS) untouched.
  */
-export function buildTrustedCaList(settings: TlsTrustSettings, getCa: GetCaCertificates | null = getCaCertificates()): string[] | undefined {
-  if (settings.extraCaCertificates.length === 0 && !settings.useWindowsCertificateStore) return undefined;
+export function buildTrustedCaList(
+  settings: TlsTrustSettings,
+  getCa: GetCaCertificates | null = getCaCertificates(),
+): string[] | undefined {
+  if (settings.extraCaCertificates.length === 0 && !settings.useWindowsCertificateStore)
+    return undefined;
 
   const base = getCa ? getCa('default') : [...tls.rootCertificates];
   const merged = [...base];
   if (settings.useWindowsCertificateStore) {
     if (!getCa) {
-      throw new AgentConfigError('"tls.useWindowsCertificateStore" needs Node.js 22.15 or later (tls.getCACertificates).');
+      throw new AgentConfigError(
+        '"tls.useWindowsCertificateStore" needs Node.js 22.15 or later (tls.getCACertificates).',
+      );
     }
     merged.push(...getCa('system'));
   }
@@ -100,7 +117,10 @@ export interface TlsTrustSummary {
   nodeExtraCaCerts: boolean;
 }
 
-export function summarizeTlsTrust(settings: TlsTrustSettings, env: NodeJS.ProcessEnv): TlsTrustSummary {
+export function summarizeTlsTrust(
+  settings: TlsTrustSettings,
+  env: NodeJS.ProcessEnv,
+): TlsTrustSummary {
   return {
     windowsCertificateStore: settings.useWindowsCertificateStore,
     extraCaCertificates: settings.extraCaCertificates.length,

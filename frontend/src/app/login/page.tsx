@@ -143,7 +143,12 @@ export default function LoginPage() {
             <p className="muted">Sign in to your workspace.</p>
             <form onSubmit={onLogin}>
               <label>Email</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
               <label>Password</label>
               <input
                 type="password"
@@ -183,7 +188,12 @@ export default function LoginPage() {
               <label>Your name</label>
               <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required />
               <label>Email</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
               <label>Password (min 12 characters)</label>
               <input
                 type="password"
@@ -192,13 +202,16 @@ export default function LoginPage() {
                 required
               />
               <label>Plan</label>
-              <select value={plan} onChange={(e) => setPlan(e.target.value as 'saas' | 'enterprise')}>
+              <select
+                value={plan}
+                onChange={(e) => setPlan(e.target.value as 'saas' | 'enterprise')}
+              >
                 <option value="saas">SaaS</option>
                 <option value="enterprise">Enterprise</option>
               </select>
               <p className="muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-                A unique license for this organisation is issued automatically — you&apos;ll use it to
-                activate DPDP on this computer.
+                A unique license for this organisation is issued automatically — you&apos;ll use it
+                to activate DPDP on this computer.
               </p>
               {error && <div className="error">{error}</div>}
               <div style={{ marginTop: 16 }}>
@@ -226,8 +239,9 @@ export default function LoginPage() {
           <>
             <h2>Your license</h2>
             <p className="notice">
-              Shown once — it is not stored anywhere you can retrieve it again. Save it now; you&apos;ll
-              enter it on DPDP&apos;s activation screen the first time you open this installation.
+              Shown once — it is not stored anywhere you can retrieve it again. Save it now;
+              you&apos;ll enter it on DPDP&apos;s activation screen the first time you open this
+              installation.
             </p>
             <p className="muted" style={{ marginBottom: 4 }}>
               Plan: <strong>{issuedLicense.plan === 'enterprise' ? 'Enterprise' : 'SaaS'}</strong>{' '}

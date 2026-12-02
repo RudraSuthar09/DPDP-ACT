@@ -6,10 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  GATEWAY_PAIRING_NONCE_TTL_SECONDS,
-  GATEWAY_SESSION_TTL_SECONDS,
-} from '@dpdp/shared';
+import { GATEWAY_PAIRING_NONCE_TTL_SECONDS, GATEWAY_SESSION_TTL_SECONDS } from '@dpdp/shared';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { GATEWAY_LOOPBACK_HOST } from '@dpdp/shared';
 import { webOrigins } from '../../web-origins';
@@ -56,7 +53,9 @@ export class GatewayService {
 
   // --- staff: issue an enrolment code --------------------------------------
 
-  async createEnrollment(label: string | null): Promise<{ code: string; codePrefix: string; expiresAt: string }> {
+  async createEnrollment(
+    label: string | null,
+  ): Promise<{ code: string; codePrefix: string; expiresAt: string }> {
     const ctx = this.tenantContext.getOrThrow();
     const code = randomToken();
     const expiresAt = new Date(Date.now() + this.enrollmentTtlSeconds * 1000);
@@ -147,7 +146,11 @@ export class GatewayService {
     // a staff-configured network endpoint is never overwritten. The DTO has
     // already restricted localEndpoint to http on the loopback host.
     let endpointNote = '';
-    if (localEndpoint && device!.endpoint !== localEndpoint && (device!.endpoint === null || isLoopbackEndpoint(device!.endpoint))) {
+    if (
+      localEndpoint &&
+      device!.endpoint !== localEndpoint &&
+      (device!.endpoint === null || isLoopbackEndpoint(device!.endpoint))
+    ) {
       await this.repo.setEndpoint(deviceId, localEndpoint);
       endpointNote = ` Local endpoint registered: ${localEndpoint}.`;
     }
@@ -156,7 +159,9 @@ export class GatewayService {
     // Best-effort: a missing/decommissioned installation must never fail the
     // device's own heartbeat response.
     if (device!.installation_id) {
-      await this.installations.touchHeartbeat(device!.installation_id, agentVersion).catch(() => undefined);
+      await this.installations
+        .touchHeartbeat(device!.installation_id, agentVersion)
+        .catch(() => undefined);
     }
     this.audit.annotate({
       targetType: 'gateway_device',
@@ -170,7 +175,10 @@ export class GatewayService {
 
   // --- staff: create a pairing nonce ---------------------------------------
 
-  async createPairing(sourceId: string, deviceId: string): Promise<{ nonce: string; expiresAt: string }> {
+  async createPairing(
+    sourceId: string,
+    deviceId: string,
+  ): Promise<{ nonce: string; expiresAt: string }> {
     const ctx = this.tenantContext.getOrThrow();
 
     // Device must be enrolled + active (in this tenant, via RLS).
@@ -204,7 +212,11 @@ export class GatewayService {
 
   // --- device: redeem a pairing -> session ---------------------------------
 
-  async redeemPairing(deviceId: string, nonce: string, sourceId: string): Promise<{ sessionToken: string; expiresAt: string }> {
+  async redeemPairing(
+    deviceId: string,
+    nonce: string,
+    sourceId: string,
+  ): Promise<{ sessionToken: string; expiresAt: string }> {
     const ctx = this.tenantContext.getOrThrow();
 
     const device = await this.repo.findDevice(deviceId);
@@ -212,7 +224,12 @@ export class GatewayService {
 
     const pairing = await this.repo.findPairingByHash(sha256(nonce));
     assertOk(
-      evaluatePairingRedemption(pairing, { tenantId: ctx.tenantId, deviceId, sourceId, now: new Date() }),
+      evaluatePairingRedemption(pairing, {
+        tenantId: ctx.tenantId,
+        deviceId,
+        sourceId,
+        now: new Date(),
+      }),
     );
 
     const consumed = await this.repo.consumePairing(pairing!.id);
@@ -239,7 +256,10 @@ export class GatewayService {
 
   // --- device: refresh a session -------------------------------------------
 
-  async refreshSession(deviceId: string, sessionToken: string): Promise<{ sessionToken: string; expiresAt: string }> {
+  async refreshSession(
+    deviceId: string,
+    sessionToken: string,
+  ): Promise<{ sessionToken: string; expiresAt: string }> {
     const ctx = this.tenantContext.getOrThrow();
     const device = await this.repo.findDevice(deviceId);
     assertOk(evaluateDeviceStatus(device));
@@ -321,7 +341,9 @@ export class GatewayService {
     this.audit.annotate({
       targetType: 'gateway_device',
       targetId: deviceId,
-      reason: installationId ? `Gateway device linked to installation ${installationId}.` : 'Gateway device unlinked from its installation.',
+      reason: installationId
+        ? `Gateway device linked to installation ${installationId}.`
+        : 'Gateway device unlinked from its installation.',
       afterState: { installationId },
     });
     return this.withProfile(row);
@@ -432,7 +454,10 @@ function sha256(value: string): string {
  * GatewayErrorCode ONLY — never the internal reason, never a token/secret/value.
  * Default is 401 (auth failure); pass a class for a different status.
  */
-function assertOk(result: PolicyResult, ErrorClass: new (msg: string) => Error = UnauthorizedException): void {
+function assertOk(
+  result: PolicyResult,
+  ErrorClass: new (msg: string) => Error = UnauthorizedException,
+): void {
   if (!result.ok) {
     throw new ErrorClass(result.code);
   }

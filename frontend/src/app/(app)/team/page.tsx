@@ -116,7 +116,14 @@ export default function TeamPage() {
         onChanged={load}
       />
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 28 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginTop: 28,
+        }}
+      >
         <h2 style={{ margin: 0 }}>Members</h2>
         {canManage && (
           <button className="primary" onClick={() => setShowInvite((v) => !v)}>
@@ -159,11 +166,22 @@ export default function TeamPage() {
           </thead>
           <tbody>
             {members.map((m) => (
-              <MemberRow key={m.userId} member={m} self={m.userId === user?.userId} canManage={canManage} isOwner={isOwner} onChanged={load} />
+              <MemberRow
+                key={m.userId}
+                member={m}
+                self={m.userId === user?.userId}
+                canManage={canManage}
+                isOwner={isOwner}
+                onChanged={load}
+              />
             ))}
             {members.length === 0 && !loading && (
               <tr>
-                <td colSpan={canManage ? 6 : 5} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                <td
+                  colSpan={canManage ? 6 : 5}
+                  className="muted"
+                  style={{ textAlign: 'center', padding: 24 }}
+                >
                   No team members.
                 </td>
               </tr>
@@ -273,12 +291,17 @@ function MemberRow({
     if (reason === null) return;
     if (
       status === 'removed' &&
-      !(await confirm({ message: 'Removal is permanent and cannot be undone. Continue?', confirmLabel: 'Remove', danger: true }))
+      !(await confirm({
+        message: 'Removal is permanent and cannot be undone. Continue?',
+        confirmLabel: 'Remove',
+        danger: true,
+      }))
     ) {
       return;
     }
     await run(
-      () => apiFetch(`/users/${member.userId}/status`, { method: 'POST', body: { status, reason } }),
+      () =>
+        apiFetch(`/users/${member.userId}/status`, { method: 'POST', body: { status, reason } }),
       status === 'removed' ? 'Member removed.' : 'Member suspended.',
     );
   }
@@ -300,7 +323,11 @@ function MemberRow({
       <td>{member.email}</td>
       <td>
         {isOwner && !self && member.status === 'active' ? (
-          <select value={member.role} disabled={busy} onChange={(e) => void onRoleChange(e.target.value as Role)}>
+          <select
+            value={member.role}
+            disabled={busy}
+            onChange={(e) => void onRoleChange(e.target.value as Role)}
+          >
             {ROLES.map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}
@@ -312,7 +339,9 @@ function MemberRow({
         )}
       </td>
       <td>
-        <span className={`badge ${member.status === 'active' ? 'success' : 'denied'}`}>{member.status}</span>
+        <span className={`badge ${member.status === 'active' ? 'success' : 'denied'}`}>
+          {member.status}
+        </span>
       </td>
       <td>{member.mfaEnrolled ? 'Enrolled' : <span className="muted">Not enrolled</span>}</td>
       {canManage && (
@@ -346,7 +375,13 @@ function MemberRow({
   );
 }
 
-function InvitationRow({ invitation, onChanged }: { invitation: Invitation; onChanged: () => void }) {
+function InvitationRow({
+  invitation,
+  onChanged,
+}: {
+  invitation: Invitation;
+  onChanged: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -358,7 +393,10 @@ function InvitationRow({ invitation, onChanged }: { invitation: Invitation; onCh
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/users/invitations/${invitation.id}/revoke`, { method: 'POST', body: { reason } });
+      await apiFetch(`/users/invitations/${invitation.id}/revoke`, {
+        method: 'POST',
+        body: { reason },
+      });
       showToast('Invitation revoked.');
       onChanged();
     } catch (err) {
@@ -391,7 +429,8 @@ function InviteForm({ onInvited }: { onInvited: (link: string) => void }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canSubmit = email.trim().length > 0 && fullName.trim().length > 0 && reason.trim().length > 0;
+  const canSubmit =
+    email.trim().length > 0 && fullName.trim().length > 0 && reason.trim().length > 0;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -434,7 +473,12 @@ function InviteForm({ onInvited }: { onInvited: (link: string) => void }) {
         </div>
         <div>
           <label>Reason (kept as evidence)</label>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. New compliance hire" required />
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. New compliance hire"
+            required
+          />
         </div>
       </div>
       {error && <div className="error">{error}</div>}
@@ -462,8 +506,8 @@ function Designations({
     <div className="panel" style={{ marginTop: 12 }}>
       <h2 style={{ marginTop: 0 }}>Published designations</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        Who is named as this org&apos;s DPO and Grievance Officer. Shown on the public portal
-        once it ships.
+        Who is named as this org&apos;s DPO and Grievance Officer. Shown on the public portal once
+        it ships.
       </p>
       <DesignationRow
         label="Data Protection Officer"
@@ -530,7 +574,11 @@ function DesignationRow({
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
       <div style={{ minWidth: 200 }}>{label}</div>
       {canEdit ? (
-        <select value={current?.userId ?? ''} disabled={busy} onChange={(e) => void onAssign(e.target.value)}>
+        <select
+          value={current?.userId ?? ''}
+          disabled={busy}
+          onChange={(e) => void onAssign(e.target.value)}
+        >
           <option value="">— none —</option>
           {members.map((m) => (
             <option key={m.userId} value={m.userId}>
@@ -539,7 +587,13 @@ function DesignationRow({
           ))}
         </select>
       ) : (
-        <span>{currentMember ? `${currentMember.fullName} (${currentMember.email})` : <span className="muted">Not set</span>}</span>
+        <span>
+          {currentMember ? (
+            `${currentMember.fullName} (${currentMember.email})`
+          ) : (
+            <span className="muted">Not set</span>
+          )}
+        </span>
       )}
       {error && <div className="error">{error}</div>}
     </div>

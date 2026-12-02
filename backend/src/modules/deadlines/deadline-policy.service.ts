@@ -82,7 +82,11 @@ export class DeadlinePolicyService {
     return this.repo.listVersions(domain);
   }
 
-  effective(domain: PolicyDomain, policyKey: string, fallback: { slaSeconds: number; ladder: EscalationLadderStep[] }): Promise<ResolvedPolicy> {
+  effective(
+    domain: PolicyDomain,
+    policyKey: string,
+    fallback: { slaSeconds: number; ladder: EscalationLadderStep[] },
+  ): Promise<ResolvedPolicy> {
     return this.db.withTenant((client) => this.resolve(client, domain, policyKey, fallback));
   }
 

@@ -83,7 +83,9 @@ export function PortalIntake({ slug }: { slug: string }) {
     subject.trim().length >= 3 && body.trim().length >= 10 && contactValue.trim().length > 0;
 
   function fail(err: unknown) {
-    setError(err instanceof PortalApiError ? err.message : 'Something went wrong. Please try again.');
+    setError(
+      err instanceof PortalApiError ? err.message : 'Something went wrong. Please try again.',
+    );
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -152,10 +154,11 @@ export function PortalIntake({ slug }: { slug: string }) {
     setResendMessage(null);
     setError(null);
     try {
-      const res = await portalFetch<{ otpExpiresAt: string; maskedContact: string; devOtp?: string }>(
-        `/portal/${slug}/requests/${submitted.ticketId}/otp`,
-        { method: 'POST' },
-      );
+      const res = await portalFetch<{
+        otpExpiresAt: string;
+        maskedContact: string;
+        devOtp?: string;
+      }>(`/portal/${slug}/requests/${submitted.ticketId}/otp`, { method: 'POST' });
       setDevOtp(res.devOtp);
       setResendMessage('A new code has been sent.');
     } catch (err) {
@@ -181,10 +184,7 @@ export function PortalIntake({ slug }: { slug: string }) {
         <p className="muted" style={{ fontSize: '0.85rem' }}>
           Response due by {new Date(confirmation.slaDueAt).toLocaleString()}.
         </p>
-        <Link
-          href={`/portal/${slug}/status/${submitted.ticketId}`}
-          className="portal-status-link"
-        >
+        <Link href={`/portal/${slug}/status/${submitted.ticketId}`} className="portal-status-link">
           View status of this request →
         </Link>
       </div>
@@ -318,7 +318,9 @@ export function PortalIntake({ slug }: { slug: string }) {
         ))}
       </select>
 
-      <label htmlFor="contact-value">{contactChannel === 'email' ? 'Email address' : 'Phone number'}</label>
+      <label htmlFor="contact-value">
+        {contactChannel === 'email' ? 'Email address' : 'Phone number'}
+      </label>
       <input
         id="contact-value"
         type={contactChannel === 'email' ? 'email' : 'tel'}

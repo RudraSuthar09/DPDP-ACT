@@ -15,4 +15,5 @@ export const REQUIRE_CAPABILITY_KEY = 'dpdp:require-capability';
  * plan"), call `CapabilityService.assertCapability()` directly in the
  * service instead — this decorator is for the static case only.
  */
-export const RequireCapability = (feature: FeatureKey) => SetMetadata(REQUIRE_CAPABILITY_KEY, feature);
+export const RequireCapability = (feature: FeatureKey) =>
+  SetMetadata(REQUIRE_CAPABILITY_KEY, feature);

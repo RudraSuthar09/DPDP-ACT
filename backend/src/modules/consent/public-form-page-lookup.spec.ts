@@ -48,11 +48,14 @@ describe('formPortalFetchServer', () => {
     expect(res).toEqual({ ok: true, data: { formId: 'f1', name: 'Try form' } });
   });
 
-  it.each(PUBLIC_FORM_UNAVAILABLE_REASONS)('carries the backend reason %s through a 404', async (reason) => {
-    respond(404, { message: 'This form is not currently available.', reason });
-    const res = await lib.formPortalFetchServer('/forms/try-form-a5b403');
-    expect(res).toEqual({ ok: false, kind: 'unavailable', reason });
-  });
+  it.each(PUBLIC_FORM_UNAVAILABLE_REASONS)(
+    'carries the backend reason %s through a 404',
+    async (reason) => {
+      respond(404, { message: 'This form is not currently available.', reason });
+      const res = await lib.formPortalFetchServer('/forms/try-form-a5b403');
+      expect(res).toEqual({ ok: false, kind: 'unavailable', reason });
+    },
+  );
 
   it('treats a 404 with no reason (older backend) as a link that does not resolve', async () => {
     respond(404, { message: 'Not Found' });
@@ -95,10 +98,13 @@ describe('formPortalFetchServer', () => {
 
 describe('the public form page', () => {
   const page = readFileSync(join(FRONTEND, 'app', 'forms', '[slug]', 'page.tsx'), 'utf8');
-  const unavailable = readFileSync(join(FRONTEND, 'app', 'forms', '[slug]', 'FormUnavailable.tsx'), 'utf8');
+  const unavailable = readFileSync(
+    join(FRONTEND, 'app', 'forms', '[slug]', 'FormUnavailable.tsx'),
+    'utf8',
+  );
 
   it('branches on the lookup result instead of collapsing everything into notFound()', () => {
-    expect(page).toContain('lookup.kind === \'unavailable\'');
+    expect(page).toContain("lookup.kind === 'unavailable'");
     expect(page).toContain('<FormTemporarilyUnavailable />');
     expect(page).not.toContain('notFound()');
   });

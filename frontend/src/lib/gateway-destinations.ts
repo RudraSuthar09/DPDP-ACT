@@ -31,6 +31,9 @@ export function folderNameProblem(name: string): string | null {
 /** "Finance share / Consent copies" — root name, then the folder chain.
  *  (Resolving a browsed path to a storage_folders record is done by the
  *  destination picker, which walks and creates the whole parent chain.) */
-export function describeDestination(root: Pick<StorageRoot, 'name'>, folder: Pick<StorageFolder, 'name'>): string {
+export function describeDestination(
+  root: Pick<StorageRoot, 'name'>,
+  folder: Pick<StorageFolder, 'name'>,
+): string {
   return `${root.name} / ${folder.name}`;
 }

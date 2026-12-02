@@ -285,7 +285,9 @@ export class ConsentService {
         input.occurredAt,
         input.source,
       ]);
-    const evidenceHashOrigin: ConsentEvidenceHashOrigin = input.evidenceHash ? 'client' : 'platform';
+    const evidenceHashOrigin: ConsentEvidenceHashOrigin = input.evidenceHash
+      ? 'client'
+      : 'platform';
 
     const envelope: ConsentEventEnvelope = {
       tenantId: ctx.tenantId, // informational; the sink/DB is authoritative on tenant
@@ -371,9 +373,17 @@ export class ConsentService {
     return this.subjectRef.hash(ctx.tenantId, customerId);
   }
 
-  async history(customerId: string, purposeId: string | null, limit: number): Promise<ConsentEventRow[]> {
+  async history(
+    customerId: string,
+    purposeId: string | null,
+    limit: number,
+  ): Promise<ConsentEventRow[]> {
     const ctx = this.tenantContext.getOrThrow();
-    return this.repo.history(await this.subjectRef.hash(ctx.tenantId, customerId), purposeId, limit);
+    return this.repo.history(
+      await this.subjectRef.hash(ctx.tenantId, customerId),
+      purposeId,
+      limit,
+    );
   }
 
   async currentStatus(customerId: string): Promise<ConsentEventRow[]> {

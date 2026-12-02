@@ -79,14 +79,27 @@ export class SubmissionDeliveryRepository {
            (submission_id, form_id, payload_ciphertext, payload_iv, payload_auth_tag, target_storage_root_id, payload_format)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${COLS}`,
-        [input.submissionId, input.formId, input.ciphertext, input.iv, input.authTag, input.targetStorageRootId ?? null, input.payloadFormat ?? 'central'],
+        [
+          input.submissionId,
+          input.formId,
+          input.ciphertext,
+          input.iv,
+          input.authTag,
+          input.targetStorageRootId ?? null,
+          input.payloadFormat ?? 'central',
+        ],
       );
       return rows[0]!;
     });
   }
 
   /** listClaimable, restricted to rows THIS device can perform. */
-  listClaimableFor(limit: number, filter: ClaimableFilter): Promise<Array<Pick<SubmissionDeliveryRow, 'id' | 'form_id' | 'created_at' | 'attempt_count'>>> {
+  listClaimableFor(
+    limit: number,
+    filter: ClaimableFilter,
+  ): Promise<
+    Array<Pick<SubmissionDeliveryRow, 'id' | 'form_id' | 'created_at' | 'attempt_count'>>
+  > {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query(
         `SELECT id, form_id, created_at, attempt_count FROM consent_form_submission_deliveries
@@ -105,7 +118,14 @@ export class SubmissionDeliveryRepository {
    *  for the staff Submissions view's delivery-status column. */
   latestStatusForSubmissions(
     submissionIds: string[],
-  ): Promise<Array<Pick<SubmissionDeliveryRow, 'submission_id' | 'status' | 'attempt_count' | 'target_storage_root_id'>>> {
+  ): Promise<
+    Array<
+      Pick<
+        SubmissionDeliveryRow,
+        'submission_id' | 'status' | 'attempt_count' | 'target_storage_root_id'
+      >
+    >
+  > {
     if (submissionIds.length === 0) return Promise.resolve([]);
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query(
@@ -122,7 +142,11 @@ export class SubmissionDeliveryRepository {
   /** Claimable rows for THIS tenant (RLS-scoped by the caller's gateway_device
    *  context) — pending, or a stale abandoned claim. Metadata only, no
    *  payload — the agent claims one at a time to actually receive it. */
-  listClaimable(limit: number): Promise<Array<Pick<SubmissionDeliveryRow, 'id' | 'form_id' | 'created_at' | 'attempt_count'>>> {
+  listClaimable(
+    limit: number,
+  ): Promise<
+    Array<Pick<SubmissionDeliveryRow, 'id' | 'form_id' | 'created_at' | 'attempt_count'>>
+  > {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query(
         `SELECT id, form_id, created_at, attempt_count FROM consent_form_submission_deliveries

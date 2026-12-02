@@ -22,7 +22,7 @@ const COPY: Record<PublicFormUnavailableReason, { title: string; body: string }>
   },
   FORM_NOT_READY: {
     title: 'This form is not ready yet',
-    body: "The organisation is still setting this form up, so there is nothing to consent to yet. Please try again later or contact them directly.",
+    body: 'The organisation is still setting this form up, so there is nothing to consent to yet. Please try again later or contact them directly.',
   },
 };
 

@@ -25,7 +25,9 @@ describeBuilt('agent with its local port already in use (real process)', () => {
   let port: number;
   let dir: string;
   beforeAll(async () => {
-    expect(statSync(AGENT).mtimeMs).toBeGreaterThanOrEqual(statSync(path.join(__dirname, 'index.ts')).mtimeMs);
+    expect(statSync(AGENT).mtimeMs).toBeGreaterThanOrEqual(
+      statSync(path.join(__dirname, 'index.ts')).mtimeMs,
+    );
     holder = createServer();
     await new Promise<void>((r) => holder.listen(0, '127.0.0.1', r));
     port = (holder.address() as { port: number }).port;
@@ -55,7 +57,11 @@ describeBuilt('agent with its local port already in use (real process)', () => {
     const code = await new Promise<number | null>((r) => child.once('exit', r));
 
     expect(code).toBe(3);
-    expect(out).toMatch(new RegExp(`Cannot open the local Gateway port 127\\.0\\.0\\.1:${port} \\((EADDRINUSE|EACCES)\\)`));
+    expect(out).toMatch(
+      new RegExp(
+        `Cannot open the local Gateway port 127\\.0\\.0\\.1:${port} \\((EADDRINUSE|EACCES)\\)`,
+      ),
+    );
     expect(out).toMatch(/Only one DPDP Gateway can run on a computer/);
     expect(out).not.toMatch(/Uncaught|at Server\.setupListenHandle|node:internal/); // no raw crash stack
   }, 120_000);

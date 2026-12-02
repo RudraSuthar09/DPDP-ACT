@@ -1,7 +1,21 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { NoAudit } from '../audit/audited.decorator';
-import { PlatformAdminGuard, type RequestWithPlatformAdmin } from '../../tenancy/platform-admin.guard';
+import {
+  PlatformAdminGuard,
+  type RequestWithPlatformAdmin,
+} from '../../tenancy/platform-admin.guard';
 import { parseIssueLicense } from '../licensing/licensing.dto';
 import {
   parseLicenseIdParam,
@@ -62,7 +76,12 @@ export class PlatformAdminController {
   @Get('organisations/:tenantId/audit')
   @UseGuards(PlatformAdminGuard)
   async audit(@Param('tenantId') tenantId: string, @Query('limit') limit?: string) {
-    return { entries: await this.admin.listLicensingAudit(parseTenantIdParam(tenantId), parseLimit(limit, 100, 500)) };
+    return {
+      entries: await this.admin.listLicensingAudit(
+        parseTenantIdParam(tenantId),
+        parseLimit(limit, 100, 500),
+      ),
+    };
   }
 
   @Get('organisations')

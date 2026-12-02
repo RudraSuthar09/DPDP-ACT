@@ -16,7 +16,10 @@ import {
 } from '@dpdp/shared';
 import { TenantDatabaseService } from '../../database/database.service';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
-import { FixedWindowRateLimiter, type RateLimitRule } from '../../tenancy/fixed-window-rate-limiter';
+import {
+  FixedWindowRateLimiter,
+  type RateLimitRule,
+} from '../../tenancy/fixed-window-rate-limiter';
 import { AuditContextService } from '../audit/audit-context.service';
 import { NotificationDispatcher } from '../notify/notification-dispatcher';
 import { RequestTicketsRepository, type TicketRow } from './request-tickets.repository';

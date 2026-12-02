@@ -18,12 +18,32 @@ import { join } from 'node:path';
 
 // backend/src/modules/datasource -> up 4 -> repo root (DPDP-ACT).
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
-const VIEWER = join(REPO_ROOT, 'frontend', 'src', 'app', '(app)', 'data-sources', '[id]', 'viewer', 'page.tsx');
+const VIEWER = join(
+  REPO_ROOT,
+  'frontend',
+  'src',
+  'app',
+  '(app)',
+  'data-sources',
+  '[id]',
+  'viewer',
+  'page.tsx',
+);
 const PARSER = join(REPO_ROOT, 'frontend', 'src', 'lib', 'local-file.ts');
 const MASK = join(REPO_ROOT, 'frontend', 'src', 'lib', 'pii-mask.ts');
 // The Phase-3D Gateway browser reads rows FROM the local Gateway (a configurable
 // address) — it must be held to the same no-persistence/no-telemetry boundary.
-const GATEWAY_PAGE = join(REPO_ROOT, 'frontend', 'src', 'app', '(app)', 'data-sources', '[id]', 'gateway', 'page.tsx');
+const GATEWAY_PAGE = join(
+  REPO_ROOT,
+  'frontend',
+  'src',
+  'app',
+  '(app)',
+  'data-sources',
+  '[id]',
+  'gateway',
+  'page.tsx',
+);
 const RAW_DATA_FILES = [VIEWER, PARSER, MASK, GATEWAY_PAGE];
 
 /** Strip comments so the guard checks CODE, not the prose that explains it. */
@@ -87,7 +107,14 @@ describe('Phase 2 — raw customer data never leaves the browser', () => {
 
   it('the local parser makes NO network call at all (pure in-browser parsing)', () => {
     const parser = codeOnly(readFileSync(PARSER, 'utf8'));
-    for (const net of ['fetch(', 'apiFetch', 'XMLHttpRequest', 'WebSocket', 'axios', 'sendBeacon']) {
+    for (const net of [
+      'fetch(',
+      'apiFetch',
+      'XMLHttpRequest',
+      'WebSocket',
+      'axios',
+      'sendBeacon',
+    ]) {
       expect(parser.includes(net)).toBe(false);
     }
   });
@@ -98,12 +125,19 @@ describe('Phase 2 — raw customer data never leaves the browser', () => {
     expect(viewer).toContain('/raw-access');
     expect(viewer).toContain('rowCount');
     // ...and never posts the file/rows/parsed data under any of these names.
-    for (const bad of ['body: { rows', 'body: { file', 'body: { data', 'FormData', 'arrayBuffer(', 'result.rows }']) {
+    for (const bad of [
+      'body: { rows',
+      'body: { file',
+      'body: { data',
+      'FormData',
+      'arrayBuffer(',
+      'result.rows }',
+    ]) {
       expect(viewer.includes(bad)).toBe(false);
     }
   });
 
-  it('Phase 3G-2 — the gateway page\'s ONLY central (apiFetch) call is the metadata-only gateway-events audit', () => {
+  it("Phase 3G-2 — the gateway page's ONLY central (apiFetch) call is the metadata-only gateway-events audit", () => {
     const page = codeOnly(readFileSync(GATEWAY_PAGE, 'utf8'));
     // It calls the metadata endpoint...
     expect(page).toContain('/gateway-events');
@@ -122,7 +156,12 @@ describe('Phase 2 — raw customer data never leaves the browser', () => {
 
   it('Phase 3G-2 — every customer resolve/write/create/column-create call goes through the Gateway (call()), never apiFetch', () => {
     const page = codeOnly(readFileSync(GATEWAY_PAGE, 'utf8'));
-    for (const gatewayRoute of ['/source/customer/resolve', '/source/customer/write', '/source/customer/create', '/source/column/create']) {
+    for (const gatewayRoute of [
+      '/source/customer/resolve',
+      '/source/customer/write',
+      '/source/customer/create',
+      '/source/column/create',
+    ]) {
       const at = page.indexOf(gatewayRoute);
       expect(at).toBeGreaterThan(-1);
       // The call must be wrapped by call(...) (the Gateway helper), not apiFetch.

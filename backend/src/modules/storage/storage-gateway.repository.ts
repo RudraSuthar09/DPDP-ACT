@@ -31,8 +31,10 @@ export interface StorageSessionRow {
   revoked_at: Date | null;
 }
 
-const PAIRING_COLS = 'id, tenant_id, user_id, storage_root_id, device_id, created_at, expires_at, consumed_at';
-const SESSION_COLS = 'id, tenant_id, user_id, storage_root_id, device_id, pairing_id, created_at, expires_at, revoked_at';
+const PAIRING_COLS =
+  'id, tenant_id, user_id, storage_root_id, device_id, created_at, expires_at, consumed_at';
+const SESSION_COLS =
+  'id, tenant_id, user_id, storage_root_id, device_id, pairing_id, created_at, expires_at, revoked_at';
 
 @Injectable()
 export class StorageGatewayRepository {
@@ -91,7 +93,14 @@ export class StorageGatewayRepository {
         `INSERT INTO gateway_storage_sessions (user_id, storage_root_id, device_id, pairing_id, token_hash, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING ${SESSION_COLS}`,
-        [input.userId, input.storageRootId, input.deviceId, input.pairingId, input.tokenHash, input.expiresAt],
+        [
+          input.userId,
+          input.storageRootId,
+          input.deviceId,
+          input.pairingId,
+          input.tokenHash,
+          input.expiresAt,
+        ],
       );
       return rows[0]!;
     });

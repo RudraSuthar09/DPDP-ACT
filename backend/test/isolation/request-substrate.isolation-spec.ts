@@ -47,7 +47,11 @@ describe('Request substrate — public intake does not weaken tenant isolation',
         `INSERT INTO request_tickets
            (request_type, reference_code, subject, contact_channel, contact_value)
          VALUES ('grievance', $1, $2, 'email', $3) RETURNING id`,
-        [`GRV-${tenantA.slice(0, 4).toUpperCase()}-AAAA`, `${A_MARKER} complaint`, 'a@tenant-a.example'],
+        [
+          `GRV-${tenantA.slice(0, 4).toUpperCase()}-AAAA`,
+          `${A_MARKER} complaint`,
+          'a@tenant-a.example',
+        ],
       );
       ticketA = ticket.rows[0]!.id;
 
@@ -87,7 +91,14 @@ describe('Request substrate — public intake does not weaken tenant isolation',
   });
 
   it('cannot be used to enumerate tenants', async () => {
-    for (const attempt of ['%', '%-%', slugA.slice(0, 5) + '%', '', "' OR 1=1 --", '_'.repeat(10)]) {
+    for (const attempt of [
+      '%',
+      '%-%',
+      slugA.slice(0, 5) + '%',
+      '',
+      "' OR 1=1 --",
+      '_'.repeat(10),
+    ]) {
       const { rows } = await withRawConnection(pool, (c) =>
         c.query('SELECT * FROM app.resolve_portal_slug($1)', [attempt]),
       );
@@ -137,7 +148,9 @@ describe('Request substrate — public intake does not weaken tenant isolation',
 
   it("tenant B cannot read tenant A's correspondence with a forgotten WHERE clause", async () => {
     const rows = await asTenant(pool, tenantB, async (client) => {
-      const result = await client.query<{ body: string }>('SELECT body FROM request_correspondence');
+      const result = await client.query<{ body: string }>(
+        'SELECT body FROM request_correspondence',
+      );
       return result.rows;
     });
     expect(rows.map((r) => r.body)).toEqual([]);
@@ -200,7 +213,11 @@ describe('Request substrate — public intake does not weaken tenant isolation',
 
   it('status and escalation trails carry no UPDATE grant either', async () => {
     const grants = await withRawConnection(pool, async (c) => {
-      const { rows } = await c.query<{ table_name: string; can_update: boolean; can_delete: boolean }>(
+      const { rows } = await c.query<{
+        table_name: string;
+        can_update: boolean;
+        can_delete: boolean;
+      }>(
         `SELECT t AS table_name,
                 has_table_privilege(current_user, t, 'UPDATE') AS can_update,
                 has_table_privilege(current_user, t, 'DELETE') AS can_delete

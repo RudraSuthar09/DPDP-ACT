@@ -11,9 +11,9 @@ import { createContext, useCallback, useContext, useRef, useState } from 'react'
 type ToastKind = 'success' | 'error';
 type ToastItem = { id: number; message: string; kind: ToastKind };
 
-const ToastContext = createContext<{ showToast: (message: string, kind?: ToastKind) => void } | null>(
-  null,
-);
+const ToastContext = createContext<{
+  showToast: (message: string, kind?: ToastKind) => void;
+} | null>(null);
 
 let nextToastId = 1;
 const TOAST_LIFETIME_MS = 4000;

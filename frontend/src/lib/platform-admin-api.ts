@@ -81,7 +81,10 @@ interface RequestOptions {
   auth?: boolean;
 }
 
-export async function platformAdminFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function platformAdminFetch<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
   if (options.auth !== false) {

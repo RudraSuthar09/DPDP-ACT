@@ -53,7 +53,9 @@ export function deriveIdentityVerification(detail: RequestDetail): IdentityVerif
       occurredAt: detail.identityVerification.completedAt,
     };
   }
-  const handoff = detail.statusHistory.find((e) => e.fromStatus === 'pending_identity_verification');
+  const handoff = detail.statusHistory.find(
+    (e) => e.fromStatus === 'pending_identity_verification',
+  );
   if (!handoff) {
     return { outcome: null, reason: null, occurredAt: null };
   }

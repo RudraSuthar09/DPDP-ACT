@@ -37,7 +37,11 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
   imports: [
     // Reads process.env (Docker/CI) and, in local dev, the repo-root .env
     // (the app's cwd is backend/, so the root file is one level up).
-    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../.env'], validate: validateEnv('api') }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../.env'],
+      validate: validateEnv('api'),
+    }),
     // Seam S1 foundations — must load before any feature module that queries.
     TenancyModule,
     DatabaseModule,

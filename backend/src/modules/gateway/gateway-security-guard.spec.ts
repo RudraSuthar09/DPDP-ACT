@@ -43,23 +43,61 @@ describe('Phase 3C — the Gateway control plane has no raw-data capability', ()
 
   it('the controller declares only control-plane routes — no data-plane/raw route', () => {
     const controller = readFileSync(join(MODULE_DIR, 'gateway.controller.ts'), 'utf8');
-    const routes = Array.from(controller.matchAll(/@(?:Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g)).map((m) => m[1] ?? '');
+    const routes = Array.from(
+      controller.matchAll(/@(?:Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g),
+    ).map((m) => m[1] ?? '');
     expect(routes.length).toBeGreaterThan(4); // there ARE routes
     for (const route of routes) {
-      for (const forbidden of ['source/read', 'source/discover', 'source/search', 'session/establish', 'rows', 'data', 'dump', 'read', 'values', 'records']) {
-        expect({ route, forbidden, hit: route.includes(forbidden) }).toEqual({ route, forbidden, hit: false });
+      for (const forbidden of [
+        'source/read',
+        'source/discover',
+        'source/search',
+        'session/establish',
+        'rows',
+        'data',
+        'dump',
+        'read',
+        'values',
+        'records',
+      ]) {
+        expect({ route, forbidden, hit: route.includes(forbidden) }).toEqual({
+          route,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
 
   it('no raw-read identifier and no file/DB connector library appears in the module', () => {
     const FORBIDDEN = [
-      'readRows', 'getRows', 'fetchRows', 'sampleRows', 'readData', 'fetchData', 'getValues', 'dumpTable', 'customerData', 'rowData',
-      'xlsx', 'exceljs', 'csv-parse', 'sheet_to_json', 'mysql', 'mssql', 'tedious', 'mongodb', 'oracledb',
+      'readRows',
+      'getRows',
+      'fetchRows',
+      'sampleRows',
+      'readData',
+      'fetchData',
+      'getValues',
+      'dumpTable',
+      'customerData',
+      'rowData',
+      'xlsx',
+      'exceljs',
+      'csv-parse',
+      'sheet_to_json',
+      'mysql',
+      'mssql',
+      'tedious',
+      'mongodb',
+      'oracledb',
     ];
     for (const [file, src] of Object.entries(code)) {
       for (const forbidden of FORBIDDEN) {
-        expect({ file, forbidden, hit: src.includes(forbidden) }).toEqual({ file, forbidden, hit: false });
+        expect({ file, forbidden, hit: src.includes(forbidden) }).toEqual({
+          file,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
@@ -76,8 +114,22 @@ describe('Phase 3C — the Gateway control plane has no raw-data capability', ()
     for (const [file, src] of Object.entries(code)) {
       for (const line of src.split('\n')) {
         if (!/\bconsole\s*\./.test(line)) continue;
-        for (const banned of ['token', 'secret', 'code', 'nonce', 'publickey', 'password', 'private', 'req.headers']) {
-          expect({ file, line: line.trim(), banned, hit: line.toLowerCase().includes(banned) }).toEqual({
+        for (const banned of [
+          'token',
+          'secret',
+          'code',
+          'nonce',
+          'publickey',
+          'password',
+          'private',
+          'req.headers',
+        ]) {
+          expect({
+            file,
+            line: line.trim(),
+            banned,
+            hit: line.toLowerCase().includes(banned),
+          }).toEqual({
             file,
             line: line.trim(),
             banned,
@@ -91,12 +143,27 @@ describe('Phase 3C — the Gateway control plane has no raw-data capability', ()
   it('every audit annotation is metadata only (no code/nonce/token/public-key value)', () => {
     const service = codeOnly(readFileSync(join(MODULE_DIR, 'gateway.service.ts'), 'utf8'));
     // Extract each annotate({ ... }) argument block and check its field names.
-    const blocks = service.split('this.audit.annotate(').slice(1).map((chunk) => chunk.split('});')[0] ?? '');
+    const blocks = service
+      .split('this.audit.annotate(')
+      .slice(1)
+      .map((chunk) => chunk.split('});')[0] ?? '');
     expect(blocks.length).toBeGreaterThan(3);
     for (const block of blocks) {
       // Ban VALUE leakage — interpolated secret variables and hash/value field
       // names — not the descriptive words in a reason string.
-      for (const banned of ['${nonce}', '${code}', '${next}', '${sessionToken}', '${token}', 'publicKey', 'privateKey', 'codeHash', 'tokenHash', 'nonceHash', 'password']) {
+      for (const banned of [
+        '${nonce}',
+        '${code}',
+        '${next}',
+        '${sessionToken}',
+        '${token}',
+        'publicKey',
+        'privateKey',
+        'codeHash',
+        'tokenHash',
+        'nonceHash',
+        'password',
+      ]) {
         expect({ banned, hit: block.includes(banned) }).toEqual({ banned, hit: false });
       }
     }
@@ -104,7 +171,13 @@ describe('Phase 3C — the Gateway control plane has no raw-data capability', ()
 
   it('the module does not reach into SchemaSource (S4) or Tier-2', () => {
     for (const [file, src] of Object.entries(code)) {
-      for (const token of ['SchemaSource', 'readRows', 'fulfilment', 'Fulfilment', 'dpr_fulfilments']) {
+      for (const token of [
+        'SchemaSource',
+        'readRows',
+        'fulfilment',
+        'Fulfilment',
+        'dpr_fulfilments',
+      ]) {
         expect({ file, token, hit: src.includes(token) }).toEqual({ file, token, hit: false });
       }
     }

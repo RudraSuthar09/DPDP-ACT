@@ -20,9 +20,26 @@ function stateDir(): string {
   return mkdtempSync(path.join(tmpdir(), 'dpdp-revocation-test-'));
 }
 
-const READ: GatewaySourceConfig = { sourceId: 'src-read', kind: 'filesystem', roots: ['C:\\A'], access: 'read' };
-const WRITE: GatewaySourceConfig = { sourceId: 'root-write', kind: 'filesystem', roots: ['C:\\B'], access: 'write', storageRootId: 'root-write' };
-const BOTH: GatewaySourceConfig = { sourceId: 'src-both', kind: 'filesystem', roots: ['C:\\C'], access: 'both', storageRootId: 'root-both' };
+const READ: GatewaySourceConfig = {
+  sourceId: 'src-read',
+  kind: 'filesystem',
+  roots: ['C:\\A'],
+  access: 'read',
+};
+const WRITE: GatewaySourceConfig = {
+  sourceId: 'root-write',
+  kind: 'filesystem',
+  roots: ['C:\\B'],
+  access: 'write',
+  storageRootId: 'root-write',
+};
+const BOTH: GatewaySourceConfig = {
+  sourceId: 'src-both',
+  kind: 'filesystem',
+  roots: ['C:\\C'],
+  access: 'both',
+  storageRootId: 'root-both',
+};
 /** An entry an operator wrote by hand, long before any of this existed. */
 const LEGACY: GatewaySourceConfig = { sourceId: 'hand-configured', kind: 'csv', roots: ['C:\\D'] };
 
@@ -61,17 +78,20 @@ describe('applying revocations to the local source list', () => {
 
     const file2 = fileWith(BOTH);
     applyRevocations(file2, { sourceIds: ['src-both'], storageRootIds: [] }, null);
-    expect(loadSourceConfigFromFile(file2)[0]).toMatchObject({ access: 'write', storageRootId: 'root-both' });
+    expect(loadSourceConfigFromFile(file2)[0]).toMatchObject({
+      access: 'write',
+      storageRootId: 'root-both',
+    });
   });
 
   it('never touches an entry nobody revoked — including one an operator configured by hand', () => {
     const file = fileWith(READ, WRITE, BOTH, LEGACY);
     applyRevocations(file, { sourceIds: ['src-read'], storageRootIds: [] }, null);
-    expect(loadSourceConfigFromFile(file).map((s) => s.sourceId).sort()).toEqual([
-      'hand-configured',
-      'root-write',
-      'src-both',
-    ]);
+    expect(
+      loadSourceConfigFromFile(file)
+        .map((s) => s.sourceId)
+        .sort(),
+    ).toEqual(['hand-configured', 'root-write', 'src-both']);
   });
 
   it('is idempotent, and does not rewrite the file when there is nothing to do', () => {
@@ -96,7 +116,10 @@ describe('a revocation takes effect in the RUNNING process, not at the next rest
 
   it('a revoked folder stops being writable, and is no longer offered when claiming work', () => {
     const revoked = new RevokedFolders();
-    const registry = new StorageRegistry([{ storageRootId: 'root-write', rootPath: 'C:\\B' }], revoked);
+    const registry = new StorageRegistry(
+      [{ storageRootId: 'root-write', rootPath: 'C:\\B' }],
+      revoked,
+    );
     expect(registry.ids()).toEqual(['root-write']);
 
     revoked.add('root-write');
@@ -130,10 +153,18 @@ describe('fetching revocations from DPDP', () => {
   it('applies what DPDP reports', async () => {
     const file = fileWith(READ, LEGACY);
     const client = {
-      listFolderRevocations: jest.fn().mockResolvedValue({ revokedSourceIds: ['src-read'], revokedStorageRootIds: [] }),
+      listFolderRevocations: jest
+        .fn()
+        .mockResolvedValue({ revokedSourceIds: ['src-read'], revokedStorageRootIds: [] }),
     };
 
-    const res = await applyFolderRevocations({ sourcesFilePath: file, protector: null, client: client as never, deviceToken: 't', log });
+    const res = await applyFolderRevocations({
+      sourcesFilePath: file,
+      protector: null,
+      client: client as never,
+      deviceToken: 't',
+      log,
+    });
 
     expect(res.applied).toBe(1);
     expect(loadSourceConfigFromFile(file).map((s) => s.sourceId)).toEqual(['hand-configured']);
@@ -143,7 +174,13 @@ describe('fetching revocations from DPDP', () => {
     const file = fileWith(READ, WRITE);
     const client = { listFolderRevocations: jest.fn().mockRejectedValue(new Error('offline')) };
 
-    const res = await applyFolderRevocations({ sourcesFilePath: file, protector: null, client: client as never, deviceToken: 't', log });
+    const res = await applyFolderRevocations({
+      sourcesFilePath: file,
+      protector: null,
+      client: client as never,
+      deviceToken: 't',
+      log,
+    });
 
     expect(res.applied).toBe(0);
     expect(loadSourceConfigFromFile(file)).toHaveLength(2);
@@ -151,7 +188,13 @@ describe('fetching revocations from DPDP', () => {
 
   it('does nothing at all when this Gateway is not paired', async () => {
     const file = fileWith(READ);
-    const res = await applyFolderRevocations({ sourcesFilePath: file, protector: null, client: null, deviceToken: null, log });
+    const res = await applyFolderRevocations({
+      sourcesFilePath: file,
+      protector: null,
+      client: null,
+      deviceToken: null,
+      log,
+    });
     expect(res.applied).toBe(0);
     expect(loadSourceConfigFromFile(file)).toHaveLength(1);
   });

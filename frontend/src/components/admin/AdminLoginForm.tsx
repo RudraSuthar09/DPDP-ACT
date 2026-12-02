@@ -1,7 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { platformAdminFetch, PlatformAdminApiError, setPlatformAdminToken } from '../../lib/platform-admin-api';
+import {
+  platformAdminFetch,
+  PlatformAdminApiError,
+  setPlatformAdminToken,
+} from '../../lib/platform-admin-api';
 
 /**
  * Platform-admin sign-in (moved unchanged in behaviour from the original
@@ -35,17 +39,32 @@ export function AdminLoginForm({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+      }}
+    >
       <div className="panel" style={{ maxWidth: 420, width: '100%' }}>
         <h1 style={{ marginTop: 0 }}>DPDP Admin</h1>
         <p className="muted" style={{ fontSize: '0.9rem' }}>
-          Internal tool for DPDP platform administrators. Not linked from the customer app. Sign in with a
-          platform-admin credential.
+          Internal tool for DPDP platform administrators. Not linked from the customer app. Sign in
+          with a platform-admin credential.
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
             Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="username" />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoFocus
+              autoComplete="username"
+            />
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
             Password
@@ -62,7 +81,11 @@ export function AdminLoginForm({ onSignedIn }: { onSignedIn: () => void }) {
           </button>
         </form>
         {error && (
-          <p className="muted" role="alert" style={{ color: 'var(--color-danger, #b91c1c)', fontSize: '0.85rem' }}>
+          <p
+            className="muted"
+            role="alert"
+            style={{ color: 'var(--color-danger, #b91c1c)', fontSize: '0.85rem' }}
+          >
             {error}
           </p>
         )}

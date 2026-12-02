@@ -209,11 +209,14 @@ export default function InventoryEntryDetailPage() {
         </a>
       </p>
       <h1>{current.category}</h1>
-      <span className={`badge ${entry.status === 'active' ? 'success' : 'denied'}`}>{entry.status}</span>
+      <span className={`badge ${entry.status === 'active' ? 'success' : 'denied'}`}>
+        {entry.status}
+      </span>
 
       {entry.status === 'tombstoned' && (
         <div className="notice" style={{ marginTop: 12 }}>
-          Tombstoned{entry.tombstonedAt ? ` on ${new Date(entry.tombstonedAt).toLocaleString()}` : ''}
+          Tombstoned
+          {entry.tombstonedAt ? ` on ${new Date(entry.tombstonedAt).toLocaleString()}` : ''}
           {entry.tombstoneReason ? ` — ${entry.tombstoneReason}` : ''}. Never deleted, no longer
           editable.
         </div>
@@ -228,9 +231,9 @@ export default function InventoryEntryDetailPage() {
         <Field label="Storage location" value={current.storageLocation} />
         {(current.legacyPurpose || current.legacyRetentionPeriod) && (
           <p className="muted" style={{ fontSize: '0.8rem' }}>
-            Legacy purpose/retention recorded before this became a separate field: {current.legacyPurpose || '—'} /{' '}
-            {current.legacyRetentionPeriod || '—'}. See the Processing purposes panel below for the
-            current, versioned purposes.
+            Legacy purpose/retention recorded before this became a separate field:{' '}
+            {current.legacyPurpose || '—'} / {current.legacyRetentionPeriod || '—'}. See the
+            Processing purposes panel below for the current, versioned purposes.
           </p>
         )}
       </div>
@@ -251,7 +254,8 @@ export default function InventoryEntryDetailPage() {
             <span className="badge success">Classified: {entry.piiCategory}</span>{' '}
             {entry.piiConfidence && <PiiConfidenceBadge confidence={entry.piiConfidence} />}{' '}
             <span className="muted" style={{ fontSize: '0.8rem' }}>
-              accepted{entry.piiDecidedAt ? ` on ${new Date(entry.piiDecidedAt).toLocaleString()}` : ''}
+              accepted
+              {entry.piiDecidedAt ? ` on ${new Date(entry.piiDecidedAt).toLocaleString()}` : ''}
             </span>
           </p>
         )}

@@ -51,7 +51,8 @@ export interface OrganisationSummary {
  *   rejected          revoked without ever being approved
  *   revoked           revoked after approval
  */
-export type LicenseBucket = 'pending_approval' | 'approved' | 'active' | 'expired' | 'rejected' | 'revoked';
+export type LicenseBucket =
+  'pending_approval' | 'approved' | 'active' | 'expired' | 'rejected' | 'revoked';
 
 export function licenseBucket(l: LicenseView, now: Date = new Date()): LicenseBucket {
   if (l.status === 'revoked') return l.approvedAt ? 'revoked' : 'rejected';
@@ -80,33 +81,61 @@ export const BUCKET_BADGE: Record<LicenseBucket, string> = {
 };
 
 export const PLAN_LABEL: Record<string, string> = { saas: 'SaaS', enterprise: 'Enterprise' };
-export const DEPLOYMENT_LABEL: Record<string, string> = { hosted: 'Hosted', client_server: 'Client server' };
+export const DEPLOYMENT_LABEL: Record<string, string> = {
+  hosted: 'Hosted',
+  client_server: 'Client server',
+};
 
 export function fmtDate(iso: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 export function fmtDateTime(iso: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-export function approveLicense(tenantId: string, licenseId: string): Promise<unknown> {
-  return platformAdminFetch(`/platform-admin/organisations/${tenantId}/licenses/${licenseId}/approve`, { method: 'POST' });
-}
-
-export function rejectLicense(tenantId: string, licenseId: string, reason: string): Promise<unknown> {
-  return platformAdminFetch(`/platform-admin/organisations/${tenantId}/licenses/${licenseId}/reject`, {
-    method: 'POST',
-    body: { reason },
+  return new Date(iso).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
+export function approveLicense(tenantId: string, licenseId: string): Promise<unknown> {
+  return platformAdminFetch(
+    `/platform-admin/organisations/${tenantId}/licenses/${licenseId}/approve`,
+    { method: 'POST' },
+  );
+}
+
+export function rejectLicense(
+  tenantId: string,
+  licenseId: string,
+  reason: string,
+): Promise<unknown> {
+  return platformAdminFetch(
+    `/platform-admin/organisations/${tenantId}/licenses/${licenseId}/reject`,
+    {
+      method: 'POST',
+      body: { reason },
+    },
+  );
+}
+
 export async function fetchAllLicenses(): Promise<AdminLicenseView[]> {
-  return (await platformAdminFetch<{ licenses: AdminLicenseView[] }>('/platform-admin/licenses')).licenses;
+  return (await platformAdminFetch<{ licenses: AdminLicenseView[] }>('/platform-admin/licenses'))
+    .licenses;
 }
 
 export async function fetchOrganisations(): Promise<OrganisationSummary[]> {
-  return (await platformAdminFetch<{ organisations: OrganisationSummary[] }>('/platform-admin/organisations')).organisations;
+  return (
+    await platformAdminFetch<{ organisations: OrganisationSummary[] }>(
+      '/platform-admin/organisations',
+    )
+  ).organisations;
 }

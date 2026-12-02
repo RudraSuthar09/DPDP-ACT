@@ -45,7 +45,9 @@ export default function InventoryPage() {
       const res = await apiFetch<{ elements: RegisterListItem[] }>(`/inventory/register${query}`);
       setElements(res.elements);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load the Data Inventory register.');
+      setError(
+        err instanceof ApiError ? err.message : 'Failed to load the Data Inventory register.',
+      );
     } finally {
       setLoading(false);
     }
@@ -66,7 +68,11 @@ export default function InventoryPage() {
               <button type="button" onClick={() => router.push('/inventory/import')}>
                 Import CSV/Excel
               </button>
-              <button className="primary" type="button" onClick={() => router.push('/inventory/register')}>
+              <button
+                className="primary"
+                type="button"
+                onClick={() => router.push('/inventory/register')}
+              >
                 + Add data element
               </button>
             </>
@@ -109,7 +115,9 @@ export default function InventoryPage() {
               </div>
               <div className="entry-card-field">
                 <div className="field-label">Status</div>
-                <div className={`field-value ${el.status === 'active' ? 'status-active' : 'status-muted'}`}>
+                <div
+                  className={`field-value ${el.status === 'active' ? 'status-active' : 'status-muted'}`}
+                >
                   {el.status === 'active' ? 'Active' : 'Tombstoned'}
                 </div>
               </div>

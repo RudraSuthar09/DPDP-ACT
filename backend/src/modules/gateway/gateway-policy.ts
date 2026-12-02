@@ -15,7 +15,11 @@ import type { GatewayErrorCode } from '@dpdp/shared';
 
 export type PolicyResult = { ok: true } | { ok: false; code: GatewayErrorCode; reason: string };
 
-const fail = (code: GatewayErrorCode, reason: string): PolicyResult => ({ ok: false, code, reason });
+const fail = (code: GatewayErrorCode, reason: string): PolicyResult => ({
+  ok: false,
+  code,
+  reason,
+});
 const OK: PolicyResult = { ok: true };
 
 // --- enrolment code (one-time, expiring) -----------------------------------
@@ -29,7 +33,8 @@ export interface EnrollmentRow {
 export function evaluateEnrollmentCode(row: EnrollmentRow | null, now: Date): PolicyResult {
   if (!row) return fail('INVALID_TOKEN', 'enrolment code not found');
   if (row.consumed_at) return fail('INVALID_TOKEN', 'enrolment code already used');
-  if (now.getTime() > row.expires_at.getTime()) return fail('INVALID_TOKEN', 'enrolment code expired');
+  if (now.getTime() > row.expires_at.getTime())
+    return fail('INVALID_TOKEN', 'enrolment code expired');
   return OK;
 }
 
@@ -67,11 +72,15 @@ export function evaluatePairingRedemption(
   ctx: { tenantId: string; deviceId: string; sourceId: string; now: Date },
 ): PolicyResult {
   if (!row) return fail('INVALID_NONCE', 'pairing nonce not found');
-  if (row.tenant_id !== ctx.tenantId) return fail('TENANT_MISMATCH', 'pairing belongs to another tenant');
+  if (row.tenant_id !== ctx.tenantId)
+    return fail('TENANT_MISMATCH', 'pairing belongs to another tenant');
   if (row.consumed_at) return fail('INVALID_NONCE', 'pairing nonce already redeemed');
-  if (ctx.now.getTime() > row.expires_at.getTime()) return fail('INVALID_NONCE', 'pairing nonce expired');
-  if (row.device_id !== ctx.deviceId) return fail('DEVICE_MISMATCH', 'pairing bound to another device');
-  if (row.source_id !== ctx.sourceId) return fail('SOURCE_MISMATCH', 'pairing bound to another source');
+  if (ctx.now.getTime() > row.expires_at.getTime())
+    return fail('INVALID_NONCE', 'pairing nonce expired');
+  if (row.device_id !== ctx.deviceId)
+    return fail('DEVICE_MISMATCH', 'pairing bound to another device');
+  if (row.source_id !== ctx.sourceId)
+    return fail('SOURCE_MISMATCH', 'pairing bound to another source');
   return OK;
 }
 
@@ -96,10 +105,14 @@ export function evaluateSession(
   ctx: { tenantId: string; now: Date; deviceId?: string; sourceId?: string },
 ): PolicyResult {
   if (!row) return fail('INVALID_TOKEN', 'session not found');
-  if (row.tenant_id !== ctx.tenantId) return fail('TENANT_MISMATCH', 'session belongs to another tenant');
+  if (row.tenant_id !== ctx.tenantId)
+    return fail('TENANT_MISMATCH', 'session belongs to another tenant');
   if (row.revoked_at) return fail('AGENT_REVOKED', 'session revoked');
-  if (ctx.now.getTime() > row.expires_at.getTime()) return fail('SESSION_EXPIRED', 'session expired');
-  if (ctx.deviceId && row.device_id !== ctx.deviceId) return fail('DEVICE_MISMATCH', 'session bound to another device');
-  if (ctx.sourceId && row.source_id !== ctx.sourceId) return fail('SOURCE_MISMATCH', 'session bound to another source');
+  if (ctx.now.getTime() > row.expires_at.getTime())
+    return fail('SESSION_EXPIRED', 'session expired');
+  if (ctx.deviceId && row.device_id !== ctx.deviceId)
+    return fail('DEVICE_MISMATCH', 'session bound to another device');
+  if (ctx.sourceId && row.source_id !== ctx.sourceId)
+    return fail('SOURCE_MISMATCH', 'session bound to another source');
   return OK;
 }

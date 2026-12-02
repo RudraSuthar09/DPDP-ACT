@@ -25,7 +25,9 @@ describe('parseCaBundle', () => {
 
   it('rejects an empty or non-PEM file', () => {
     expect(() => parseCaBundle('', 'L')).toThrow(/no PEM certificates/);
-    expect(() => parseCaBundle('-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----', 'L')).toThrow(/could not be parsed/);
+    expect(() =>
+      parseCaBundle('-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----', 'L'),
+    ).toThrow(/could not be parsed/);
   });
 
   it('rejects an expired or not-yet-valid CA', () => {
@@ -45,11 +47,16 @@ describe('parseCaBundle', () => {
 
 describe('buildTrustedCaList', () => {
   it('returns undefined (Node default trust, untouched) when nothing is configured', () => {
-    expect(buildTrustedCaList({ extraCaCertificates: [], useWindowsCertificateStore: false })).toBeUndefined();
+    expect(
+      buildTrustedCaList({ extraCaCertificates: [], useWindowsCertificateStore: false }),
+    ).toBeUndefined();
   });
 
   it('ADDS extra CAs to the default list; never replaces it', () => {
-    const list = buildTrustedCaList({ extraCaCertificates: [CA], useWindowsCertificateStore: false })!;
+    const list = buildTrustedCaList({
+      extraCaCertificates: [CA],
+      useWindowsCertificateStore: false,
+    })!;
     expect(list).toContain(CA);
     expect(list.length).toBeGreaterThan(100); // the bundled Mozilla roots are still there
     for (const root of tls.rootCertificates.slice(0, 5)) expect(list).toContain(root);
@@ -57,13 +64,20 @@ describe('buildTrustedCaList', () => {
 
   it('adds the Windows store via tls.getCACertificates("system") (mocked source)', () => {
     const fake = jest.fn((type?: string) => (type === 'system' ? ['SYSTEM-CA'] : ['DEFAULT-CA']));
-    expect(buildTrustedCaList({ extraCaCertificates: ['EXTRA'], useWindowsCertificateStore: true }, fake)).toEqual(['DEFAULT-CA', 'SYSTEM-CA', 'EXTRA']);
+    expect(
+      buildTrustedCaList(
+        { extraCaCertificates: ['EXTRA'], useWindowsCertificateStore: true },
+        fake,
+      ),
+    ).toEqual(['DEFAULT-CA', 'SYSTEM-CA', 'EXTRA']);
     expect(fake).toHaveBeenCalledWith('default');
     expect(fake).toHaveBeenCalledWith('system');
   });
 
   it('the Windows store option fails loudly on a Node.js without getCACertificates', () => {
-    expect(() => buildTrustedCaList({ extraCaCertificates: [], useWindowsCertificateStore: true }, null)).toThrow(/22\.15/);
+    expect(() =>
+      buildTrustedCaList({ extraCaCertificates: [], useWindowsCertificateStore: true }, null),
+    ).toThrow(/22\.15/);
   });
 
   const winIt = process.platform === 'win32' ? it : it.skip;
@@ -74,7 +88,12 @@ describe('buildTrustedCaList', () => {
 });
 
 it('summarizeTlsTrust reports counts and booleans only', () => {
-  expect(summarizeTlsTrust({ extraCaCertificates: [CA], useWindowsCertificateStore: true }, { NODE_EXTRA_CA_CERTS: 'C:\\x.pem' })).toEqual({
+  expect(
+    summarizeTlsTrust(
+      { extraCaCertificates: [CA], useWindowsCertificateStore: true },
+      { NODE_EXTRA_CA_CERTS: 'C:\\x.pem' },
+    ),
+  ).toEqual({
     windowsCertificateStore: true,
     extraCaCertificates: 1,
     nodeExtraCaCerts: true,

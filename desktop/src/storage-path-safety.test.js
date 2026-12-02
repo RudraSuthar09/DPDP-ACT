@@ -23,7 +23,13 @@ check('rejects traversal / separators / empties', () => {
   }
 });
 check('accepts ordinary folder/customer names', () => {
-  for (const good of ['Customers', 'Rudra Suthar', 'Rahul Sharma (abc123)', 'value.txt', 'aadhaar-card.pdf']) {
+  for (const good of [
+    'Customers',
+    'Rudra Suthar',
+    'Rahul Sharma (abc123)',
+    'value.txt',
+    'aadhaar-card.pdf',
+  ]) {
     assert.strictEqual(isSafeSegment(good), true, `should accept ${good}`);
   }
 });
@@ -35,7 +41,12 @@ check('rejects bare relative names (the original bug)', () => {
   }
 });
 check('accepts POSIX / Windows / UNC absolute paths', () => {
-  for (const abs of ['/enterprise-storage', 'D:\\DPDP-Storage', 'D:/DPDP-Storage', '\\\\SERVER\\share']) {
+  for (const abs of [
+    '/enterprise-storage',
+    'D:\\DPDP-Storage',
+    'D:/DPDP-Storage',
+    '\\\\SERVER\\share',
+  ]) {
     assert.strictEqual(isAbsolutePath(abs), true, `should accept ${abs}`);
   }
 });
@@ -51,7 +62,10 @@ check('empty segments resolve to the root itself', () => {
   assert.strictEqual(resolveContained(root, []), root);
 });
 check('throws on a traversal segment', () => {
-  assert.throws(() => resolveContained(root, ['Customers', '..', '..', 'Windows']), /PATH_NOT_ALLOWED/);
+  assert.throws(
+    () => resolveContained(root, ['Customers', '..', '..', 'Windows']),
+    /PATH_NOT_ALLOWED/,
+  );
 });
 check('throws on a separator-bearing segment', () => {
   assert.throws(() => resolveContained(root, ['a/b']), /PATH_NOT_ALLOWED/);

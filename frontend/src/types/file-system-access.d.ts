@@ -47,7 +47,10 @@ interface FileSystemGetDirectoryOptions {
  *  files have kind:'file' and are filtered out at most call sites). */
 interface FileSystemDirectoryHandle extends FileSystemHandle {
   readonly kind: 'directory';
-  getDirectoryHandle(name: string, options?: FileSystemGetDirectoryOptions): Promise<FileSystemDirectoryHandle>;
+  getDirectoryHandle(
+    name: string,
+    options?: FileSystemGetDirectoryOptions,
+  ): Promise<FileSystemDirectoryHandle>;
   getFileHandle(name: string, options?: FileSystemGetFileOptions): Promise<FileSystemFileHandle>;
   values(): AsyncIterableIterator<FileSystemDirectoryHandle | FileSystemFileHandle>;
 }

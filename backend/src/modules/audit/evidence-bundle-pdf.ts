@@ -39,7 +39,12 @@ export function renderEvidenceBundlePdf(input: {
   const { report, entries } = input;
 
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true, layout: 'landscape' });
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: MARGIN,
+      bufferPages: true,
+      layout: 'landscape',
+    });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -56,7 +61,11 @@ export function renderEvidenceBundlePdf(input: {
     });
 
     doc.moveDown(0.2);
-    labelValue(doc, 'Chain status', report.intact ? 'INTACT — no tampering detected' : 'BROKEN — see problems below');
+    labelValue(
+      doc,
+      'Chain status',
+      report.intact ? 'INTACT — no tampering detected' : 'BROKEN — see problems below',
+    );
     labelValue(doc, 'Entries in this chain', String(report.entriesChecked));
     labelValue(doc, 'Entries in this export', String(entries.length));
     labelValue(doc, 'Head hash (most recent entry)', report.headHash ?? '(chain is empty)');
@@ -76,20 +85,28 @@ export function renderEvidenceBundlePdf(input: {
     }
     doc.moveDown(0.3);
     doc.fontSize(9).font('Helvetica-Bold').fillColor('#333').text('Entries by module:');
-    doc.fontSize(8.5).font('Helvetica').fillColor('#444').text(
-      [...byModule.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .map(([mod, count]) => `${mod} (${count})`)
-        .join('  ·  ') || 'none',
-      { width: CONTENT_WIDTH },
-    );
+    doc
+      .fontSize(8.5)
+      .font('Helvetica')
+      .fillColor('#444')
+      .text(
+        [...byModule.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([mod, count]) => `${mod} (${count})`)
+          .join('  ·  ') || 'none',
+        { width: CONTENT_WIDTH },
+      );
 
     doc.moveDown(0.6);
     drawRule(doc);
     doc.moveDown(0.4);
 
     if (entries.length === 0) {
-      doc.fontSize(10).font('Helvetica-Oblique').fillColor('#666').text('No audit entries exist for this organisation yet.');
+      doc
+        .fontSize(10)
+        .font('Helvetica-Oblique')
+        .fillColor('#666')
+        .text('No audit entries exist for this organisation yet.');
       drawPageNumbers(doc);
       doc.end();
       return;
@@ -99,7 +116,16 @@ export function renderEvidenceBundlePdf(input: {
     // hash are deliberately NOT columns — they are what "Verify chain" checks,
     // not what a reader scans a log by, and would not fit legibly regardless.
     const cols = [42, 96, 60, 130, 90, 100, 130, 94];
-    const headers = ['Seq', 'When', 'Outcome', 'Action', 'Actor', 'Target', 'Reason', 'Correlation'];
+    const headers = [
+      'Seq',
+      'When',
+      'Outcome',
+      'Action',
+      'Actor',
+      'Target',
+      'Reason',
+      'Correlation',
+    ];
 
     doc.fontSize(8.5).fillColor('#333').font('Helvetica-Bold');
     let x = MARGIN;
@@ -116,7 +142,9 @@ export function renderEvidenceBundlePdf(input: {
       ensureSpace(doc, 20);
       const y = doc.y;
       const actor = e.actorLabel ?? e.actorId ?? '—';
-      const target = e.targetType ? `${e.targetType}${e.targetId ? `/${e.targetId.slice(0, 8)}…` : ''}` : '—';
+      const target = e.targetType
+        ? `${e.targetType}${e.targetId ? `/${e.targetId.slice(0, 8)}…` : ''}`
+        : '—';
       const cells = [
         String(e.seq),
         new Date(e.occurredAt).toISOString().slice(0, 19).replace('T', ' '),
@@ -139,15 +167,19 @@ export function renderEvidenceBundlePdf(input: {
     doc.moveDown(1);
     drawRule(doc);
     doc.moveDown(0.3);
-    doc.fontSize(7.5).font('Helvetica-Oblique').fillColor('#666').text(
-      'Each row above is one entry in the hash-chained audit_log for this organisation, in the exact ' +
-        'order the chain links them. before/after state and the per-entry hash are omitted from this ' +
-        'table for legibility — request the underlying export or use the dashboard viewer (FR-AUD-04) ' +
-        'to inspect a specific entry in full.',
-      MARGIN,
-      doc.y,
-      { width: CONTENT_WIDTH },
-    );
+    doc
+      .fontSize(7.5)
+      .font('Helvetica-Oblique')
+      .fillColor('#666')
+      .text(
+        'Each row above is one entry in the hash-chained audit_log for this organisation, in the exact ' +
+          'order the chain links them. before/after state and the per-entry hash are omitted from this ' +
+          'table for legibility — request the underlying export or use the dashboard viewer (FR-AUD-04) ' +
+          'to inspect a specific entry in full.',
+        MARGIN,
+        doc.y,
+        { width: CONTENT_WIDTH },
+      );
 
     drawPageNumbers(doc);
     doc.end();

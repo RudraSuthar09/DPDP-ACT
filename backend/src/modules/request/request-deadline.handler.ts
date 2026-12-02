@@ -48,7 +48,9 @@ export class RequestDeadlineHandler implements DeadlineHandler {
       // Not ours. A deadline of the same kind scheduled by something else (the
       // Prompt 6 demo endpoint still does exactly this) is not an error — it
       // simply has no ladder behind it.
-      this.logger.debug(`Deadline ${context.workflowId} has no request timer; nothing to escalate.`);
+      this.logger.debug(
+        `Deadline ${context.workflowId} has no request timer; nothing to escalate.`,
+      );
       return;
     }
 

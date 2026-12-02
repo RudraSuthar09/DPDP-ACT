@@ -52,7 +52,15 @@ function fakes() {
     findEnrollment: async (id: string) => {
       const e = enrollments.get(id);
       return e
-        ? { id: e.id, tenant_id: TENANT, created_by: ACTOR, code_hash: 'x', code_prefix: 'y', expires_at: new Date(Date.now() + 600_000), consumed_at: e.consumed ? new Date() : null }
+        ? {
+            id: e.id,
+            tenant_id: TENANT,
+            created_by: ACTOR,
+            code_hash: 'x',
+            code_prefix: 'y',
+            expires_at: new Date(Date.now() + 600_000),
+            consumed_at: e.consumed ? new Date() : null,
+          }
         : null;
     },
     consumeEnrollment: async (id: string) => {
@@ -64,7 +72,13 @@ function fakes() {
     findActiveDevice: async () => devices.find((d) => d.status === 'active') ?? null,
     findDevice: async (id: string) => devices.find((d) => d.id === id) ?? null,
     listDevices: async () => devices.filter((d) => d.status !== 'removed'),
-    createDevice: async (i: { publicKey: string; deviceRef: string | null; platform: string; agentVersion: string; displayName: string }) => {
+    createDevice: async (i: {
+      publicKey: string;
+      deviceRef: string | null;
+      platform: string;
+      agentVersion: string;
+      displayName: string;
+    }) => {
       const row: DeviceRow = {
         id: randomUUID(),
         tenant_id: TENANT,
@@ -114,10 +128,14 @@ function fakes() {
 
   const svc = new GatewayService(
     repo as never,
-    { getOrThrow: () => ({ tenantId: TENANT, userId: ACTOR, role: 'owner', correlationId: 'c' }) } as never,
+    {
+      getOrThrow: () => ({ tenantId: TENANT, userId: ACTOR, role: 'owner', correlationId: 'c' }),
+    } as never,
     { annotate: (a: unknown) => audit.push(a) } as never,
     // tokens: the real minting is covered by gateway-token.spec.ts.
-    { mintGatewayDeviceToken: () => ({ token: 'header.payload.signature', expiresIn: 3600 }) } as never,
+    {
+      mintGatewayDeviceToken: () => ({ token: 'header.payload.signature', expiresIn: 3600 }),
+    } as never,
     { get: async () => ({ id: 'src' }) } as never,
     { touchHeartbeat: async () => undefined, getById: async () => null } as never,
     { assertCapability: async () => undefined } as never,
@@ -214,7 +232,13 @@ describe('re-pairing does not disturb the folders a workspace authorized', () =>
       {
         list: async () => sources,
         create: async (i: { name: string; sourceKind: string }) => {
-          const row = { id: randomUUID(), name: i.name, sourceKind: i.sourceKind, dataAccessMode: 'metadata_only', status: 'active' } as DataSource;
+          const row = {
+            id: randomUUID(),
+            name: i.name,
+            sourceKind: i.sourceKind,
+            dataAccessMode: 'metadata_only',
+            status: 'active',
+          } as DataSource;
           sources.push(row);
           return row;
         },
@@ -226,8 +250,18 @@ describe('re-pairing does not disturb the folders a workspace authorized', () =>
       } as never,
       {
         listRoots: async () => roots,
-        createRoot: async (i: { name: string; provider: string; gatewayDeviceId: string | null }) => {
-          const row = { id: randomUUID(), name: i.name, provider: i.provider, gatewayDeviceId: i.gatewayDeviceId, status: 'active' } as StorageRoot;
+        createRoot: async (i: {
+          name: string;
+          provider: string;
+          gatewayDeviceId: string | null;
+        }) => {
+          const row = {
+            id: randomUUID(),
+            name: i.name,
+            provider: i.provider,
+            gatewayDeviceId: i.gatewayDeviceId,
+            status: 'active',
+          } as StorageRoot;
           roots.push(row);
           return row;
         },
@@ -257,7 +291,9 @@ describe('re-pairing does not disturb the folders a workspace authorized', () =>
     expect(roots[0]!.gatewayDeviceId).toBe('device-old');
 
     current = 'device-new';
-    await expect(svc.authorize(current, { label: 'Consent copies', access: 'write' })).rejects.toThrow(/different Gateway or provider/);
+    await expect(
+      svc.authorize(current, { label: 'Consent copies', access: 'write' }),
+    ).rejects.toThrow(/different Gateway or provider/);
     // The destination still belongs to the old device until a human decides.
     expect(roots[0]!.gatewayDeviceId).toBe('device-old');
     expect(roots).toHaveLength(1);

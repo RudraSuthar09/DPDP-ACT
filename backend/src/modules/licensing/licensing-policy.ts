@@ -49,8 +49,10 @@ export function evaluateLicenseForActivation(
   if (!license) return fail('license key not recognised');
   if (!license.approved_at) return fail('license is awaiting platform approval');
   if (license.status === 'revoked') return fail('license has been revoked');
-  if (license.expires_at && license.expires_at.getTime() <= now.getTime()) return fail('license has expired');
-  if (license.status !== 'pending' && license.status !== 'active') return fail('license is not currently valid');
+  if (license.expires_at && license.expires_at.getTime() <= now.getTime())
+    return fail('license has expired');
+  if (license.status !== 'pending' && license.status !== 'active')
+    return fail('license is not currently valid');
   if (license.plan !== requested.plan || license.deployment_type !== requested.deploymentType) {
     return fail(
       `license entitles ${license.plan}/${license.deployment_type}, not the requested ${requested.plan}/${requested.deploymentType}`,

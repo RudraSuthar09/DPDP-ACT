@@ -17,34 +17,53 @@ function check(name, fn) {
 
 const agentConfigPathsJs = path.resolve(__dirname, '..', '..', 'agent', 'dist', 'config-paths.js');
 if (!fs.existsSync(agentConfigPathsJs)) {
-  console.error(`FAIL: ${agentConfigPathsJs} not found -- run "pnpm --filter @dpdp/agent build" first.`);
+  console.error(
+    `FAIL: ${agentConfigPathsJs} not found -- run "pnpm --filter @dpdp/agent build" first.`,
+  );
   process.exit(1);
 }
 const { defaultConfigDir } = require(agentConfigPathsJs);
 
 check("the wizard's config path equals the agent's real defaultConfigDir() + config.json", () => {
   const env = { ProgramData: 'D:\\PD' };
-  assert.strictEqual(defaultConfigFilePath(env), path.join(defaultConfigDir('win32', env), 'config.json'));
+  assert.strictEqual(
+    defaultConfigFilePath(env),
+    path.join(defaultConfigDir('win32', env), 'config.json'),
+  );
 });
 
 check('both fall back to C:\\ProgramData identically when %ProgramData% is unset', () => {
-  assert.strictEqual(defaultConfigFilePath({}), path.join(defaultConfigDir('win32', {}), 'config.json'));
+  assert.strictEqual(
+    defaultConfigFilePath({}),
+    path.join(defaultConfigDir('win32', {}), 'config.json'),
+  );
 });
 
-check('installed layout: the helper is taken from {app}, derived from electron.exe\'s own location', () => {
-  const layout = resolveInstallLayout('C:\\Program Files\\DPDP Gateway\\gateway-app\\electron\\electron.exe');
-  assert.deepStrictEqual(layout, {
-    installed: true,
-    installRoot: 'C:\\Program Files\\DPDP Gateway',
-    helperPath: 'C:\\Program Files\\DPDP Gateway\\elevated-helper.ps1',
-  });
-});
+check(
+  "installed layout: the helper is taken from {app}, derived from electron.exe's own location",
+  () => {
+    const layout = resolveInstallLayout(
+      'C:\\Program Files\\DPDP Gateway\\gateway-app\\electron\\electron.exe',
+    );
+    assert.deepStrictEqual(layout, {
+      installed: true,
+      installRoot: 'C:\\Program Files\\DPDP Gateway',
+      helperPath: 'C:\\Program Files\\DPDP Gateway\\elevated-helper.ps1',
+    });
+  },
+);
 
 check('any other location is treated as a development checkout, never as an install root', () => {
-  const layout = resolveInstallLayout('C:\\Users\\u\\Downloads\\electron.exe', 'E:\\repo\\gateway-app\\src');
+  const layout = resolveInstallLayout(
+    'C:\\Users\\u\\Downloads\\electron.exe',
+    'E:\\repo\\gateway-app\\src',
+  );
   assert.strictEqual(layout.installed, false);
   assert.strictEqual(layout.installRoot, null);
-  assert.strictEqual(layout.helperPath, path.resolve('E:\\repo\\gateway-installer\\service\\elevated-helper.ps1'));
+  assert.strictEqual(
+    layout.helperPath,
+    path.resolve('E:\\repo\\gateway-installer\\service\\elevated-helper.ps1'),
+  );
 });
 
 console.log(`\n${passed} passed`);

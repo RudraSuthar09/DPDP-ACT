@@ -25,7 +25,10 @@ function freePort(): Promise<number> {
   });
 }
 
-function get(port: number, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
+function get(
+  port: number,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path: '/health', headers }, (res) => {
       let body = '';
@@ -57,19 +60,33 @@ describeBuilt('agent startup, end to end (real process, real DPAPI on Windows)',
   let port: number;
 
   beforeAll(async () => {
-    expect(statSync(AGENT).mtimeMs).toBeGreaterThanOrEqual(statSync(path.join(__dirname, 'index.ts')).mtimeMs);
+    expect(statSync(AGENT).mtimeMs).toBeGreaterThanOrEqual(
+      statSync(path.join(__dirname, 'index.ts')).mtimeMs,
+    );
 
     stateDir = mkdtempSync(path.join(tmpdir(), 'dpdp-e2e-'));
     writeFileSync(
       path.join(stateDir, 'sources.json'),
-      JSON.stringify([{ sourceId: 'legacy-db', kind: 'mysql', connection: { host: 'h', port: 3306, user: 'u', password: 'LEGACY-PW', database: 'd' } }]),
+      JSON.stringify([
+        {
+          sourceId: 'legacy-db',
+          kind: 'mysql',
+          connection: { host: 'h', port: 3306, user: 'u', password: 'LEGACY-PW', database: 'd' },
+        },
+      ]),
     );
     writeFileSync(
       path.join(stateDir, 'pending-sources.json'),
       JSON.stringify({
         format: 'dpdp-gateway-pending-sources',
         version: 1,
-        upserts: [{ sourceId: 'new-db', kind: 'postgresql', connection: { host: 'h', port: 5432, user: 'u', password: 'QUEUED-PW', database: 'd' } }],
+        upserts: [
+          {
+            sourceId: 'new-db',
+            kind: 'postgresql',
+            connection: { host: 'h', port: 5432, user: 'u', password: 'QUEUED-PW', database: 'd' },
+          },
+        ],
       }),
     );
 
@@ -121,7 +138,11 @@ describeBuilt('agent startup, end to end (real process, real DPAPI on Windows)',
   it('serves local status to the local non-browser caller: kinds and counts only, no source IDs', async () => {
     const r = await get(port);
     const gw = JSON.parse(r.body).gateway;
-    expect(gw).toMatchObject({ sourcesConfigured: 2, sourceKinds: { mysql: 1, postgresql: 1 }, sourcesError: null });
+    expect(gw).toMatchObject({
+      sourcesConfigured: 2,
+      sourceKinds: { mysql: 1, postgresql: 1 },
+      sourcesError: null,
+    });
     expect(gw.credentialProtection).toBe(process.platform === 'win32' ? 'dpapi' : 'none');
     expect(r.body).not.toContain('legacy-db');
     expect(r.body).not.toContain('new-db');
@@ -139,7 +160,12 @@ describeBuilt('agent startup, end to end (real process, real DPAPI on Windows)',
 
   it('a second instance against the same state directory refuses to start', async () => {
     const second = spawn(process.execPath, [AGENT], {
-      env: { ...process.env, GATEWAY_STATE_DIR: stateDir, GATEWAY_CONFIG_PATH: path.join(stateDir, 'no-config.json'), GATEWAY_BIND_PORT: String(await freePort()) },
+      env: {
+        ...process.env,
+        GATEWAY_STATE_DIR: stateDir,
+        GATEWAY_CONFIG_PATH: path.join(stateDir, 'no-config.json'),
+        GATEWAY_BIND_PORT: String(await freePort()),
+      },
     });
     let out = '';
     second.stdout?.on('data', (c) => (out += c));

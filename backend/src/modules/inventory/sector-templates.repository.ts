@@ -11,11 +11,7 @@ import type { LegalBasis } from './entry-purposes.repository';
  */
 
 export type SectorTemplateSector =
-  | 'healthcare'
-  | 'retail'
-  | 'edtech'
-  | 'fintech'
-  | 'ca_tax_practice';
+  'healthcare' | 'retail' | 'edtech' | 'fintech' | 'ca_tax_practice';
 
 export interface SectorTemplateRow {
   id: string;

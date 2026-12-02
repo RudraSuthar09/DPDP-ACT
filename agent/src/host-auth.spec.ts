@@ -42,7 +42,10 @@ describe('evaluateHost — DNS-rebinding defense', () => {
   });
 
   it('denies an attacker hostname that merely RESOLVES to 127.0.0.1 (the rebinding case)', () => {
-    expect(evaluateHost('rebind.attacker.example:7071', LOOPBACK_CFG)).toEqual({ allowed: false, loopback: false });
+    expect(evaluateHost('rebind.attacker.example:7071', LOOPBACK_CFG)).toEqual({
+      allowed: false,
+      loopback: false,
+    });
     expect(evaluateHost('localhost.attacker.example', LOOPBACK_CFG).allowed).toBe(false);
     expect(evaluateHost('127.0.0.1.nip.io', LOOPBACK_CFG).allowed).toBe(false);
   });
@@ -52,11 +55,18 @@ describe('evaluateHost — DNS-rebinding defense', () => {
   });
 
   it('allows the configured non-loopback bind host, but marks it non-loopback', () => {
-    expect(evaluateHost('192.168.1.50:7071', { bindHost: '192.168.1.50', allowedHosts: [] })).toEqual({ allowed: true, loopback: false });
+    expect(
+      evaluateHost('192.168.1.50:7071', { bindHost: '192.168.1.50', allowedHosts: [] }),
+    ).toEqual({ allowed: true, loopback: false });
   });
 
   it('allows an admin-allowlisted DNS name (GATEWAY_ALLOWED_HOSTS), non-loopback', () => {
-    expect(evaluateHost('gateway.corp.local:7071', { bindHost: '0.0.0.0', allowedHosts: ['gateway.corp.local'] })).toEqual({
+    expect(
+      evaluateHost('gateway.corp.local:7071', {
+        bindHost: '0.0.0.0',
+        allowedHosts: ['gateway.corp.local'],
+      }),
+    ).toEqual({
       allowed: true,
       loopback: false,
     });

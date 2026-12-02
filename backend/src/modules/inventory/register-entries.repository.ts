@@ -139,7 +139,10 @@ export class RegisterEntriesRepository {
               ORDER BY e.id, v.version_number DESC
            ) latest`,
       );
-      return { elements: Number(rows[0]?.elements ?? 0), categories: Number(rows[0]?.categories ?? 0) };
+      return {
+        elements: Number(rows[0]?.elements ?? 0),
+        categories: Number(rows[0]?.categories ?? 0),
+      };
     });
   }
 
@@ -210,10 +213,9 @@ export class RegisterEntriesRepository {
         [entryId, nextNumber, fields.category, fields.description, fields.storageLocation, actorId],
       );
 
-      await client.query(
-        `UPDATE inventory_register_entries SET updated_at = now() WHERE id = $1`,
-        [entryId],
-      );
+      await client.query(`UPDATE inventory_register_entries SET updated_at = now() WHERE id = $1`, [
+        entryId,
+      ]);
 
       return { previous, next: nextRows[0]! };
     });
@@ -251,7 +253,12 @@ export class RegisterEntriesRepository {
    */
   setPiiDecision(
     entryId: string,
-    input: { category: string; confidence: PiiConfidence; decision: 'accepted' | 'rejected'; reason: string | null },
+    input: {
+      category: string;
+      confidence: PiiConfidence;
+      decision: 'accepted' | 'rejected';
+      reason: string | null;
+    },
     actorId: string | null,
   ): Promise<{ previous: RegisterEntryRow; next: RegisterEntryRow } | null> {
     return this.db.withTenant(async (client) => {

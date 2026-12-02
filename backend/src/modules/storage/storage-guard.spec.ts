@@ -62,7 +62,9 @@ const FORBIDDEN_ROUTE_FRAGMENTS = ['/upload', '/download', '/content', '/file', 
 function moduleSourceFiles(): string[] {
   return readdirSync(MODULE_DIR)
     .map((name) => join(MODULE_DIR, name))
-    .filter((full) => statSync(full).isFile() && full.endsWith('.ts') && !full.endsWith('.spec.ts'));
+    .filter(
+      (full) => statSync(full).isFile() && full.endsWith('.ts') && !full.endsWith('.spec.ts'),
+    );
 }
 
 /** Strip comments before scanning, so the guard checks the CODE, not the
@@ -78,19 +80,27 @@ describe('Storage & Folder Mapping — configuration only; no automatic guessing
     expect(files.length).toBeGreaterThanOrEqual(4); // repo, service, dto, controller
   });
 
-  it.each(FORBIDDEN_CONTENT_IDENTIFIERS)('no CODE in the storage module names "%s"', (identifier) => {
-    const offenders = files.filter((f) => codeOnly(readFileSync(f, 'utf8')).includes(identifier));
-    expect(offenders).toEqual([]);
-  });
+  it.each(FORBIDDEN_CONTENT_IDENTIFIERS)(
+    'no CODE in the storage module names "%s"',
+    (identifier) => {
+      const offenders = files.filter((f) => codeOnly(readFileSync(f, 'utf8')).includes(identifier));
+      expect(offenders).toEqual([]);
+    },
+  );
 
-  it.each(FORBIDDEN_GUESSING_IDENTIFIERS)('no CODE in the storage module names "%s"', (identifier) => {
-    const offenders = files.filter((f) => codeOnly(readFileSync(f, 'utf8')).includes(identifier));
-    expect(offenders).toEqual([]);
-  });
+  it.each(FORBIDDEN_GUESSING_IDENTIFIERS)(
+    'no CODE in the storage module names "%s"',
+    (identifier) => {
+      const offenders = files.filter((f) => codeOnly(readFileSync(f, 'utf8')).includes(identifier));
+      expect(offenders).toEqual([]);
+    },
+  );
 
   it('the controller declares NO file/document route', () => {
     const controller = readFileSync(join(MODULE_DIR, 'storage.controller.ts'), 'utf8');
-    const routeLiterals = Array.from(controller.matchAll(/@(?:Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g)).map((m) => m[1] ?? '');
+    const routeLiterals = Array.from(
+      controller.matchAll(/@(?:Get|Post|Put|Patch|Delete)\(\s*'([^']*)'/g),
+    ).map((m) => m[1] ?? '');
     for (const route of routeLiterals) {
       for (const frag of FORBIDDEN_ROUTE_FRAGMENTS) {
         expect(route.includes(frag)).toBe(false);
@@ -99,7 +109,9 @@ describe('Storage & Folder Mapping — configuration only; no automatic guessing
   });
 
   it('the service exposes exactly the configuration operations, nothing else', () => {
-    const methodNames = Object.getOwnPropertyNames(StorageService.prototype).filter((n) => n !== 'constructor');
+    const methodNames = Object.getOwnPropertyNames(StorageService.prototype).filter(
+      (n) => n !== 'constructor',
+    );
     expect(methodNames.sort()).toEqual([
       'createFolder',
       'createRoot',
@@ -129,7 +141,9 @@ describe('Storage & Folder Mapping — configuration only; no automatic guessing
   });
 
   it('the repository exposes exactly the configuration operations, nothing else', () => {
-    const methodNames = Object.getOwnPropertyNames(StorageRepository.prototype).filter((n) => n !== 'constructor');
+    const methodNames = Object.getOwnPropertyNames(StorageRepository.prototype).filter(
+      (n) => n !== 'constructor',
+    );
     expect(methodNames.sort()).toEqual([
       'createFolder',
       'createRoot',
@@ -151,13 +165,23 @@ describe('Storage & Folder Mapping — configuration only; no automatic guessing
   });
 
   it('the storage-gateway control plane exposes exactly pairing + redeem, nothing else', () => {
-    const methodNames = Object.getOwnPropertyNames(StorageGatewayService.prototype).filter((n) => n !== 'constructor');
+    const methodNames = Object.getOwnPropertyNames(StorageGatewayService.prototype).filter(
+      (n) => n !== 'constructor',
+    );
     expect(methodNames.sort()).toEqual(['createPairing', 'redeemPairing']);
   });
 
   it('the storage-gateway repository moves ids/hashes/metadata only, nothing else', () => {
-    const methodNames = Object.getOwnPropertyNames(StorageGatewayRepository.prototype).filter((n) => n !== 'constructor');
-    expect(methodNames.sort()).toEqual(['consumePairing', 'createPairing', 'createSession', 'findPairingByHash', 'findSessionByHash']);
+    const methodNames = Object.getOwnPropertyNames(StorageGatewayRepository.prototype).filter(
+      (n) => n !== 'constructor',
+    );
+    expect(methodNames.sort()).toEqual([
+      'consumePairing',
+      'createPairing',
+      'createSession',
+      'findPairingByHash',
+      'findSessionByHash',
+    ]);
   });
 
   it('the storage-gateway tables store hashes only — never a raw nonce/token column', () => {
@@ -171,7 +195,7 @@ describe('Storage & Folder Mapping — configuration only; no automatic guessing
     expect(migration).not.toMatch(/\braw_token\b/);
   });
 
-  it('storage_mappings has no foreign key into another module\'s table (polymorphic by design, R2)', () => {
+  it("storage_mappings has no foreign key into another module's table (polymorphic by design, R2)", () => {
     const migration = readFileSync(
       join(MODULE_DIR, '..', '..', '..', 'migrations', '1737004100000_storage-configuration.sql'),
       'utf8',

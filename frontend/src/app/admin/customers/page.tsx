@@ -33,7 +33,9 @@ export default function AdminCustomersPage() {
       setLicenses(l);
       setError(null);
     } catch (err) {
-      setError(err instanceof PlatformAdminApiError ? err.message : 'Could not load organisations.');
+      setError(
+        err instanceof PlatformAdminApiError ? err.message : 'Could not load organisations.',
+      );
     }
   }, []);
 
@@ -63,8 +65,8 @@ export default function AdminCustomersPage() {
     <div>
       <h1>Customers</h1>
       <p className="muted" style={{ marginTop: 0 }}>
-        Customer organisations and their licences. Plan and deployment shown here are the organisation&apos;s
-        defaults; an active licence is what actually sets entitlements.
+        Customer organisations and their licences. Plan and deployment shown here are the
+        organisation&apos;s defaults; an active licence is what actually sets entitlements.
       </p>
       {error && (
         <p role="alert" style={{ color: 'var(--color-danger, #b91c1c)' }}>
@@ -110,8 +112,16 @@ export default function AdminCustomersPage() {
                           {s ? (
                             <>
                               {s.total} total
-                              {s.pending > 0 && <span className="badge info" style={{ marginLeft: 6 }}>{s.pending} pending</span>}
-                              {s.active > 0 && <span className="badge success" style={{ marginLeft: 6 }}>{s.active} active</span>}
+                              {s.pending > 0 && (
+                                <span className="badge info" style={{ marginLeft: 6 }}>
+                                  {s.pending} pending
+                                </span>
+                              )}
+                              {s.active > 0 && (
+                                <span className="badge success" style={{ marginLeft: 6 }}>
+                                  {s.active} active
+                                </span>
+                              )}
                             </>
                           ) : (
                             <span className="muted">none</span>
@@ -127,7 +137,11 @@ export default function AdminCustomersPage() {
                   })}
                 </tbody>
               </table>
-              {filtered.length === 0 && <p className="muted" style={{ fontSize: '0.85rem' }}>No matching organisations.</p>}
+              {filtered.length === 0 && (
+                <p className="muted" style={{ fontSize: '0.85rem' }}>
+                  No matching organisations.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -135,13 +149,22 @@ export default function AdminCustomersPage() {
 
       {selected && (
         <>
-          <button className="link-button" onClick={() => setSelected(null)} style={{ marginTop: 4 }}>
+          <button
+            className="link-button"
+            onClick={() => setSelected(null)}
+            style={{ marginTop: 4 }}
+          >
             ← Back to customers
           </button>
           <p className="muted" style={{ marginBottom: 0 }}>
-            {selected.name} · {selected.ownerEmail ?? 'no owner email'} · created {fmtDate(selected.createdAt)}
+            {selected.name} · {selected.ownerEmail ?? 'no owner email'} · created{' '}
+            {fmtDate(selected.createdAt)}
           </p>
-          <PlatformAdminLicensePanel tenantId={selected.id} tenantName={selected.name} onChanged={load} />
+          <PlatformAdminLicensePanel
+            tenantId={selected.id}
+            tenantName={selected.name}
+            onChanged={load}
+          />
         </>
       )}
     </div>

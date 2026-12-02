@@ -47,7 +47,11 @@ export type StorageStatus = 'active' | 'tombstoned';
  *  field's own primary key (consent_form_customer_fields.id) — never a
  *  whole-template mapping; each field configures its own folder
  *  independently, and one field's choice never becomes another's. */
-export const STORAGE_MODULE_KEYS = ['consent_form', 'data_principal', 'consent_form_field'] as const;
+export const STORAGE_MODULE_KEYS = [
+  'consent_form',
+  'data_principal',
+  'consent_form_field',
+] as const;
 export type StorageModuleKey = (typeof STORAGE_MODULE_KEYS)[number];
 
 export type StorageMappingStatus = 'active' | 'inactive';

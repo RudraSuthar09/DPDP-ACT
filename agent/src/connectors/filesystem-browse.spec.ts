@@ -3,7 +3,15 @@
  * plane, against REAL temporary folders. One level at a time, opaque handles,
  * no paths in or out, containment re-checked on every call.
  */
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FilesystemConnector } from './filesystem-connector';
@@ -107,14 +115,20 @@ describe('FilesystemConnector.browse', () => {
 describe('/source/browse through the data plane (session-bound, like discover)', () => {
   let root: string;
   let dp: DataPlane;
-  const control: ControlPlaneClient = { redeemPairing: async () => ({ sessionToken: 'SESSION', expiresAt: FUTURE }) };
+  const control: ControlPlaneClient = {
+    redeemPairing: async () => ({ sessionToken: 'SESSION', expiresAt: FUTURE }),
+  };
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'dpdp-browse-dp-'));
     writeFileSync(join(root, 'a.csv'), 'A\n1\n');
     dp = new DataPlane(
       new ConnectorRegistry([
         { sourceId: 'folder1', kind: 'filesystem', roots: [root] },
-        { sourceId: 'db1', kind: 'postgresql', connection: { host: 'h', port: 1, user: 'u', password: 'p', database: 'd' } },
+        {
+          sourceId: 'db1',
+          kind: 'postgresql',
+          connection: { host: 'h', port: 1, user: 'u', password: 'p', database: 'd' },
+        },
       ]),
       new SessionStore(),
       { tenantId: 'T', deviceId: 'D' },
@@ -124,35 +138,75 @@ describe('/source/browse through the data plane (session-bound, like discover)',
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   const establish = async (sourceId: string) =>
-    ((await handleDataPlaneRequest(dp, { method: 'POST', path: '/session/establish', sessionToken: undefined, body: { sourceId, nonce: 'n' } })).json as {
-      sessionToken: string;
-    }).sessionToken;
+    (
+      (
+        await handleDataPlaneRequest(dp, {
+          method: 'POST',
+          path: '/session/establish',
+          sessionToken: undefined,
+          body: { sourceId, nonce: 'n' },
+        })
+      ).json as {
+        sessionToken: string;
+      }
+    ).sessionToken;
 
   it('lists the authorized folder with a valid session', async () => {
     const token = await establish('folder1');
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/browse', sessionToken: token, body: { sourceId: 'folder1' } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/browse',
+      sessionToken: token,
+      body: { sourceId: 'folder1' },
+    });
     expect(r.status).toBe(200);
-    expect((r.json as { entries: { label: string }[] }).entries.map((e) => e.label)).toEqual(['a.csv']);
+    expect((r.json as { entries: { label: string }[] }).entries.map((e) => e.label)).toEqual([
+      'a.csv',
+    ]);
   });
 
   it('requires a session, bound to the same source', async () => {
-    expect((await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/browse', sessionToken: undefined, body: { sourceId: 'folder1' } })).status).toBe(401);
+    expect(
+      (
+        await handleDataPlaneRequest(dp, {
+          method: 'POST',
+          path: '/source/browse',
+          sessionToken: undefined,
+          body: { sourceId: 'folder1' },
+        })
+      ).status,
+    ).toBe(401);
     const token = await establish('folder1');
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/browse', sessionToken: token, body: { sourceId: 'db1' } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/browse',
+      sessionToken: token,
+      body: { sourceId: 'db1' },
+    });
     expect(r).toMatchObject({ status: 403, json: { error: 'SOURCE_MISMATCH' } });
   });
 
   it('a path, a non-string, or an overlong value is never accepted as a folder handle', async () => {
     const token = await establish('folder1');
     for (const folder of ['C:\\Windows', '../..', 123, 'x'.repeat(200)]) {
-      const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/browse', sessionToken: token, body: { sourceId: 'folder1', folder } });
+      const r = await handleDataPlaneRequest(dp, {
+        method: 'POST',
+        path: '/source/browse',
+        sessionToken: token,
+        body: { sourceId: 'folder1', folder },
+      });
       expect([400, 404]).toContain(r.status);
     }
   });
 
   it('database sources have no folders: UNSUPPORTED_SOURCE', async () => {
     const token = await establish('db1');
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/browse', sessionToken: token, body: { sourceId: 'db1' } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/browse',
+      sessionToken: token,
+      body: { sourceId: 'db1' },
+    });
     expect(r).toMatchObject({ status: 404, json: { error: 'UNSUPPORTED_SOURCE' } });
   });
 });
@@ -161,7 +215,15 @@ describe('GUARD: nothing on the Gateway can delete or move a customer file', () 
   it('the filesystem connector and its path-safety module contain no delete/rename call', () => {
     for (const f of ['filesystem-connector.ts', 'path-safety.ts']) {
       const src = readFileSync(join(__dirname, f), 'utf8');
-      for (const banned of ['unlink', 'rmSync', 'rmdir', 'renameSync', 'rename(', 'truncateSync', 'ftruncate']) {
+      for (const banned of [
+        'unlink',
+        'rmSync',
+        'rmdir',
+        'renameSync',
+        'rename(',
+        'truncateSync',
+        'ftruncate',
+      ]) {
         expect({ f, banned, hit: src.includes(banned) }).toEqual({ f, banned, hit: false });
       }
     }

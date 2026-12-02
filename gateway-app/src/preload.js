@@ -32,7 +32,8 @@ contextBridge.exposeInMainWorld('gateway', {
    *  Triggers ONE UAC prompt. No ids are supplied or returned here — the
    *  service obtains them from DPDP on its next start.
    *  { ok:boolean, cancelled?:boolean, error?:string } */
-  authorizeFolder: (root, access) => ipcRenderer.invoke('gateway:authorize-folder', { root, access }),
+  authorizeFolder: (root, access) =>
+    ipcRenderer.invoke('gateway:authorize-folder', { root, access }),
 
   /** ADVANCED (databases, or a folder with an id supplied by hand). Triggers
    *  ONE UAC prompt; writes sources.json and restarts the service.

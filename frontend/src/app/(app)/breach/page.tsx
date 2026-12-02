@@ -91,7 +91,10 @@ export default function BreachRegisterPage() {
           title,
           whatHappened,
           discoveredAt: new Date(discoveredAt).toISOString(),
-          systemsAffected: systems.split(',').map((s) => s.trim()).filter(Boolean),
+          systemsAffected: systems
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
           dataCategoryEntryIds: selectedEntries,
           estimatedAffectedCount: affected === '' ? null : Number(affected),
           severity,
@@ -152,7 +155,14 @@ export default function BreachRegisterPage() {
       {showForm && (
         <form className="portal-form reveal" onSubmit={submit} data-testid="incident-form">
           <label htmlFor="title">Title</label>
-          <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} minLength={3} maxLength={200} required />
+          <input
+            id="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            minLength={3}
+            maxLength={200}
+            required
+          />
 
           <label htmlFor="what-happened">What happened</label>
           <textarea
@@ -215,7 +225,11 @@ export default function BreachRegisterPage() {
           />
 
           <label htmlFor="severity">Severity</label>
-          <select id="severity" value={severity} onChange={(e) => setSeverity(e.target.value as BreachSeverity)}>
+          <select
+            id="severity"
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value as BreachSeverity)}
+          >
             {BREACH_SEVERITIES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -224,7 +238,12 @@ export default function BreachRegisterPage() {
           </select>
 
           <div className="portal-actions">
-            <button className="primary" type="submit" disabled={busy || !canSubmit} data-testid="submit-incident">
+            <button
+              className="primary"
+              type="submit"
+              disabled={busy || !canSubmit}
+              data-testid="submit-incident"
+            >
               {busy ? 'Opening…' : 'Open incident'}
             </button>
           </div>
@@ -245,7 +264,9 @@ export default function BreachRegisterPage() {
             {policies.map((p) => (
               <tr key={p.gate}>
                 <td>{BREACH_GATE_LABELS[p.gate]}</td>
-                <td>{p.isFallback ? <span className="muted">none</span> : formatHours(p.slaHours)}</td>
+                <td>
+                  {p.isFallback ? <span className="muted">none</span> : formatHours(p.slaHours)}
+                </td>
                 <td>
                   <span className="badge neutral">
                     {p.isFallback ? 'unset' : `${p.policyKey} v${p.version}`}
@@ -260,7 +281,9 @@ export default function BreachRegisterPage() {
       <h2>Incidents</h2>
       {loading && <p className="muted">Loading…</p>}
       {!loading && incidents.length === 0 ? (
-        <p className="muted" data-testid="no-incidents">No incidents match this filter.</p>
+        <p className="muted" data-testid="no-incidents">
+          No incidents match this filter.
+        </p>
       ) : (
         !loading && (
           <div className="table-wrap">
@@ -285,14 +308,18 @@ export default function BreachRegisterPage() {
                     </td>
                     <td>{i.title}</td>
                     <td>
-                      <span className={`badge ${i.severity === 'critical' || i.severity === 'high' ? 'denied' : 'neutral'}`}>
+                      <span
+                        className={`badge ${i.severity === 'critical' || i.severity === 'high' ? 'denied' : 'neutral'}`}
+                      >
                         {i.severity}
                       </span>
                     </td>
                     <td>{new Date(i.discoveredAt).toLocaleString()}</td>
                     <td>{BREACH_GATE_LABELS[i.currentGate]}</td>
                     <td>
-                      <span className={`badge ${i.status === 'closed' ? 'success' : 'info'}`}>{i.status}</span>
+                      <span className={`badge ${i.status === 'closed' ? 'success' : 'info'}`}>
+                        {i.status}
+                      </span>
                     </td>
                   </tr>
                 ))}

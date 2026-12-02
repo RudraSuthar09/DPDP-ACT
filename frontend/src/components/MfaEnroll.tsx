@@ -138,9 +138,9 @@ export function MfaEnroll({
     <>
       <p className="muted">
         Set up two-factor authentication. Scan this QR code with an authenticator app — Google
-        Authenticator, Authy, Microsoft Authenticator, or on iOS the built-in <strong>Passwords</strong>{' '}
-        app (Settings → Passwords → tap “+” → Set Up Verification Code) — then enter the 6-digit
-        code it shows.
+        Authenticator, Authy, Microsoft Authenticator, or on iOS the built-in{' '}
+        <strong>Passwords</strong> app (Settings → Passwords → tap “+” → Set Up Verification Code) —
+        then enter the 6-digit code it shows.
       </p>
 
       <div style={{ display: 'flex', justifyContent: 'center', margin: '16px 0' }}>

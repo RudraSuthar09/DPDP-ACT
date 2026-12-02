@@ -26,22 +26,26 @@ export default function StoragePage() {
     <div>
       <h1>Gateway &amp; storage administration</h1>
       <p className="muted">
-        Technical setup, for administrators. Day to day, nobody needs this page: connected folders are listed under{' '}
-        <Link href="/data-sources">Sources &amp; Storage</Link>. Nothing here — file contents, documents, customer data —
-        is ever sent to or stored in DPDP&apos;s central database; only the configuration is remembered centrally.
+        Technical setup, for administrators. Day to day, nobody needs this page: connected folders
+        are listed under <Link href="/data-sources">Sources &amp; Storage</Link>. Nothing here —
+        file contents, documents, customer data — is ever sent to or stored in DPDP&apos;s central
+        database; only the configuration is remembered centrally.
       </p>
 
       <div className="panel" style={{ marginBottom: 16 }} data-testid="vault-panel">
         <h2 style={{ marginTop: 0 }}>Local vault</h2>
         <p className="muted" style={{ fontSize: '0.85rem', marginTop: 0 }}>
           Every consent form submission is stored in one vault folder on your own PC (default{' '}
-          <span className="mono">C:\DPDP_Vault</span>). Choose or change it in <strong>Gateway Setup → Vault &amp; exports</strong>{' '}
-          on that PC; exports (PDF, Excel, a person&apos;s records) are made there too and saved in{' '}
+          <span className="mono">C:\DPDP_Vault</span>). Choose or change it in{' '}
+          <strong>Gateway Setup → Vault &amp; exports</strong> on that PC; exports (PDF, Excel, a
+          person&apos;s records) are made there too and saved in{' '}
           <span className="mono">05_exports</span>.
         </p>
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.85rem' }}>
           {VAULT_FOLDERS.map((f) => (
-            <li key={f} className="mono">{f}</li>
+            <li key={f} className="mono">
+              {f}
+            </li>
           ))}
         </ul>
       </div>

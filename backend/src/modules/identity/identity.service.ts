@@ -107,7 +107,9 @@ export class IdentityService {
    * Not audited (see the controller's @NoAudit) and not versioned: interface
    * state, not evidence. See the migration for the full argument.
    */
-  async setProductTourStatus(status: 'completed' | 'skipped'): Promise<{ productTourStatus: string }> {
+  async setProductTourStatus(
+    status: 'completed' | 'skipped',
+  ): Promise<{ productTourStatus: string }> {
     const ctx = this.tenantContext.getOrThrow();
     await this.db.withTenant((client) =>
       this.users.setProductTourStatus(client, ctx.userId, status),

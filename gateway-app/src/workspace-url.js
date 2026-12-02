@@ -30,16 +30,26 @@ function validateWorkspaceUrl(raw) {
   try {
     parsed = new URL(trimmed);
   } catch {
-    return { ok: false, reason: 'That does not look like a valid URL. Example: https://your-company.dpdp.example.com' };
+    return {
+      ok: false,
+      reason: 'That does not look like a valid URL. Example: https://your-company.dpdp.example.com',
+    };
   }
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { ok: false, reason: 'The workspace URL must start with https:// (or http:// for a local test workspace).' };
+    return {
+      ok: false,
+      reason: 'The workspace URL must start with https:// (or http:// for a local test workspace).',
+    };
   }
 
   const isLoopback = LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
   if (parsed.protocol === 'http:' && !isLoopback) {
-    return { ok: false, reason: 'HTTPS is required for a production DPDP workspace. Only http:// to localhost is allowed for local testing.' };
+    return {
+      ok: false,
+      reason:
+        'HTTPS is required for a production DPDP workspace. Only http:// to localhost is allowed for local testing.',
+    };
   }
 
   // Normalize to the origin only -- a path/query/fragment on a workspace

@@ -19,7 +19,13 @@
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { CredentialStore, PersistedCredential } from './enrollment';
-import { DpapiError, dpapiProtect, dpapiUnprotect, type PowerShellRunner, runPowerShellReal } from './dpapi';
+import {
+  DpapiError,
+  dpapiProtect,
+  dpapiUnprotect,
+  type PowerShellRunner,
+  runPowerShellReal,
+} from './dpapi';
 import { writeFileAtomic } from './atomic-write';
 
 export { DpapiError, type PowerShellRunner } from './dpapi';
@@ -33,10 +39,17 @@ interface DpapiEnvelope {
 }
 
 function isDpapiEnvelope(value: unknown): value is DpapiEnvelope {
-  return typeof value === 'object' && value !== null && typeof (value as Record<string, unknown>).dpapi === 'string';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).dpapi === 'string'
+  );
 }
 
-export function createDpapiCredentialStore(stateDir: string, run: PowerShellRunner = runPowerShellReal): CredentialStore {
+export function createDpapiCredentialStore(
+  stateDir: string,
+  run: PowerShellRunner = runPowerShellReal,
+): CredentialStore {
   const file = credentialFilePath(stateDir);
 
   return {
@@ -52,17 +65,23 @@ export function createDpapiCredentialStore(stateDir: string, run: PowerShellRunn
       try {
         parsed = JSON.parse(raw);
       } catch {
-        throw new Error(`Corrupt Gateway credential file at ${file} (not JSON) — remove the Gateway and pair it again.`);
+        throw new Error(
+          `Corrupt Gateway credential file at ${file} (not JSON) — remove the Gateway and pair it again.`,
+        );
       }
       if (!isDpapiEnvelope(parsed)) {
-        throw new Error(`Corrupt Gateway credential file at ${file} (not a DPAPI envelope) — remove the Gateway and pair it again.`);
+        throw new Error(
+          `Corrupt Gateway credential file at ${file} (not a DPAPI envelope) — remove the Gateway and pair it again.`,
+        );
       }
       const plaintext = dpapiUnprotect(parsed.dpapi, run);
       let cred: Partial<PersistedCredential>;
       try {
         cred = JSON.parse(plaintext) as Partial<PersistedCredential>;
       } catch {
-        throw new DpapiError(`Gateway credential at ${file} decrypted to unreadable data — remove the Gateway and pair it again.`);
+        throw new DpapiError(
+          `Gateway credential at ${file} decrypted to unreadable data — remove the Gateway and pair it again.`,
+        );
       }
       if (
         typeof cred.tenantId !== 'string' ||
@@ -70,7 +89,9 @@ export function createDpapiCredentialStore(stateDir: string, run: PowerShellRunn
         typeof cred.deviceToken !== 'string' ||
         typeof cred.enrolledAt !== 'string'
       ) {
-        throw new Error(`Corrupt Gateway credential file at ${file} — remove the Gateway and pair it again.`);
+        throw new Error(
+          `Corrupt Gateway credential file at ${file} — remove the Gateway and pair it again.`,
+        );
       }
       return cred as PersistedCredential;
     },

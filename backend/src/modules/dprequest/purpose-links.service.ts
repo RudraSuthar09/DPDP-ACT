@@ -31,7 +31,8 @@ export class PurposeLinksService {
       inventoryPurposeName: r.inventory_purpose_name,
       entryCategory: r.entry_category,
       origin: r.origin,
-      suggestionConfidence: r.suggestion_confidence === null ? null : Number(r.suggestion_confidence),
+      suggestionConfidence:
+        r.suggestion_confidence === null ? null : Number(r.suggestion_confidence),
       linkedAt: r.linked_at.toISOString(),
     }));
   }
@@ -55,7 +56,8 @@ export class PurposeLinksService {
     const ctx = this.tenantContext.getOrThrow();
     const candidates = await this.repo.listCandidates();
     const candidate = candidates.find(
-      (c) => c.consent_purpose_id === consentPurposeId && c.inventory_purpose_id === inventoryPurposeId,
+      (c) =>
+        c.consent_purpose_id === consentPurposeId && c.inventory_purpose_id === inventoryPurposeId,
     );
     if (!candidate) {
       // Either id is unknown, tombstoned, or belongs to another tenant (RLS
@@ -69,7 +71,10 @@ export class PurposeLinksService {
       throw new BadRequestException('These purposes are already linked.');
     }
 
-    const { score } = scoreCandidate(candidate.consent_purpose_name, candidate.inventory_purpose_name);
+    const { score } = scoreCandidate(
+      candidate.consent_purpose_name,
+      candidate.inventory_purpose_name,
+    );
     const created = await this.repo.create({
       consentPurposeId,
       inventoryPurposeId,

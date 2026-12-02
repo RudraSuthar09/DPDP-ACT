@@ -79,7 +79,11 @@ export class PostgresAuditSink implements AuditSink {
    * catch it. Proving instead of forcing means a mistake here throws loudly,
    * inside the same transaction, rather than corrupting a chain quietly.
    */
-  async recordOnClient(client: PoolClient, tenantId: string, entry: AuditWrite): Promise<AuditReceipt> {
+  async recordOnClient(
+    client: PoolClient,
+    tenantId: string,
+    entry: AuditWrite,
+  ): Promise<AuditReceipt> {
     const { rows: bound } = await client.query<{ tenant: string | null }>(
       'SELECT app.current_tenant()::text AS tenant',
     );

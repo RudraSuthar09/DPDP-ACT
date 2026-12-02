@@ -1,9 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import {
-  type ConsentCaptureChannel,
-  type ConsentSource,
-  type ConsentStatus,
-} from '@dpdp/shared';
+import { type ConsentCaptureChannel, type ConsentSource, type ConsentStatus } from '@dpdp/shared';
 import type { ConsentPurposeFields } from './consent.repository';
 
 /**
@@ -14,7 +10,13 @@ import type { ConsentPurposeFields } from './consent.repository';
  */
 
 const CONSENT_STATUSES: readonly ConsentStatus[] = ['GRANTED', 'WITHDRAWN', 'EXPIRED'];
-const CONSENT_SOURCES: readonly ConsentSource[] = ['web_sdk', 'mobile_sdk', 'api', 'portal', 'import'];
+const CONSENT_SOURCES: readonly ConsentSource[] = [
+  'web_sdk',
+  'mobile_sdk',
+  'api',
+  'portal',
+  'import',
+];
 
 /** FR-CON-01: create or edit a purpose's current version. Same fields either way. */
 export function parsePurposeInput(body: unknown): ConsentPurposeFields {
@@ -212,7 +214,9 @@ function requireString(
   }
   const trimmed = value.trim();
   if (trimmed.length < bounds.min || trimmed.length > bounds.max) {
-    throw new BadRequestException(`${field} must be between ${bounds.min} and ${bounds.max} characters.`);
+    throw new BadRequestException(
+      `${field} must be between ${bounds.min} and ${bounds.max} characters.`,
+    );
   }
   return trimmed;
 }

@@ -1,7 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import type { SchemaColumn } from '@dpdp/shared';
 import type { SchemaSourceInput } from './schema-source/schema-source.factory';
-import type { ManualDeclaration, ManualSchema, ManualTable } from './schema-source/manual-entry.source';
+import type {
+  ManualDeclaration,
+  ManualSchema,
+  ManualTable,
+} from './schema-source/manual-entry.source';
 
 /**
  * Request parsing for /inventory/discover. Narrows the two SchemaSource kinds
@@ -22,7 +26,10 @@ export function parseDiscover(body: unknown): ParsedDiscover {
   const kind = requireString(obj, 'kind', { min: 1, max: 20 });
 
   if (kind === 'manual') {
-    return { input: { kind: 'manual', declaration: parseDeclaration(obj.declaration) }, sourceRef: 'wizard' };
+    return {
+      input: { kind: 'manual', declaration: parseDeclaration(obj.declaration) },
+      sourceRef: 'wizard',
+    };
   }
 
   if (kind === 'file_import') {
@@ -100,7 +107,9 @@ function requireString(
   // Not trimmed for csvText (its content is the payload); trimmed for names.
   const measured = field === 'csvText' ? value : value.trim();
   if (measured.length < bounds.min || measured.length > bounds.max) {
-    throw new BadRequestException(`${field} must be between ${bounds.min} and ${bounds.max} characters.`);
+    throw new BadRequestException(
+      `${field} must be between ${bounds.min} and ${bounds.max} characters.`,
+    );
   }
   return measured;
 }

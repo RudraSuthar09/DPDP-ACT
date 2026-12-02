@@ -41,13 +41,18 @@ function openDb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Could not open the local source handle store.'));
+    req.onerror = () =>
+      reject(req.error ?? new Error('Could not open the local source handle store.'));
   });
 }
 
 /** Save (or replace) the handle for exactly this data source. Independent data
  *  source ids never share or overwrite each other's entry (keyPath is the id). */
-export async function saveHandle(dataSourceId: string, handle: FileSystemFileHandle, fileName: string): Promise<void> {
+export async function saveHandle(
+  dataSourceId: string,
+  handle: FileSystemFileHandle,
+  fileName: string,
+): Promise<void> {
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -97,7 +102,9 @@ export async function removeHandle(dataSourceId: string): Promise<void> {
 
 /** Check current permission WITHOUT prompting the user (never triggers a
  *  browser permission UI by itself). */
-export async function queryHandlePermission(handle: FileSystemFileHandle): Promise<PermissionState> {
+export async function queryHandlePermission(
+  handle: FileSystemFileHandle,
+): Promise<PermissionState> {
   try {
     return await handle.queryPermission({ mode: 'read' });
   } catch {
@@ -108,7 +115,9 @@ export async function queryHandlePermission(handle: FileSystemFileHandle): Promi
 /** Request permission — MUST only be called from a user gesture (e.g. a click
  *  handler), per the File System Access API's own requirement. Never call this
  *  automatically on page load. */
-export async function requestHandlePermission(handle: FileSystemFileHandle): Promise<PermissionState> {
+export async function requestHandlePermission(
+  handle: FileSystemFileHandle,
+): Promise<PermissionState> {
   try {
     return await handle.requestPermission({ mode: 'read' });
   } catch {

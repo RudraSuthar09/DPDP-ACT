@@ -35,7 +35,12 @@ export function drawBrandedCoverHeader(
 
 export function drawRule(doc: PDFKit.PDFDocument): void {
   const y = doc.y;
-  doc.moveTo(MARGIN, y).lineTo(MARGIN + CONTENT_WIDTH, y).strokeColor('#ddd').lineWidth(0.5).stroke();
+  doc
+    .moveTo(MARGIN, y)
+    .lineTo(MARGIN + CONTENT_WIDTH, y)
+    .strokeColor('#ddd')
+    .lineWidth(0.5)
+    .stroke();
 }
 
 /** Page-break BEFORE splitting a logical block awkwardly, rather than after. */
@@ -48,10 +53,14 @@ export function ensureSpace(doc: PDFKit.PDFDocument, needed: number): void {
 
 export function labelValue(doc: PDFKit.PDFDocument, label: string, value: string): void {
   const y = doc.y;
-  doc.fontSize(8.5).fillColor('#888').font('Helvetica-Bold').text(`${label.toUpperCase()}  `, MARGIN, y, {
-    continued: true,
-    width: CONTENT_WIDTH,
-  });
+  doc
+    .fontSize(8.5)
+    .fillColor('#888')
+    .font('Helvetica-Bold')
+    .text(`${label.toUpperCase()}  `, MARGIN, y, {
+      continued: true,
+      width: CONTENT_WIDTH,
+    });
   doc.fontSize(9.5).fillColor('#222').font('Helvetica').text(value);
   doc.moveDown(0.1);
 }

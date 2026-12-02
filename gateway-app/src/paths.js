@@ -14,15 +14,27 @@ const path = require('node:path');
 function resolveInstallLayout(execPath = process.execPath, appSrcDir = __dirname) {
   const exeDir = path.dirname(execPath);
   const isInstalled =
-    path.basename(exeDir).toLowerCase() === 'electron' && path.basename(path.dirname(exeDir)).toLowerCase() === 'gateway-app';
+    path.basename(exeDir).toLowerCase() === 'electron' &&
+    path.basename(path.dirname(exeDir)).toLowerCase() === 'gateway-app';
   if (isInstalled) {
     const installRoot = path.dirname(path.dirname(exeDir));
-    return { installed: true, installRoot, helperPath: path.join(installRoot, 'elevated-helper.ps1') };
+    return {
+      installed: true,
+      installRoot,
+      helperPath: path.join(installRoot, 'elevated-helper.ps1'),
+    };
   }
   return {
     installed: false,
     installRoot: null,
-    helperPath: path.resolve(appSrcDir, '..', '..', 'gateway-installer', 'service', 'elevated-helper.ps1'),
+    helperPath: path.resolve(
+      appSrcDir,
+      '..',
+      '..',
+      'gateway-installer',
+      'service',
+      'elevated-helper.ps1',
+    ),
   };
 }
 

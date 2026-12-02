@@ -1,6 +1,14 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, B_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  B_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * Customer Storage foundation — isolation + persistence + no-Gateway-required
@@ -100,7 +108,7 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
 
   // --- 3. Cross-tenant isolation ---------------------------------------------
 
-  describe('cross-tenant isolation (I3, R5) — tenant B cannot see tenant A\'s storage (test 3)', () => {
+  describe("cross-tenant isolation (I3, R5) — tenant B cannot see tenant A's storage (test 3)", () => {
     let rootA: string;
     let folderA: string;
     let mappingA: string;
@@ -111,7 +119,7 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
       mappingA = await setMapping(A.id, 'consent_form', randomUUID(), folderA);
     });
 
-    it('an unscoped SELECT under tenant B sees zero of tenant A\'s roots/folders/mappings', async () => {
+    it("an unscoped SELECT under tenant B sees zero of tenant A's roots/folders/mappings", async () => {
       const [roots, folders, mappings] = await asTenant(pool, B.id, async (c) => {
         const r = await c.query('SELECT * FROM storage_roots');
         const f = await c.query('SELECT * FROM storage_folders');
@@ -123,7 +131,7 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
       expect(mappings.some((r: any) => r.id === mappingA)).toBe(false);
     });
 
-    it('a direct id lookup for tenant A\'s folder under tenant B\'s context returns nothing (RLS, not app filtering)', async () => {
+    it("a direct id lookup for tenant A's folder under tenant B's context returns nothing (RLS, not app filtering)", async () => {
       const byId = await asTenant(pool, B.id, (c) =>
         c.query('SELECT * FROM storage_folders WHERE id = $1', [folderA]),
       );
@@ -161,17 +169,19 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
     it('no mapping is created without an explicit folder_id/entity_id (NOT NULL, DB-enforced) (test 7)', async () => {
       await expect(
         asTenant(pool, A.id, (c) =>
-          c.query(`INSERT INTO storage_mappings (module_key, entity_id, folder_id) VALUES ('consent_form', $1, NULL)`, [
-            randomUUID(),
-          ]),
+          c.query(
+            `INSERT INTO storage_mappings (module_key, entity_id, folder_id) VALUES ('consent_form', $1, NULL)`,
+            [randomUUID()],
+          ),
         ),
       ).rejects.toThrow(/null value in column "folder_id"|violates not-null constraint/i);
 
       await expect(
         asTenant(pool, A.id, (c) =>
-          c.query(`INSERT INTO storage_mappings (module_key, entity_id, folder_id) VALUES ('consent_form', NULL, $1)`, [
-            folderX,
-          ]),
+          c.query(
+            `INSERT INTO storage_mappings (module_key, entity_id, folder_id) VALUES ('consent_form', NULL, $1)`,
+            [folderX],
+          ),
         ),
       ).rejects.toThrow(/null value in column "entity_id"|violates not-null constraint/i);
     });
@@ -214,8 +224,18 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
       // client-supplied entity_id values, each in its own folder.
       const customer1 = randomUUID();
       const customer2 = randomUUID();
-      const folder1 = await createFolder(A.id, rootA, `Rudra Suthar (${customer1.slice(0, 8)})`, folderCustomers);
-      const folder2 = await createFolder(A.id, rootA, `Rudra Suthar (${customer2.slice(0, 8)})`, folderCustomers);
+      const folder1 = await createFolder(
+        A.id,
+        rootA,
+        `Rudra Suthar (${customer1.slice(0, 8)})`,
+        folderCustomers,
+      );
+      const folder2 = await createFolder(
+        A.id,
+        rootA,
+        `Rudra Suthar (${customer2.slice(0, 8)})`,
+        folderCustomers,
+      );
 
       await setMapping(A.id, 'data_principal', customer1, folder1);
       await setMapping(A.id, 'data_principal', customer2, folder2);
@@ -235,8 +255,18 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
 
     it('re-mapping the SAME customer (same entity_id) is a conflict, not a silent duplicate', async () => {
       const customerId = randomUUID();
-      const folderA = await createFolder(A.id, rootA, `Dup-${customerId.slice(0, 8)}-A`, folderCustomers);
-      const folderB = await createFolder(A.id, rootA, `Dup-${customerId.slice(0, 8)}-B`, folderCustomers);
+      const folderA = await createFolder(
+        A.id,
+        rootA,
+        `Dup-${customerId.slice(0, 8)}-A`,
+        folderCustomers,
+      );
+      const folderB = await createFolder(
+        A.id,
+        rootA,
+        `Dup-${customerId.slice(0, 8)}-B`,
+        folderCustomers,
+      );
       await setMapping(A.id, 'data_principal', customerId, folderA);
 
       await expect(setMapping(A.id, 'data_principal', customerId, folderB)).rejects.toThrow(
@@ -263,7 +293,10 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
   // --- 12/13. SaaS and Enterprise both work via provider='local', zero Gateway ----
 
   describe('provider="local" works for both SaaS and Enterprise plans, with zero Gateway involvement (tests 12, 13)', () => {
-    async function assertLocalRootWorksWithNoGateway(tenantId: string, plan: 'saas' | 'enterprise'): Promise<void> {
+    async function assertLocalRootWorksWithNoGateway(
+      tenantId: string,
+      plan: 'saas' | 'enterprise',
+    ): Promise<void> {
       // A second installations row for this plan — seedTenant's own default
       // row already exists (enterprise/client_server); this represents
       // "this tenant is on plan X" for the purpose of this proof without
@@ -292,7 +325,9 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
 
       // No Gateway device exists for this tenant at all — provider='local'
       // never required one, never created one, never looked for one.
-      const devices = await asTenant(pool, tenantId, (c) => c.query('SELECT id FROM gateway_devices'));
+      const devices = await asTenant(pool, tenantId, (c) =>
+        c.query('SELECT id FROM gateway_devices'),
+      );
       expect(devices.rows).toHaveLength(0);
     }
 
@@ -338,7 +373,7 @@ describe('Storage & Folder Mapping — isolation, persistence, Gateway-independe
       expect(byField[aadhaarFieldId]).not.toBe(byField[panFieldId]);
     });
 
-    it('tenant B cannot see tenant A\'s field-level storage mappings', async () => {
+    it("tenant B cannot see tenant A's field-level storage mappings", async () => {
       const fieldId = randomUUID();
       const mappingId = await setMapping(A.id, 'consent_form_field', fieldId, folderA1);
 

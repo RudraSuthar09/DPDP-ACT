@@ -36,7 +36,9 @@ export function PersonalDataSummaryPanel({
   const [error, setError] = useState<string | null>(null);
 
   async function loadFulfilments() {
-    const res = await apiFetch<{ fulfilments: FulfilmentRecord[] }>(`/dprequest/tickets/${ticketId}/fulfilments`);
+    const res = await apiFetch<{ fulfilments: FulfilmentRecord[] }>(
+      `/dprequest/tickets/${ticketId}/fulfilments`,
+    );
     setFulfilments(res.fulfilments);
   }
 
@@ -64,9 +66,12 @@ export function PersonalDataSummaryPanel({
     // never carried alongside a second, unrelated round trip.
     setLastOutcome(null);
     try {
-      const res = await apiFetch<FulfilmentOutcome>(`/dprequest/tickets/${ticketId}/fulfilment/${kind}`, {
-        method: 'POST',
-      });
+      const res = await apiFetch<FulfilmentOutcome>(
+        `/dprequest/tickets/${ticketId}/fulfilment/${kind}`,
+        {
+          method: 'POST',
+        },
+      );
       setLastOutcome(res);
       await loadFulfilments();
     } catch (err) {
@@ -91,7 +96,11 @@ export function PersonalDataSummaryPanel({
             onClick={() => void assembleSummary()}
             disabled={busy !== null}
           >
-            {busy === 'summary' ? 'Assembling…' : summary ? 'Re-assemble summary' : 'Assemble summary (Tier 1)'}
+            {busy === 'summary'
+              ? 'Assembling…'
+              : summary
+                ? 'Re-assemble summary'
+                : 'Assemble summary (Tier 1)'}
           </button>
         </div>
       )}
@@ -187,16 +196,17 @@ export function PersonalDataSummaryPanel({
           {summary.unattributedConsentPurposes.length > 0 && (
             <p className="notice" data-testid="unattributed-purposes">
               <strong>Unattributed:</strong> this person has consent history for{' '}
-              {summary.unattributedConsentPurposes.map((p) => `"${p.purposeName}"`).join(', ')}, which
-              {summary.unattributedConsentPurposes.length === 1 ? ' has' : ' have'} not yet been mapped
-              to a data inventory purpose. This does not mean no data is held for it — it means the
-              mapping has not been made yet.
+              {summary.unattributedConsentPurposes.map((p) => `"${p.purposeName}"`).join(', ')},
+              which
+              {summary.unattributedConsentPurposes.length === 1 ? ' has' : ' have'} not yet been
+              mapped to a data inventory purpose. This does not mean no data is held for it — it
+              means the mapping has not been made yet.
             </p>
           )}
           {summary.unrelatedEntryCount > 0 && (
             <p className="muted" style={{ fontSize: '0.85rem' }}>
-              This organisation also holds {summary.unrelatedEntryCount} other data element(s) unrelated
-              to any consent this person has given.
+              This organisation also holds {summary.unrelatedEntryCount} other data element(s)
+              unrelated to any consent this person has given.
             </p>
           )}
 
@@ -292,8 +302,8 @@ export function PersonalDataSummaryPanel({
             <div className="notice" data-testid="fulfilment-outcome">
               {lastOutcome.responseKind === 'link' && lastOutcome.url && (
                 <>
-                  <strong>Secure link received.</strong> The tenant&apos;s system returned a one-time
-                  link — the values themselves never reached this platform.{' '}
+                  <strong>Secure link received.</strong> The tenant&apos;s system returned a
+                  one-time link — the values themselves never reached this platform.{' '}
                   <a href={lastOutcome.url} target="_blank" rel="noreferrer">
                     Open the secure link
                   </a>
@@ -313,15 +323,18 @@ export function PersonalDataSummaryPanel({
               )}
               {lastOutcome.responseKind === 'confirmation' && (
                 <>
-                  <strong>Confirmed.</strong> The tenant&apos;s system reported{' '}
-                  {lastOutcome.status} at{' '}
-                  {lastOutcome.confirmedAt ? new Date(lastOutcome.confirmedAt).toLocaleString() : '—'}.
-                  No content was returned — only the confirmation and the timestamp.
+                  <strong>Confirmed.</strong> The tenant&apos;s system reported {lastOutcome.status}{' '}
+                  at{' '}
+                  {lastOutcome.confirmedAt
+                    ? new Date(lastOutcome.confirmedAt).toLocaleString()
+                    : '—'}
+                  . No content was returned — only the confirmation and the timestamp.
                 </>
               )}
               {lastOutcome.status === 'failed' && (
                 <>
-                  <strong>Failed.</strong> {lastOutcome.failureReason ?? 'The client system did not respond.'}
+                  <strong>Failed.</strong>{' '}
+                  {lastOutcome.failureReason ?? 'The client system did not respond.'}
                 </>
               )}
             </div>
@@ -349,7 +362,11 @@ export function PersonalDataSummaryPanel({
                       <td>
                         <span
                           className={`badge ${
-                            f.status === 'confirmed' ? 'success' : f.status === 'failed' ? 'denied' : 'neutral'
+                            f.status === 'confirmed'
+                              ? 'success'
+                              : f.status === 'failed'
+                                ? 'denied'
+                                : 'neutral'
                           }`}
                         >
                           {/* requested -> client notified -> client responded -> relayed,
@@ -382,7 +399,12 @@ function RelayValues({ data, onDismiss }: { data: unknown; onDismiss: () => void
     <div style={{ marginTop: 8 }}>
       <pre
         data-testid="relayed-values"
-        style={{ background: 'var(--surface-2, #f4f4f4)', padding: 10, borderRadius: 6, overflowX: 'auto' }}
+        style={{
+          background: 'var(--surface-2, #f4f4f4)',
+          padding: 10,
+          borderRadius: 6,
+          overflowX: 'auto',
+        }}
       >
         {JSON.stringify(data, null, 2)}
       </pre>

@@ -31,7 +31,12 @@ export class VaultTasksService {
   constructor(private readonly repo: VaultTasksRepository) {}
 
   /** A CONSENT purpose was withdrawn centrally. Idempotent per consent event. */
-  async queueWithdrawal(input: { subjectRef: string; purposeId: string; consentEventId: string; createdBy: string | null }): Promise<boolean> {
+  async queueWithdrawal(input: {
+    subjectRef: string;
+    purposeId: string;
+    consentEventId: string;
+    createdBy: string | null;
+  }): Promise<boolean> {
     const row = await this.repo.create({
       kind: 'WITHDRAWAL',
       subjectRef: input.subjectRef,
@@ -92,7 +97,11 @@ export class VaultTasksService {
     };
   }
 
-  async complete(taskId: string, deviceId: string, result: VaultTaskResult): Promise<VaultTaskView | null> {
+  async complete(
+    taskId: string,
+    deviceId: string,
+    result: VaultTaskResult,
+  ): Promise<VaultTaskView | null> {
     const row = await this.repo.complete(taskId, deviceId, result);
     if (row) this.logger.log(`Vault task ${row.status} (task=${taskId}).`);
     return row ? toView(row) : null;

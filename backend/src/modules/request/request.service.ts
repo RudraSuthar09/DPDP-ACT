@@ -23,10 +23,7 @@ import { AuditContextService } from '../audit/audit-context.service';
 import { RequestTicketsRepository, type TicketRow } from './request-tickets.repository';
 import { RequestVerificationRepository } from './request-verification.repository';
 import { RequestSlaRepository } from './request-sla.repository';
-import {
-  DeadlinePolicyService,
-  type ResolvedPolicy,
-} from '../deadlines/deadline-policy.service';
+import { DeadlinePolicyService, type ResolvedPolicy } from '../deadlines/deadline-policy.service';
 import type { DeadlinePolicyVersionRow } from '../deadlines/deadline-policy.repository';
 import { RequestSlaService } from './request-sla.service';
 import { RequestEscalationService } from './request-escalation.service';
@@ -88,7 +85,13 @@ export class RequestService {
       completedBy: string | null;
       completedAt: string | null;
     } | null;
-    timers: { level: number; rung: string; dueAt: string; status: string; firedAt: string | null }[];
+    timers: {
+      level: number;
+      rung: string;
+      dueAt: string;
+      status: string;
+      firedAt: string | null;
+    }[];
   }> {
     return this.db.withTenant(async (client) => {
       const ticket = await this.requireTicket(client, ticketId);
@@ -255,7 +258,8 @@ export class RequestService {
           actorType: 'staff',
           actorUserId: ctx.userId,
           reason: `Identity could not be matched to a customer record: ${input.reason}`,
-          resolution: 'Closed: requester could not be identified as a data principal of this organisation.',
+          resolution:
+            'Closed: requester could not be identified as a data principal of this organisation.',
         });
         await this.slaService.cancelClock(client, ticket.id);
         return { ticket, outcome: input.outcome, moved: closed };
@@ -408,7 +412,9 @@ export class RequestService {
       }
       const next = await this.slaService.nextManualRung(client, ticket);
       if (!next) {
-        throw new BadRequestException('This request is already at the top of its escalation ladder.');
+        throw new BadRequestException(
+          'This request is already at the top of its escalation ladder.',
+        );
       }
       const escalation = await this.escalation.escalate(client, {
         tenantId: ctx.tenantId,
@@ -528,7 +534,9 @@ export class RequestService {
 
   /** The policy a NEW ticket with this key would be judged under right now. */
   effectivePolicy(requestType: RequestType, policyKey: string): Promise<ResolvedPolicy> {
-    return this.db.withTenant((client) => this.slaService.policyFor(client, requestType, policyKey));
+    return this.db.withTenant((client) =>
+      this.slaService.policyFor(client, requestType, policyKey),
+    );
   }
 
   supersedePolicy(input: {
@@ -545,7 +553,12 @@ export class RequestService {
 
   ensurePolicyVersions(
     requestType: RequestType,
-    seeds: { policyKey: string; slaSeconds: number; ladder: EscalationLadderStep[]; note: string }[],
+    seeds: {
+      policyKey: string;
+      slaSeconds: number;
+      ladder: EscalationLadderStep[];
+      note: string;
+    }[],
   ): Promise<number> {
     return this.policies.ensureSeeded(requestType, seeds);
   }

@@ -1,6 +1,13 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * Central DPDP Storage customer-centric correction: consent_form_customer_
@@ -31,7 +38,12 @@ describe('consent_form_customer_fields.is_identifier — at most one per form (D
     });
   }
 
-  async function addField(tenantId: string, formId: string, label: string, isIdentifier: boolean): Promise<string> {
+  async function addField(
+    tenantId: string,
+    formId: string,
+    label: string,
+    isIdentifier: boolean,
+  ): Promise<string> {
     return asTenant(pool, tenantId, async (c) => {
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO consent_form_customer_fields (form_id, label, field_type, is_identifier) VALUES ($1, $2, 'text', $3) RETURNING id`,
@@ -72,7 +84,9 @@ describe('consent_form_customer_fields.is_identifier — at most one per form (D
     const formId = await createForm(A.id);
     const oldFieldId = await addField(A.id, formId, 'Old Email', true);
     await asTenant(pool, A.id, (c) =>
-      c.query(`UPDATE consent_form_customer_fields SET status = 'removed' WHERE id = $1`, [oldFieldId]),
+      c.query(`UPDATE consent_form_customer_fields SET status = 'removed' WHERE id = $1`, [
+        oldFieldId,
+      ]),
     );
     await expect(addField(A.id, formId, 'New Email', true)).resolves.toBeTruthy();
   });

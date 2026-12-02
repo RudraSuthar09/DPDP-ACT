@@ -10,7 +10,8 @@ export interface FailDeliveryInput {
 export function parseFailDeliveryInput(body: unknown): FailDeliveryInput {
   const obj = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   const raw = obj['error'];
-  const error = typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 2000) : 'Unknown delivery failure.';
+  const error =
+    typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 2000) : 'Unknown delivery failure.';
   return { error };
 }
 
@@ -24,7 +25,10 @@ export interface DeliveryClaimInput {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseClaimInput(body: unknown): DeliveryClaimInput {
-  const obj = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  const obj =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
   return { vault: obj['vault'] === true };
 }
 

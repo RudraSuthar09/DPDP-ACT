@@ -109,7 +109,10 @@ export default function ConsentPurposeDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/consent/purposes/${id}`, { method: 'DELETE', body: { reason: reason.trim() } });
+      await apiFetch(`/consent/purposes/${id}`, {
+        method: 'DELETE',
+        body: { reason: reason.trim() },
+      });
       showToast('Purpose removed.');
       await load();
     } catch (err) {
@@ -176,7 +179,12 @@ export default function ConsentPurposeDetailPage() {
         ) : (
           <form onSubmit={onSaveEdit} style={{ maxWidth: 480 }}>
             <label>Name</label>
-            <input value={editName} onChange={(e) => setEditName(e.target.value)} required autoFocus />
+            <input
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              required
+              autoFocus
+            />
             <label>Description (optional)</label>
             <input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>

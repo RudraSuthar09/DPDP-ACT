@@ -28,12 +28,17 @@ interface Seed {
   mappedFields?: number;
 }
 
-function setup(opts: { seed?: Seed[]; lastHeartbeatAt?: string | null; deviceStatus?: string } = {}) {
+function setup(
+  opts: { seed?: Seed[]; lastHeartbeatAt?: string | null; deviceStatus?: string } = {},
+) {
   const sources: DataSource[] = [];
   const roots: StorageRoot[] = [];
   const folders: StorageFolder[] = [];
   const mappings: StorageMapping[] = [];
-  const calls = { setMode: [] as Array<[string, boolean]>, annotate: [] as Array<Record<string, unknown>> };
+  const calls = {
+    setMode: [] as Array<[string, boolean]>,
+    annotate: [] as Array<Record<string, unknown>>,
+  };
 
   const touch = (row: { updatedAt: string }) => {
     row.updatedAt = new Date(NOW).toISOString();
@@ -61,7 +66,12 @@ function setup(opts: { seed?: Seed[]; lastHeartbeatAt?: string | null; deviceSta
       } as StorageRoot;
       roots.push(root);
       for (let i = 0; i < (s.mappedFields ?? 0); i += 1) {
-        const folder = { id: randomUUID(), storageRootId: root.id, name: `sub-${i}`, status: 'active' } as StorageFolder;
+        const folder = {
+          id: randomUUID(),
+          storageRootId: root.id,
+          name: `sub-${i}`,
+          status: 'active',
+        } as StorageFolder;
         folders.push(folder);
         mappings.push({
           id: randomUUID(),
@@ -75,11 +85,14 @@ function setup(opts: { seed?: Seed[]; lastHeartbeatAt?: string | null; deviceSta
   }
 
   const dataSources = {
-    list: async (includeTombstoned = false) => (includeTombstoned ? sources : sources.filter((s) => s.status === 'active')),
+    list: async (includeTombstoned = false) =>
+      includeTombstoned ? sources : sources.filter((s) => s.status === 'active'),
     setMode: async (id: string, enabled: boolean) => {
       calls.setMode.push([id, enabled]);
       const row = sources.find((s) => s.id === id)!;
-      (row as { dataAccessMode: string }).dataAccessMode = enabled ? 'gateway_connected' : 'metadata_only';
+      (row as { dataAccessMode: string }).dataAccessMode = enabled
+        ? 'gateway_connected'
+        : 'metadata_only';
       return row;
     },
     remove: async (id: string) => {
@@ -90,7 +103,8 @@ function setup(opts: { seed?: Seed[]; lastHeartbeatAt?: string | null; deviceSta
     },
   };
   const storage = {
-    listRoots: async (includeTombstoned = false) => (includeTombstoned ? roots : roots.filter((r) => r.status === 'active')),
+    listRoots: async (includeTombstoned = false) =>
+      includeTombstoned ? roots : roots.filter((r) => r.status === 'active'),
     listFolders: async (rootId: string) => folders.filter((f) => f.storageRootId === rootId),
     listMappings: async (moduleKey: string) => mappings.filter((m) => m.moduleKey === moduleKey),
     revokeGatewayRoot: async (id: string) => {
@@ -109,7 +123,10 @@ function setup(opts: { seed?: Seed[]; lastHeartbeatAt?: string | null; deviceSta
         {
           id: DEVICE,
           status: opts.deviceStatus ?? 'active',
-          lastHeartbeatAt: opts.lastHeartbeatAt === undefined ? new Date(NOW - 10_000).toISOString() : opts.lastHeartbeatAt,
+          lastHeartbeatAt:
+            opts.lastHeartbeatAt === undefined
+              ? new Date(NOW - 10_000).toISOString()
+              : opts.lastHeartbeatAt,
         },
       ],
     } as never,
@@ -183,18 +200,27 @@ describe('removing a connected folder', () => {
   });
 
   it('a Gateway that has never checked in at all is treated as offline', async () => {
-    const { svc } = setup({ seed: [{ label: 'Hotel data', access: 'write' }], lastHeartbeatAt: null });
+    const { svc } = setup({
+      seed: [{ label: 'Hotel data', access: 'write' }],
+      lastHeartbeatAt: null,
+    });
     expect((await svc.revoke({ label: 'Hotel data' })).gatewayPending).toBe(true);
   });
 
   it('stops being pending once the Gateway has checked in after the removal', async () => {
-    const { svc } = setup({ seed: [{ label: 'Hotel data', access: 'both' }], lastHeartbeatAt: new Date(NOW - 60_000).toISOString() });
+    const { svc } = setup({
+      seed: [{ label: 'Hotel data', access: 'both' }],
+      lastHeartbeatAt: new Date(NOW - 60_000).toISOString(),
+    });
     await svc.revoke({ label: 'Hotel data' });
     expect(await svc.pendingRemovals()).toEqual([{ label: 'Hotel data' }]);
 
     // The next check-in is also when the Gateway fetches revocations.
     jest.setSystemTime(NOW + 30_000);
-    const { svc: after } = setup({ seed: [], lastHeartbeatAt: new Date(NOW + 20_000).toISOString() });
+    const { svc: after } = setup({
+      seed: [],
+      lastHeartbeatAt: new Date(NOW + 20_000).toISOString(),
+    });
     expect(await after.pendingRemovals()).toEqual([]);
   });
 
@@ -204,7 +230,11 @@ describe('removing a connected folder', () => {
 
     const again = await svc.revoke({ label: 'Hotel data' });
 
-    expect(again).toMatchObject({ revokedSourceId: null, revokedStorageRootId: null, affectedFormFields: 0 });
+    expect(again).toMatchObject({
+      revokedSourceId: null,
+      revokedStorageRootId: null,
+      affectedFormFields: 0,
+    });
     expect(sources.filter((s) => s.status === 'active')).toEqual([]);
     expect(roots.filter((r) => r.status === 'active')).toEqual([]);
   });
@@ -226,12 +256,17 @@ describe('removing a connected folder', () => {
 
     await svc.revoke({ label: 'Hotel data' });
 
-    expect(sources.find((s) => s.name === 'Guest records')).toMatchObject({ status: 'active', dataAccessMode: 'gateway_connected' });
+    expect(sources.find((s) => s.name === 'Guest records')).toMatchObject({
+      status: 'active',
+      dataAccessMode: 'gateway_connected',
+    });
     expect(roots.find((r) => r.name === 'Consent copies')).toMatchObject({ status: 'active' });
   });
 
   it('reports how many consent-form fields lost their destination, and repoints none of them', async () => {
-    const { svc, mappings } = setup({ seed: [{ label: 'Hotel data', access: 'write', mappedFields: 2 }] });
+    const { svc, mappings } = setup({
+      seed: [{ label: 'Hotel data', access: 'write', mappedFields: 2 }],
+    });
 
     const res = await svc.revoke({ label: 'Hotel data' });
 
@@ -264,7 +299,7 @@ describe('what the Gateway is told, and what it may decide', () => {
     expect(revocations.revokedStorageRootIds).toEqual([roots[0]!.id]);
   });
 
-  it('never reports another device\'s revoked storage location', async () => {
+  it("never reports another device's revoked storage location", async () => {
     const { svc } = setup({
       seed: [
         { label: 'Hotel data', access: 'write', deviceId: OTHER_DEVICE },
@@ -305,7 +340,12 @@ describe('what the Gateway is told, and what it may decide', () => {
 describe('the remove-folder request body', () => {
   it('takes a label and ignores every identity field a caller might try to add', () => {
     expect(
-      parseRevokeFolder({ label: ' Hotel data ', tenantId: 'other', deviceId: 'x', storageRootId: 'y' }),
+      parseRevokeFolder({
+        label: ' Hotel data ',
+        tenantId: 'other',
+        deviceId: 'x',
+        storageRootId: 'y',
+      }),
     ).toEqual({ label: 'Hotel data' });
   });
 

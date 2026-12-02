@@ -46,11 +46,15 @@ export class RopaService {
   }
 
   async export(format: RopaFormat): Promise<RopaExportResult> {
-    const [entries, user] = await Promise.all([this.repo.listActiveEntries(), this.identity.currentUser()]);
+    const [entries, user] = await Promise.all([
+      this.repo.listActiveEntries(),
+      this.identity.currentUser(),
+    ]);
     const generatedAt = new Date();
     const orgName = user.organisationName;
     const datePart = generatedAt.toISOString().slice(0, 10);
-    const safeOrgName = orgName.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'organisation';
+    const safeOrgName =
+      orgName.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '') || 'organisation';
 
     this.audit.annotate({
       targetType: 'ropa_export',

@@ -17,7 +17,7 @@ describe('resolveAgentConfig — the one integration point between config.ts, co
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('with no config file and no GATEWAY_STATE_DIR, falls back to the OS-conventional state dir, not config.ts\'s own ~/.dpdp-gateway default', () => {
+  it("with no config file and no GATEWAY_STATE_DIR, falls back to the OS-conventional state dir, not config.ts's own ~/.dpdp-gateway default", () => {
     const configFilePath = path.join(dir, 'missing-config.json');
     const resolved = resolveAgentConfig({ GATEWAY_CONFIG_PATH: configFilePath }, 'linux');
     expect(resolved.fileConfig).toBeNull();
@@ -81,6 +81,8 @@ describe('resolveAgentConfig — the one integration point between config.ts, co
   it('an invalid config file still throws AgentConfigError, naming the exact path', () => {
     const configFilePath = path.join(dir, 'config.json');
     writeFileSync(configFilePath, '{ not valid json');
-    expect(() => resolveAgentConfig({ GATEWAY_CONFIG_PATH: configFilePath }, 'linux')).toThrow(AgentConfigError);
+    expect(() => resolveAgentConfig({ GATEWAY_CONFIG_PATH: configFilePath }, 'linux')).toThrow(
+      AgentConfigError,
+    );
   });
 });

@@ -47,7 +47,9 @@ export class GatewayEnrollmentMiddleware implements NestMiddleware {
 
     let resolved;
     try {
-      resolved = await this.db.resolveGatewayEnrollment(createHash('sha256').update(raw.trim()).digest('hex'));
+      resolved = await this.db.resolveGatewayEnrollment(
+        createHash('sha256').update(raw.trim()).digest('hex'),
+      );
     } catch (err) {
       next(err);
       return;

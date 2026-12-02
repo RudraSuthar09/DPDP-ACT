@@ -4,7 +4,13 @@ describe('withRetry — bounded exponential backoff with jitter (Phase 1)', () =
   it('returns the result immediately on first success — no sleep, no retry', async () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
     const fn = jest.fn().mockResolvedValue('ok');
-    const result = await withRetry(fn, { maxAttempts: 5, baseDelayMs: 100, maxDelayMs: 1000, isRetryable: () => true, sleep });
+    const result = await withRetry(fn, {
+      maxAttempts: 5,
+      baseDelayMs: 100,
+      maxDelayMs: 1000,
+      isRetryable: () => true,
+      sleep,
+    });
     expect(result).toBe('ok');
     expect(fn).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
@@ -17,7 +23,13 @@ describe('withRetry — bounded exponential backoff with jitter (Phase 1)', () =
       .mockRejectedValueOnce(new Error('ECONNREFUSED'))
       .mockRejectedValueOnce(new Error('ECONNREFUSED'))
       .mockResolvedValueOnce('ok');
-    const result = await withRetry(fn, { maxAttempts: 5, baseDelayMs: 100, maxDelayMs: 1000, isRetryable: () => true, sleep });
+    const result = await withRetry(fn, {
+      maxAttempts: 5,
+      baseDelayMs: 100,
+      maxDelayMs: 1000,
+      isRetryable: () => true,
+      sleep,
+    });
     expect(result).toBe('ok');
     expect(fn).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
@@ -29,7 +41,13 @@ describe('withRetry — bounded exponential backoff with jitter (Phase 1)', () =
     const err2 = new Error('second');
     const fn = jest.fn().mockRejectedValueOnce(err1).mockRejectedValueOnce(err2);
     await expect(
-      withRetry(fn, { maxAttempts: 2, baseDelayMs: 100, maxDelayMs: 1000, isRetryable: () => true, sleep }),
+      withRetry(fn, {
+        maxAttempts: 2,
+        baseDelayMs: 100,
+        maxDelayMs: 1000,
+        isRetryable: () => true,
+        sleep,
+      }),
     ).rejects.toBe(err2);
     expect(fn).toHaveBeenCalledTimes(2);
   });
@@ -39,7 +57,13 @@ describe('withRetry — bounded exponential backoff with jitter (Phase 1)', () =
     const terminal = new Error('INVALID_ENROLLMENT_CODE');
     const fn = jest.fn().mockRejectedValue(terminal);
     await expect(
-      withRetry(fn, { maxAttempts: 5, baseDelayMs: 100, maxDelayMs: 1000, isRetryable: (err) => err !== terminal, sleep }),
+      withRetry(fn, {
+        maxAttempts: 5,
+        baseDelayMs: 100,
+        maxDelayMs: 1000,
+        isRetryable: (err) => err !== terminal,
+        sleep,
+      }),
     ).rejects.toBe(terminal);
     expect(fn).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
@@ -50,7 +74,14 @@ describe('withRetry — bounded exponential backoff with jitter (Phase 1)', () =
     const onRetry = jest.fn();
     const err = new Error('network blip');
     const fn = jest.fn().mockRejectedValueOnce(err).mockResolvedValueOnce('ok');
-    await withRetry(fn, { maxAttempts: 3, baseDelayMs: 50, maxDelayMs: 200, isRetryable: () => true, sleep, onRetry });
+    await withRetry(fn, {
+      maxAttempts: 3,
+      baseDelayMs: 50,
+      maxDelayMs: 200,
+      isRetryable: () => true,
+      sleep,
+      onRetry,
+    });
     expect(onRetry).toHaveBeenCalledTimes(1);
     const [attempt, passedErr, delayMs] = onRetry.mock.calls[0];
     expect(attempt).toBe(1);
@@ -67,7 +98,14 @@ describe('withRetry — bounded exponential backoff with jitter (Phase 1)', () =
     });
     const fn = jest.fn().mockRejectedValue(new Error('always fails'));
     await expect(
-      withRetry(fn, { maxAttempts: 8, baseDelayMs: 10, maxDelayMs: 100, isRetryable: () => true, sleep, onRetry }),
+      withRetry(fn, {
+        maxAttempts: 8,
+        baseDelayMs: 10,
+        maxDelayMs: 100,
+        isRetryable: () => true,
+        sleep,
+        onRetry,
+      }),
     ).rejects.toThrow('always fails');
     expect(delays.length).toBe(7); // maxAttempts - 1 retries before the final throw
     for (const d of delays) {

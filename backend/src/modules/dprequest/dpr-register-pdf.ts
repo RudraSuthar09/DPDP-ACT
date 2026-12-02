@@ -38,7 +38,12 @@ export function renderDprRegisterPdf(input: {
   stats: { total: number; closed: number; closedOnTime: number; open: number; overdue: number };
 }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true, layout: 'landscape' });
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: MARGIN,
+      bufferPages: true,
+      layout: 'landscape',
+    });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -68,7 +73,10 @@ export function renderDprRegisterPdf(input: {
     doc.moveDown(0.5);
 
     if (input.entries.length === 0) {
-      doc.fontSize(10).fillColor('#666').font('Helvetica-Oblique')
+      doc
+        .fontSize(10)
+        .fillColor('#666')
+        .font('Helvetica-Oblique')
         .text('No rights requests have been filed.');
     }
 
@@ -76,7 +84,16 @@ export function renderDprRegisterPdf(input: {
     // (742pt) rather than portrait's 495 — the register has eight columns and
     // squeezing them into portrait produced a table nobody could read.
     const cols = [88, 78, 92, 84, 84, 96, 108, 100];
-    const headers = ['Reference', 'Right', 'Status', 'Filed', 'Deadline', 'Closed', 'Policy', 'Outcome'];
+    const headers = [
+      'Reference',
+      'Right',
+      'Status',
+      'Filed',
+      'Deadline',
+      'Closed',
+      'Policy',
+      'Outcome',
+    ];
 
     const drawHeaderRow = () => {
       doc.fontSize(8.5).fillColor('#333').font('Helvetica-Bold');
@@ -120,15 +137,19 @@ export function renderDprRegisterPdf(input: {
     doc.moveDown(1);
     drawRule(doc);
     doc.moveDown(0.4);
-    doc.fontSize(7.5).fillColor('#666').font('Helvetica-Oblique').text(
-      'On-time closure compares each request’s closure timestamp to the statutory deadline ' +
-        'recorded on it when its clock started — never to today’s policy. A request still open ' +
-        'is not counted as late until its own deadline has passed. This register lists process ' +
-        'facts only: it carries no subject reference, contact detail, or request content.',
-      MARGIN,
-      doc.y,
-      { width: CONTENT_WIDTH },
-    );
+    doc
+      .fontSize(7.5)
+      .fillColor('#666')
+      .font('Helvetica-Oblique')
+      .text(
+        'On-time closure compares each request’s closure timestamp to the statutory deadline ' +
+          'recorded on it when its clock started — never to today’s policy. A request still open ' +
+          'is not counted as late until its own deadline has passed. This register lists process ' +
+          'facts only: it carries no subject reference, contact detail, or request content.',
+        MARGIN,
+        doc.y,
+        { width: CONTENT_WIDTH },
+      );
 
     drawPageNumbers(doc);
     doc.end();

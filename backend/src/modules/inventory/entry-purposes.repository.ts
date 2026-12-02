@@ -197,10 +197,9 @@ export class EntryPurposesRepository {
         ],
       );
 
-      await client.query(
-        `UPDATE inventory_entry_purposes SET updated_at = now() WHERE id = $1`,
-        [purposeId],
-      );
+      await client.query(`UPDATE inventory_entry_purposes SET updated_at = now() WHERE id = $1`, [
+        purposeId,
+      ]);
 
       return { previous, next: nextRows[0]! };
     });

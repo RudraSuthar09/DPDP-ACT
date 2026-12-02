@@ -77,7 +77,10 @@ const GATEWAY_SQL_KINDS = new Set<DataSource['sourceKind']>(['postgresql', 'mysq
 
 function assertGatewayConnected(source: DataSource): void {
   if (source.status !== 'active' || source.dataAccessMode !== 'gateway_connected') {
-    throw new CustomerResolutionError('SOURCE_NOT_AUTHORIZED', 'This source is not Gateway-connected.');
+    throw new CustomerResolutionError(
+      'SOURCE_NOT_AUTHORIZED',
+      'This source is not Gateway-connected.',
+    );
   }
 }
 
@@ -85,10 +88,17 @@ function assertGatewayConnected(source: DataSource): void {
 // Public dispatch
 // ===========================================================================
 
-export async function resolveCustomer(source: DataSource, identityValue: string): Promise<ResolveCustomerResult> {
+export async function resolveCustomer(
+  source: DataSource,
+  identityValue: string,
+): Promise<ResolveCustomerResult> {
   if (LOCAL_FILE_KINDS.has(source.sourceKind)) return resolveCustomerLocal(source, identityValue);
-  if (GATEWAY_SQL_KINDS.has(source.sourceKind)) return resolveCustomerGateway(source, identityValue);
-  throw new CustomerResolutionError('UNSUPPORTED_SOURCE', `Customer resolution is not supported for "${source.sourceKind}" sources.`);
+  if (GATEWAY_SQL_KINDS.has(source.sourceKind))
+    return resolveCustomerGateway(source, identityValue);
+  throw new CustomerResolutionError(
+    'UNSUPPORTED_SOURCE',
+    `Customer resolution is not supported for "${source.sourceKind}" sources.`,
+  );
 }
 
 export async function writeCustomerFields(
@@ -102,8 +112,12 @@ export async function writeCustomerFields(
       'Customer data updates are not supported for local Excel/CSV sources yet. The connected file is currently read-only.',
     );
   }
-  if (GATEWAY_SQL_KINDS.has(source.sourceKind)) return writeCustomerFieldsGateway(source, customerRef, fields);
-  throw new CustomerResolutionError('UNSUPPORTED_SOURCE', `Customer field writes are not supported for "${source.sourceKind}" sources.`);
+  if (GATEWAY_SQL_KINDS.has(source.sourceKind))
+    return writeCustomerFieldsGateway(source, customerRef, fields);
+  throw new CustomerResolutionError(
+    'UNSUPPORTED_SOURCE',
+    `Customer field writes are not supported for "${source.sourceKind}" sources.`,
+  );
 }
 
 export async function createCustomer(
@@ -117,44 +131,71 @@ export async function createCustomer(
       'Creating a customer is not supported for local Excel/CSV sources yet. The connected file is currently read-only.',
     );
   }
-  if (GATEWAY_SQL_KINDS.has(source.sourceKind)) return createCustomerGateway(source, identityValue, fields);
-  throw new CustomerResolutionError('UNSUPPORTED_SOURCE', `Customer creation is not supported for "${source.sourceKind}" sources.`);
+  if (GATEWAY_SQL_KINDS.has(source.sourceKind))
+    return createCustomerGateway(source, identityValue, fields);
+  throw new CustomerResolutionError(
+    'UNSUPPORTED_SOURCE',
+    `Customer creation is not supported for "${source.sourceKind}" sources.`,
+  );
 }
 
 // ===========================================================================
 // SaaS local Excel/CSV — read-only, entirely in this browser
 // ===========================================================================
 
-async function resolveCustomerLocal(source: DataSource, identityValue: string): Promise<ResolveCustomerResult> {
+async function resolveCustomerLocal(
+  source: DataSource,
+  identityValue: string,
+): Promise<ResolveCustomerResult> {
   if (!source.identityColumn) {
-    throw new CustomerResolutionError('IDENTITY_NOT_CONFIGURED', 'No identity column is configured for this source.');
+    throw new CustomerResolutionError(
+      'IDENTITY_NOT_CONFIGURED',
+      'No identity column is configured for this source.',
+    );
   }
   const record = await getHandle(source.id);
   if (!record) {
-    throw new CustomerResolutionError('NOT_CONNECTED', 'This local file is not connected in this browser. Open its Data Viewer to connect it first.');
+    throw new CustomerResolutionError(
+      'NOT_CONNECTED',
+      'This local file is not connected in this browser. Open its Data Viewer to connect it first.',
+    );
   }
   const permission = await queryHandlePermission(record.handle);
   if (permission !== 'granted') {
-    throw new CustomerResolutionError('NOT_CONNECTED', 'This local file needs to be reconnected. Open its Data Viewer to reconnect.');
+    throw new CustomerResolutionError(
+      'NOT_CONNECTED',
+      'This local file needs to be reconnected. Open its Data Viewer to reconnect.',
+    );
   }
   let file: File;
   try {
     file = await record.handle.getFile();
   } catch {
-    throw new CustomerResolutionError('FILE_NOT_FOUND', 'The connected local file could not be accessed. It may have been moved, renamed, or deleted.');
+    throw new CustomerResolutionError(
+      'FILE_NOT_FOUND',
+      'The connected local file could not be accessed. It may have been moved, renamed, or deleted.',
+    );
   }
   let parsed: Awaited<ReturnType<typeof parseLocalFile>>;
   try {
     parsed = await parseLocalFile(file);
   } catch (err) {
-    throw new CustomerResolutionError('PERMISSION_DENIED', err instanceof LocalFileError ? err.message : 'Could not read the connected local file.');
+    throw new CustomerResolutionError(
+      'PERMISSION_DENIED',
+      err instanceof LocalFileError ? err.message : 'Could not read the connected local file.',
+    );
   }
   const columnIndex = parsed.headers.indexOf(source.identityColumn);
   if (columnIndex === -1) {
-    throw new CustomerResolutionError('IDENTITY_NOT_CONFIGURED', `Column "${source.identityColumn}" was not found in the connected file.`);
+    throw new CustomerResolutionError(
+      'IDENTITY_NOT_CONFIGURED',
+      `Column "${source.identityColumn}" was not found in the connected file.`,
+    );
   }
   const needle = identityValue.trim().toLowerCase();
-  const rowIndex = parsed.rows.findIndex((row) => (row[columnIndex] ?? '').trim().toLowerCase() === needle);
+  const rowIndex = parsed.rows.findIndex(
+    (row) => (row[columnIndex] ?? '').trim().toLowerCase() === needle,
+  );
   if (rowIndex === -1) return { exists: false, customerRef: null };
   return { exists: true, customerRef: `local:${rowIndex}` };
 }
@@ -175,7 +216,12 @@ interface ActiveGatewaySession {
  *  (pair + establish) whenever missing or close to expiry. */
 let cachedSession: ActiveGatewaySession | null = null;
 
-async function gatewayFetch(agentUrl: string, sessionToken: string, path: string, body: Record<string, unknown>): Promise<unknown> {
+async function gatewayFetch(
+  agentUrl: string,
+  sessionToken: string,
+  path: string,
+  body: Record<string, unknown>,
+): Promise<unknown> {
   const base = agentUrl.replace(/\/+$/, '');
   const res = await fetch(`${base}${path}`, {
     method: 'POST',
@@ -206,7 +252,11 @@ async function gatewayFetch(agentUrl: string, sessionToken: string, path: string
  */
 async function establishGatewaySession(source: DataSource): Promise<ActiveGatewaySession> {
   assertGatewayConnected(source);
-  if (cachedSession && cachedSession.sourceId === source.id && cachedSession.expiresAt > Date.now() + 5000) {
+  if (
+    cachedSession &&
+    cachedSession.sourceId === source.id &&
+    cachedSession.expiresAt > Date.now() + 5000
+  ) {
     return cachedSession;
   }
 
@@ -216,18 +266,24 @@ async function establishGatewaySession(source: DataSource): Promise<ActiveGatewa
   try {
     opened = await openGatewaySession(source.id);
   } catch (err) {
-    if (err instanceof GatewaySessionError) throw new CustomerResolutionError(err.code, err.message);
+    if (err instanceof GatewaySessionError)
+      throw new CustomerResolutionError(err.code, err.message);
     throw err;
   }
   const { agentUrl } = opened;
   const established = { sessionToken: opened.sessionToken };
 
-  const discovered = (await gatewayFetch(agentUrl, established.sessionToken, '/source/discover', { sourceId: source.id })) as {
+  const discovered = (await gatewayFetch(agentUrl, established.sessionToken, '/source/discover', {
+    sourceId: source.id,
+  })) as {
     handles: ResourceHandle[];
   };
   const tables = discovered.handles.filter((h) => h.descriptor.resourceKind === 'table');
   if (tables.length === 0) {
-    throw new CustomerResolutionError('SOURCE_NOT_AUTHORIZED', 'No table is visible through this Gateway connection.');
+    throw new CustomerResolutionError(
+      'SOURCE_NOT_AUTHORIZED',
+      'No table is visible through this Gateway connection.',
+    );
   }
   if (tables.length > 1) {
     throw new CustomerResolutionError(
@@ -248,12 +304,17 @@ async function establishGatewaySession(source: DataSource): Promise<ActiveGatewa
 
 /** Runs `fn` with a valid session; on a session-shaped failure, clears the
  *  cache and retries exactly once with a freshly established session. */
-async function withGatewaySession<T>(source: DataSource, fn: (s: ActiveGatewaySession) => Promise<T>): Promise<T> {
+async function withGatewaySession<T>(
+  source: DataSource,
+  fn: (s: ActiveGatewaySession) => Promise<T>,
+): Promise<T> {
   const session = await establishGatewaySession(source);
   try {
     return await fn(session);
   } catch (err) {
-    const retryable = err instanceof CustomerResolutionError && (err.code === 'SESSION_EXPIRED' || err.code === 'INVALID_TOKEN');
+    const retryable =
+      err instanceof CustomerResolutionError &&
+      (err.code === 'SESSION_EXPIRED' || err.code === 'INVALID_TOKEN');
     if (!retryable) throw err;
     cachedSession = null;
     const fresh = await establishGatewaySession(source);
@@ -261,7 +322,10 @@ async function withGatewaySession<T>(source: DataSource, fn: (s: ActiveGatewaySe
   }
 }
 
-async function resolveCustomerGateway(source: DataSource, identityValue: string): Promise<ResolveCustomerResult> {
+async function resolveCustomerGateway(
+  source: DataSource,
+  identityValue: string,
+): Promise<ResolveCustomerResult> {
   return withGatewaySession(source, async (s) => {
     const res = (await gatewayFetch(s.agentUrl, s.sessionToken, '/source/customer/resolve', {
       sourceId: source.id,
@@ -311,20 +375,34 @@ async function createCustomerGateway(
 export async function discoverFields(source: DataSource): Promise<FieldDescriptor[]> {
   if (LOCAL_FILE_KINDS.has(source.sourceKind)) {
     const record = await getHandle(source.id);
-    if (!record) throw new CustomerResolutionError('NOT_CONNECTED', 'This local file is not connected in this browser. Open its Data Viewer to connect it first.');
+    if (!record)
+      throw new CustomerResolutionError(
+        'NOT_CONNECTED',
+        'This local file is not connected in this browser. Open its Data Viewer to connect it first.',
+      );
     const permission = await queryHandlePermission(record.handle);
-    if (permission !== 'granted') throw new CustomerResolutionError('NOT_CONNECTED', 'This local file needs to be reconnected. Open its Data Viewer to reconnect.');
+    if (permission !== 'granted')
+      throw new CustomerResolutionError(
+        'NOT_CONNECTED',
+        'This local file needs to be reconnected. Open its Data Viewer to reconnect.',
+      );
     let file: File;
     try {
       file = await record.handle.getFile();
     } catch {
-      throw new CustomerResolutionError('FILE_NOT_FOUND', 'The connected local file could not be accessed.');
+      throw new CustomerResolutionError(
+        'FILE_NOT_FOUND',
+        'The connected local file could not be accessed.',
+      );
     }
     let parsed: Awaited<ReturnType<typeof parseLocalFile>>;
     try {
       parsed = await parseLocalFile(file);
     } catch (err) {
-      throw new CustomerResolutionError('PERMISSION_DENIED', err instanceof LocalFileError ? err.message : 'Could not read the connected local file.');
+      throw new CustomerResolutionError(
+        'PERMISSION_DENIED',
+        err instanceof LocalFileError ? err.message : 'Could not read the connected local file.',
+      );
     }
     // A local file reports no real type/nullability — headers only, same
     // "structure only, no inference" discipline as the Gateway's listFields.
@@ -339,7 +417,10 @@ export async function discoverFields(source: DataSource): Promise<FieldDescripto
       return res.fields;
     });
   }
-  throw new CustomerResolutionError('UNSUPPORTED_SOURCE', `Field discovery is not supported for "${source.sourceKind}" sources.`);
+  throw new CustomerResolutionError(
+    'UNSUPPORTED_SOURCE',
+    `Field discovery is not supported for "${source.sourceKind}" sources.`,
+  );
 }
 
 /** Clears the cached Gateway session — call after a source is disconnected/

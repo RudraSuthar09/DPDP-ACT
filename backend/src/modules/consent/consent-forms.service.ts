@@ -5,11 +5,20 @@ import { EntryPurposesService } from '../inventory/entry-purposes.service';
 import { ConsentService } from './consent.service';
 import { ConsentNoticesService } from './consent-notices.service';
 import { SubjectRefHasher } from './subject-ref';
-import { ConsentFormsRepository, type CustomerFieldRow, type FormRow } from './consent-forms.repository';
+import {
+  ConsentFormsRepository,
+  type CustomerFieldRow,
+  type FormRow,
+} from './consent-forms.repository';
 import { ConsentInventoryLinkRepository } from './consent-inventory-link.repository';
 import { SubmissionDeliveryService } from '../delivery/submission-delivery.service';
 import { deriveDeliveryState } from './consent-delivery-state';
-import { acceptUpload, isTypeCheckedUpload, uploadRulesFor, type AcceptedUpload } from './consent-form-uploads';
+import {
+  acceptUpload,
+  isTypeCheckedUpload,
+  uploadRulesFor,
+  type AcceptedUpload,
+} from './consent-form-uploads';
 import { enterpriseCopyFilename } from '../delivery/submission-delivery.service';
 import { IdentityService } from '../identity/identity.service';
 import { normaliseContact, purposeKeyFromLabel } from './consent-forms.dto';
@@ -22,8 +31,19 @@ import type {
   UpdateRowInput,
   WidgetSubmissionInput,
 } from './consent-forms.dto';
-import { FORM_PRESETS, findPreset, goLiveProblems, newConsentRefId, type ReadinessContacts } from './consent-form-purposes';
-import type { ConsentCaptureChannel, VaultFieldValue, VaultPurposeEntry, VaultSubmissionRecord } from '@dpdp/shared';
+import {
+  FORM_PRESETS,
+  findPreset,
+  goLiveProblems,
+  newConsentRefId,
+  type ReadinessContacts,
+} from './consent-form-purposes';
+import type {
+  ConsentCaptureChannel,
+  VaultFieldValue,
+  VaultPurposeEntry,
+  VaultSubmissionRecord,
+} from '@dpdp/shared';
 
 const EN = 'en';
 
@@ -100,7 +120,12 @@ export class ConsentFormsService {
   async createFromPreset(key: string) {
     const preset = findPreset(key);
     if (!preset) throw new NotFoundException('Unknown preset.');
-    const created = await this.createForm({ name: preset.name, description: preset.description, noticeText: null, retentionMonths: null });
+    const created = await this.createForm({
+      name: preset.name,
+      description: preset.description,
+      noticeText: null,
+      retentionMonths: null,
+    });
     const formId = created.id;
     for (const p of preset.purposes) {
       await this.addRow(formId, {
@@ -166,7 +191,11 @@ export class ConsentFormsService {
       targetType: 'consent_form',
       targetId: formId,
       reason: `Consent form "${input.name}" updated.`,
-      afterState: { name: input.name, hasNoticeText: !!input.noticeText, retentionMonths: input.retentionMonths },
+      afterState: {
+        name: input.name,
+        hasNoticeText: !!input.noticeText,
+        retentionMonths: input.retentionMonths,
+      },
     });
     return this.getForm(formId);
   }
@@ -177,10 +206,14 @@ export class ConsentFormsService {
     // purposes state why records are held and for how long; every field
     // belongs to a purpose; and a DPO or Grievance Officer is published.
     if (isActive) {
-      if (!(await this.repo.getForm(formId))) throw new NotFoundException('Consent form not found.');
+      if (!(await this.repo.getForm(formId)))
+        throw new NotFoundException('Consent form not found.');
       const problems = await this.readiness(formId);
       if (problems.length > 0) {
-        throw new BadRequestException({ message: `This form cannot go live yet: ${problems.join(' ')}`, problems });
+        throw new BadRequestException({
+          message: `This form cannot go live yet: ${problems.join(' ')}`,
+          problems,
+        });
       }
     }
     const form = await this.repo.setFormActive(formId, isActive);
@@ -257,7 +290,12 @@ export class ConsentFormsService {
       targetType: 'consent_form_customer_field',
       targetId: field.id,
       reason: `Field "${input.label}" added (type: ${input.fieldType}).`,
-      afterState: { label: input.label, fieldType: input.fieldType, required: input.required, purposeRowId: input.purposeRowId },
+      afterState: {
+        label: input.label,
+        fieldType: input.fieldType,
+        required: input.required,
+        purposeRowId: input.purposeRowId,
+      },
     });
     return this.getForm(formId);
   }
@@ -284,7 +322,12 @@ export class ConsentFormsService {
       targetType: 'consent_form_customer_field',
       targetId: fieldId,
       reason: `Field "${input.label}" edited (type: ${input.fieldType}).`,
-      afterState: { label: input.label, fieldType: input.fieldType, required: input.required, purposeRowId: input.purposeRowId },
+      afterState: {
+        label: input.label,
+        fieldType: input.fieldType,
+        required: input.required,
+        purposeRowId: input.purposeRowId,
+      },
     });
     return this.getForm(formId);
   }
@@ -307,7 +350,10 @@ export class ConsentFormsService {
     const form = await this.repo.getForm(formId);
     if (!form) throw new NotFoundException('Consent form not found.');
 
-    const { consentPurposeId, noticeVersionId } = await this.resolvePurposeAndNotice(input.label, input.noticeText);
+    const { consentPurposeId, noticeVersionId } = await this.resolvePurposeAndNotice(
+      input.label,
+      input.noticeText,
+    );
     const displayOrder = await this.repo.nextDisplayOrder(formId);
 
     let row: FormRow;
@@ -341,13 +387,22 @@ export class ConsentFormsService {
       targetType: 'consent_form_row',
       targetId: row.id,
       reason: `Purpose "${input.label}" (${input.legalBasis}) added to a form${input.inventoryEntryId ? ' and linked to a Data Inventory element' : ''}.`,
-      afterState: { formId, consentPurposeId, inventoryEntryId: input.inventoryEntryId, legalBasis: input.legalBasis, purposeKey: row.purpose_key },
+      afterState: {
+        formId,
+        consentPurposeId,
+        inventoryEntryId: input.inventoryEntryId,
+        legalBasis: input.legalBasis,
+        purposeKey: row.purpose_key,
+      },
     });
     return this.getForm(formId);
   }
 
   async updateRow(formId: string, rowId: string, input: UpdateRowInput) {
-    const { consentPurposeId, noticeVersionId } = await this.resolvePurposeAndNotice(input.label, input.noticeText);
+    const { consentPurposeId, noticeVersionId } = await this.resolvePurposeAndNotice(
+      input.label,
+      input.noticeText,
+    );
     let row: FormRow | null;
     try {
       row = await this.repo.updateRow(rowId, {
@@ -371,7 +426,12 @@ export class ConsentFormsService {
       targetType: 'consent_form_row',
       targetId: rowId,
       reason: `Purpose "${input.label}" edited.`,
-      afterState: { noticeVersionId, inventoryEntryId: input.inventoryEntryId, legalBasis: input.legalBasis, purposeKey: row.purpose_key },
+      afterState: {
+        noticeVersionId,
+        inventoryEntryId: input.inventoryEntryId,
+        legalBasis: input.legalBasis,
+        purposeKey: row.purpose_key,
+      },
     });
     return this.getForm(formId);
   }
@@ -409,7 +469,11 @@ export class ConsentFormsService {
     const deliveries = await this.delivery.latestStatuses(submissions.map((s) => s.id));
     return submissions.map((s) => {
       // Whether the Gateway has written this submission into the vault yet.
-      const derived = deriveDeliveryState({ localSyncedAt: null, deliveries: deliveries.get(s.id) ?? [], centralConfigured: true });
+      const derived = deriveDeliveryState({
+        localSyncedAt: null,
+        deliveries: deliveries.get(s.id) ?? [],
+        centralConfigured: true,
+      });
       return {
         id: s.id,
         consentRefId: s.consent_ref_id,
@@ -456,11 +520,17 @@ export class ConsentFormsService {
     // of showing "we couldn't find that form" for all of them. The reason
     // names no tenant, no form content and no id.
     if (!form || !form.is_active) {
-      throw new NotFoundException({ message: 'This form is not currently available.', reason: 'FORM_NOT_LIVE' });
+      throw new NotFoundException({
+        message: 'This form is not currently available.',
+        reason: 'FORM_NOT_LIVE',
+      });
     }
     const rows = await this.repo.listRows(formId, true);
     if (rows.length === 0) {
-      throw new NotFoundException({ message: 'This form has no active consent items yet.', reason: 'FORM_NOT_READY' });
+      throw new NotFoundException({
+        message: 'This form has no active consent items yet.',
+        reason: 'FORM_NOT_READY',
+      });
     }
     const customerFields = await this.repo.listCustomerFields(formId);
     const rowById = new Map(rows.map((r) => [r.id, r]));
@@ -501,7 +571,8 @@ export class ConsentFormsService {
       })),
       // Always collected, for every purpose: identifies the person so they
       // can withdraw or exercise their rights later. Never stored centrally.
-      contactItem: 'Mobile number or email (to identify you for withdrawal and your rights requests)',
+      contactItem:
+        'Mobile number or email (to identify you for withdrawal and your rights requests)',
       contacts: {
         dpo: contacts.dpo,
         grievanceOfficer: contacts.grievanceOfficer,
@@ -566,7 +637,12 @@ export class ConsentFormsService {
     language: string;
     submittedAt: string;
     rows: FormRow[];
-    recorded: Array<{ consentPurposeId: string; granted: boolean; consentEventId: string | null; legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE' }>;
+    recorded: Array<{
+      consentPurposeId: string;
+      granted: boolean;
+      consentEventId: string | null;
+      legalBasis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
+    }>;
     fieldValues: LinkSubmissionFieldValueInput[];
     accepted: AcceptedUpload[];
   }): Promise<boolean> {
@@ -581,7 +657,15 @@ export class ConsentFormsService {
         const key = field.purpose_row_id ?? 'general';
         const list = valuesByRow.get(key) ?? [];
         if (v.file) {
-          list.push({ fieldId: field.id, label: field.label, file: { filename: v.file.filename, contentBase64: v.file.contentBase64, contentType: provedType.get(field.id) ?? null } });
+          list.push({
+            fieldId: field.id,
+            label: field.label,
+            file: {
+              filename: v.file.filename,
+              contentBase64: v.file.contentBase64,
+              contentType: provedType.get(field.id) ?? null,
+            },
+          });
         } else if (typeof v.textValue === 'string' && v.textValue.trim()) {
           list.push({ fieldId: field.id, label: field.label, textValue: v.textValue });
         }
@@ -639,7 +723,9 @@ export class ConsentFormsService {
       };
       return await this.delivery.stageVaultRecord(input.submissionId, input.formId, record);
     } catch (err) {
-      this.logger.error(`Could not build the vault record (form=${input.formId}): ${err instanceof Error ? err.name : 'error'}`);
+      this.logger.error(
+        `Could not build the vault record (form=${input.formId}): ${err instanceof Error ? err.name : 'error'}`,
+      );
       return false;
     }
   }
@@ -847,7 +933,11 @@ export class ConsentFormsService {
       subjectRef,
       captureChannel: input.captureChannel,
       language: input.language,
-      answers: recorded.map((r) => ({ consentPurposeId: r.consentPurposeId, granted: r.granted, legalBasis: r.legalBasis })),
+      answers: recorded.map((r) => ({
+        consentPurposeId: r.consentPurposeId,
+        granted: r.granted,
+        legalBasis: r.legalBasis,
+      })),
     };
   }
 
@@ -862,7 +952,13 @@ export class ConsentFormsService {
    * offered.
    */
   private validateUploads(
-    customerFields: Array<{ id: string; label: string; field_type: string; allowed_file_kinds: string | null; max_file_bytes: number | null }>,
+    customerFields: Array<{
+      id: string;
+      label: string;
+      field_type: string;
+      allowed_file_kinds: string | null;
+      max_file_bytes: number | null;
+    }>,
     fieldValues: LinkSubmissionFieldValueInput[],
   ): AcceptedUpload[] {
     const byId = new Map(customerFields.map((f) => [f.id, f]));
@@ -893,9 +989,14 @@ export class ConsentFormsService {
   /** Reuse an existing consent purpose with this exact label, else create one;
    *  then reuse its current notice version if the text is unchanged, else
    *  publish a new one. This is what lets the builder be a single screen. */
-  private async resolvePurposeAndNotice(label: string, noticeText: string): Promise<{ consentPurposeId: string; noticeVersionId: string }> {
+  private async resolvePurposeAndNotice(
+    label: string,
+    noticeText: string,
+  ): Promise<{ consentPurposeId: string; noticeVersionId: string }> {
     const purposes = await this.consent.listPurposes(false);
-    const existing = purposes.find((p) => p.name.trim().toLowerCase() === label.trim().toLowerCase());
+    const existing = purposes.find(
+      (p) => p.name.trim().toLowerCase() === label.trim().toLowerCase(),
+    );
     const consentPurposeId = existing
       ? existing.id
       : (await this.consent.createPurpose({ name: label, description: null })).purpose.id;
@@ -907,7 +1008,9 @@ export class ConsentFormsService {
     if (latest && latestEn && latestEn.body === noticeText) {
       return { consentPurposeId, noticeVersionId: latest.version.id };
     }
-    const published = await this.notices.create(consentPurposeId, [{ language: EN, body: noticeText }]);
+    const published = await this.notices.create(consentPurposeId, [
+      { language: EN, body: noticeText },
+    ]);
     return { consentPurposeId, noticeVersionId: published.version.id };
   }
 
@@ -918,7 +1021,11 @@ export class ConsentFormsService {
     const ctx = this.tenantContext.getOrThrow();
     const purposes = await this.entryPurposes.listForEntry(inventoryEntryId, false);
     const inventoryPurposeIds = purposes.map((p) => p.id);
-    await this.inventoryLinks.linkPurposeToInventoryPurposes(consentPurposeId, inventoryPurposeIds, ctx.userId);
+    await this.inventoryLinks.linkPurposeToInventoryPurposes(
+      consentPurposeId,
+      inventoryPurposeIds,
+      ctx.userId,
+    );
   }
 }
 
@@ -988,7 +1095,9 @@ function toRowConflictError(err: unknown): Error {
   if (!isUniqueViolation(err)) return err as Error;
   const constraint = (err as { constraint?: string }).constraint ?? '';
   if (constraint.includes('purpose_key')) {
-    return new BadRequestException('Another purpose on this form already uses that vault folder name.');
+    return new BadRequestException(
+      'Another purpose on this form already uses that vault folder name.',
+    );
   }
   return new BadRequestException('This form already has a row for that purpose.');
 }

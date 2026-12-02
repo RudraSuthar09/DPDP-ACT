@@ -53,15 +53,14 @@ export interface AcceptedUpload {
 /** Decodes and validates one submitted file. Throws BadRequestException with a
  *  message a respondent can act on — and which says nothing about the
  *  client's storage, the tenant, or any id. */
-export function acceptUpload(
-  rules: UploadFieldRules,
-  contentBase64: string,
-): AcceptedUpload {
+export function acceptUpload(rules: UploadFieldRules, contentBase64: string): AcceptedUpload {
   let bytes: Buffer;
   try {
     bytes = Buffer.from(contentBase64, 'base64');
   } catch {
-    throw new BadRequestException(`"${rules.label}" could not be read. Please choose the file again.`);
+    throw new BadRequestException(
+      `"${rules.label}" could not be read. Please choose the file again.`,
+    );
   }
   // Buffer.from is lenient: it silently drops anything that is not base64
   // rather than throwing. An input that decodes to nothing is a broken

@@ -68,9 +68,13 @@ export default function DPRequestQueuePage() {
       // FR-DPR-06: the on-time-closure evidence export, generated fresh from
       // the register on every call — same discipline as the RoPA/grievance
       // exports, never a stored artefact that could go stale.
-      await downloadFile('/dprequest/register/export', `dpr-register-${new Date().toISOString().slice(0, 10)}.pdf`, {
-        method: 'POST',
-      });
+      await downloadFile(
+        '/dprequest/register/export',
+        `dpr-register-${new Date().toISOString().slice(0, 10)}.pdf`,
+        {
+          method: 'POST',
+        },
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not export the register.');
     } finally {
@@ -116,9 +120,9 @@ export default function DPRequestQueuePage() {
     <div>
       <h1>Data Principal Requests</h1>
       <p className="muted">
-        Rights requests filed through the public portal, tracked on the same request
-        substrate as the Grievance Register. Each one waits on identity verification before it can
-        be worked, and each carries the statutory deadline for the right it exercises.
+        Rights requests filed through the public portal, tracked on the same request substrate as
+        the Grievance Register. Each one waits on identity verification before it can be worked, and
+        each carries the statutory deadline for the right it exercises.
       </p>
 
       <div className="toolbar">
@@ -183,15 +187,19 @@ export default function DPRequestQueuePage() {
               {policies.map((p) => (
                 <tr key={p.rightType} data-testid={`policy-${p.rightType}`}>
                   <td>{SHORT_LABELS[p.rightType]}</td>
-                  <td>{p.isFallback ? <span className="muted">none in force</span> : `${p.slaDays} days`}</td>
+                  <td>
+                    {p.isFallback ? (
+                      <span className="muted">none in force</span>
+                    ) : (
+                      `${p.slaDays} days`
+                    )}
+                  </td>
                   <td>
                     <span className="badge neutral">
                       {p.isFallback ? 'unset' : `${p.policyKey} v${p.version}`}
                     </span>
                   </td>
-                  <td>
-                    {p.isFallback ? '—' : new Date(p.effectiveFrom).toLocaleDateString()}
-                  </td>
+                  <td>{p.isFallback ? '—' : new Date(p.effectiveFrom).toLocaleDateString()}</td>
                 </tr>
               ))}
             </tbody>

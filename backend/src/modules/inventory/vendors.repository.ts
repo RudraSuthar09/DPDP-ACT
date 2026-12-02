@@ -80,7 +80,15 @@ export class VendorsRepository {
            (vendor_id, version_number, name, description, contact_email, dpa_reference, country, created_by)
          VALUES ($1, 1, $2, $3, $4, $5, $6, $7)
          RETURNING *`,
-        [vendor.id, fields.name, fields.description, fields.contactEmail, fields.dpaReference, fields.country, actorId],
+        [
+          vendor.id,
+          fields.name,
+          fields.description,
+          fields.contactEmail,
+          fields.dpaReference,
+          fields.country,
+          actorId,
+        ],
       );
 
       return { vendor, version: versionRows[0]! };
@@ -150,16 +158,31 @@ export class VendorsRepository {
            (vendor_id, version_number, name, description, contact_email, dpa_reference, country, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING *`,
-        [vendorId, nextNumber, fields.name, fields.description, fields.contactEmail, fields.dpaReference, fields.country, actorId],
+        [
+          vendorId,
+          nextNumber,
+          fields.name,
+          fields.description,
+          fields.contactEmail,
+          fields.dpaReference,
+          fields.country,
+          actorId,
+        ],
       );
 
-      await client.query(`UPDATE inventory_vendors SET updated_at = now() WHERE id = $1`, [vendorId]);
+      await client.query(`UPDATE inventory_vendors SET updated_at = now() WHERE id = $1`, [
+        vendorId,
+      ]);
 
       return { previous, next: nextRows[0]! };
     });
   }
 
-  tombstone(vendorId: string, reason: string | null, actorId: string | null): Promise<VendorRow | null> {
+  tombstone(
+    vendorId: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<VendorRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<VendorRow>(
         `UPDATE inventory_vendors
@@ -197,7 +220,11 @@ export class VendorsRepository {
     });
   }
 
-  unlink(linkId: string, reason: string | null, actorId: string | null): Promise<EntryVendorLinkRow | null> {
+  unlink(
+    linkId: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<EntryVendorLinkRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<EntryVendorLinkRow>(
         `UPDATE inventory_entry_vendors
@@ -210,7 +237,9 @@ export class VendorsRepository {
     });
   }
 
-  listForEntry(entryId: string): Promise<Array<VendorListRow & { linkId: string; transferNotes: string | null }>> {
+  listForEntry(
+    entryId: string,
+  ): Promise<Array<VendorListRow & { linkId: string; transferNotes: string | null }>> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query(
         `SELECT * FROM (

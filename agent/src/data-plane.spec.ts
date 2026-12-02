@@ -3,34 +3,46 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { SessionStore } from './session-store';
 import { ConnectorRegistry } from './connectors/registry';
-import {
-  DataPlane,
-  handleDataPlaneRequest,
-  type ControlPlaneClient,
-} from './data-plane';
+import { DataPlane, handleDataPlaneRequest, type ControlPlaneClient } from './data-plane';
 
 const NOW = Date.now();
 const FUTURE = new Date(NOW + 60_000).toISOString();
 
 describe('Phase 3D — SessionStore binding', () => {
   const store = new SessionStore();
-  store.put({ token: 'good', tenantId: 'A', sourceId: 'src1', deviceId: 'D', expiresAt: NOW + 60_000 });
+  store.put({
+    token: 'good',
+    tenantId: 'A',
+    sourceId: 'src1',
+    deviceId: 'D',
+    expiresAt: NOW + 60_000,
+  });
 
   it('validates a good session bound to the right tenant + source', () => {
-    expect(store.validate('good', { tenantId: 'A', sourceId: 'src1', now: NOW }).sourceId).toBe('src1');
+    expect(store.validate('good', { tenantId: 'A', sourceId: 'src1', now: NOW }).sourceId).toBe(
+      'src1',
+    );
   });
   it('invalid token fails', () => {
-    expect(() => store.validate('nope', { tenantId: 'A', sourceId: 'src1', now: NOW })).toThrow(/INVALID_TOKEN/);
+    expect(() => store.validate('nope', { tenantId: 'A', sourceId: 'src1', now: NOW })).toThrow(
+      /INVALID_TOKEN/,
+    );
   });
   it('expired session fails', () => {
     store.put({ token: 'old', tenantId: 'A', sourceId: 'src1', deviceId: 'D', expiresAt: NOW - 1 });
-    expect(() => store.validate('old', { tenantId: 'A', sourceId: 'src1', now: NOW })).toThrow(/SESSION_EXPIRED/);
+    expect(() => store.validate('old', { tenantId: 'A', sourceId: 'src1', now: NOW })).toThrow(
+      /SESSION_EXPIRED/,
+    );
   });
   it('tenant mismatch fails', () => {
-    expect(() => store.validate('good', { tenantId: 'B', sourceId: 'src1', now: NOW })).toThrow(/TENANT_MISMATCH/);
+    expect(() => store.validate('good', { tenantId: 'B', sourceId: 'src1', now: NOW })).toThrow(
+      /TENANT_MISMATCH/,
+    );
   });
   it('source mismatch fails', () => {
-    expect(() => store.validate('good', { tenantId: 'A', sourceId: 'src2', now: NOW })).toThrow(/SOURCE_MISMATCH/);
+    expect(() => store.validate('good', { tenantId: 'A', sourceId: 'src2', now: NOW })).toThrow(
+      /SOURCE_MISMATCH/,
+    );
   });
 });
 
@@ -65,43 +77,89 @@ describe('Phase 3D — DataPlane request handling', () => {
 
   it('establish → discover → read (raw rows returned to the authorized caller)', async () => {
     const token = await establish();
-    const disc = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/discover', sessionToken: token, body: { sourceId: 'src1' } });
+    const disc = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/discover',
+      sessionToken: token,
+      body: { sourceId: 'src1' },
+    });
     expect(disc.status).toBe(200);
     const handle = (disc.json as { handles: { handle: string }[] }).handles[0]!.handle;
 
-    const read = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/read', sessionToken: token, body: { sourceId: 'src1', handle } });
+    const read = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/read',
+      sessionToken: token,
+      body: { sourceId: 'src1', handle },
+    });
     expect(read.status).toBe(200);
     expect((read.json as { headers: string[] }).headers).toEqual(['Name', 'Phone']);
   });
 
   it('no session token fails 401', async () => {
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/discover', sessionToken: undefined, body: { sourceId: 'src1' } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/discover',
+      sessionToken: undefined,
+      body: { sourceId: 'src1' },
+    });
     expect(r).toMatchObject({ status: 401, json: { error: 'INVALID_TOKEN' } });
   });
 
   it('source mismatch fails 403', async () => {
     const token = await establish();
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/discover', sessionToken: token, body: { sourceId: 'src2' } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/discover',
+      sessionToken: token,
+      body: { sourceId: 'src2' },
+    });
     expect(r).toMatchObject({ status: 403, json: { error: 'SOURCE_MISMATCH' } });
   });
 
   it('tenant mismatch fails 403 (a session bound to another tenant)', async () => {
     // A different DataPlane for tenant B mints a session; tenant-A dp rejects it.
     const otherStore = new SessionStore();
-    otherStore.put({ token: 'B-TOKEN', tenantId: 'B', sourceId: 'src1', deviceId: 'D', expiresAt: NOW + 60_000 });
-    const dpB = new DataPlane(new ConnectorRegistry([{ sourceId: 'src1', kind: 'csv', roots: [root] }]), otherStore, { tenantId: 'A', deviceId: 'D' }, fakeControl);
-    const r = await handleDataPlaneRequest(dpB, { method: 'POST', path: '/source/discover', sessionToken: 'B-TOKEN', body: { sourceId: 'src1' } });
+    otherStore.put({
+      token: 'B-TOKEN',
+      tenantId: 'B',
+      sourceId: 'src1',
+      deviceId: 'D',
+      expiresAt: NOW + 60_000,
+    });
+    const dpB = new DataPlane(
+      new ConnectorRegistry([{ sourceId: 'src1', kind: 'csv', roots: [root] }]),
+      otherStore,
+      { tenantId: 'A', deviceId: 'D' },
+      fakeControl,
+    );
+    const r = await handleDataPlaneRequest(dpB, {
+      method: 'POST',
+      path: '/source/discover',
+      sessionToken: 'B-TOKEN',
+      body: { sourceId: 'src1' },
+    });
     expect(r).toMatchObject({ status: 403, json: { error: 'TENANT_MISMATCH' } });
   });
 
   it('an invalid handle fails 404', async () => {
     const token = await establish();
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/source/read', sessionToken: token, body: { sourceId: 'src1', handle: 'bogus' } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/source/read',
+      sessionToken: token,
+      body: { sourceId: 'src1', handle: 'bogus' },
+    });
     expect(r).toMatchObject({ status: 404, json: { error: 'FILE_NOT_FOUND' } });
   });
 
   it('establishing on an unconfigured source fails 403', async () => {
-    const r = await handleDataPlaneRequest(dp, { method: 'POST', path: '/session/establish', sessionToken: undefined, body: { sourceId: 'ghost', nonce: 'x'.repeat(16) } });
+    const r = await handleDataPlaneRequest(dp, {
+      method: 'POST',
+      path: '/session/establish',
+      sessionToken: undefined,
+      body: { sourceId: 'ghost', nonce: 'x'.repeat(16) },
+    });
     expect(r).toMatchObject({ status: 403, json: { error: 'SOURCE_NOT_AUTHORIZED' } });
   });
 });
@@ -121,9 +179,16 @@ describe('Phase 3G-2 — DataPlane customer routes: session/tenant/source bindin
   function fakeDbClient() {
     return {
       async query(sql: string) {
-        if (/table_constraints|TABLE_CONSTRAINTS|indisprimary/i.test(sql)) return { columns: ['column_name'], rows: [['id']] };
+        if (/table_constraints|TABLE_CONSTRAINTS|indisprimary/i.test(sql))
+          return { columns: ['column_name'], rows: [['id']] };
         if (/information_schema\.columns|INFORMATION_SCHEMA\.COLUMNS/i.test(sql)) {
-          return { columns: ['column_name', 'data_type', 'is_nullable'], rows: [['email', 'text', 'YES'], ['mobile', 'text', 'YES']] };
+          return {
+            columns: ['column_name', 'data_type', 'is_nullable'],
+            rows: [
+              ['email', 'text', 'YES'],
+              ['mobile', 'text', 'YES'],
+            ],
+          };
         }
         if (/information_schema\.tables|INFORMATION_SCHEMA\.TABLES/i.test(sql)) {
           return { columns: ['schema', 'table'], rows: [['public', 'customers']] };
@@ -154,7 +219,12 @@ describe('Phase 3G-2 — DataPlane customer routes: session/tenant/source bindin
       ],
       () => fakeDbClient() as never,
     );
-    dpDb = new DataPlane(registry, new SessionStore(), { tenantId: 'A', deviceId: 'D' }, fakeControl);
+    dpDb = new DataPlane(
+      registry,
+      new SessionStore(),
+      { tenantId: 'A', deviceId: 'D' },
+      fakeControl,
+    );
   });
 
   async function establishDb() {
@@ -168,7 +238,12 @@ describe('Phase 3G-2 — DataPlane customer routes: session/tenant/source bindin
     return (r.json as { sessionToken: string }).sessionToken;
   }
   async function aHandle(token: string) {
-    const disc = await handleDataPlaneRequest(dpDb, { method: 'POST', path: '/source/discover', sessionToken: token, body: { sourceId: 'db1' } });
+    const disc = await handleDataPlaneRequest(dpDb, {
+      method: 'POST',
+      path: '/source/discover',
+      sessionToken: token,
+      body: { sourceId: 'db1' },
+    });
     return (disc.json as { handles: { handle: string }[] }).handles[0]!.handle;
   }
 
@@ -195,8 +270,18 @@ describe('Phase 3G-2 — DataPlane customer routes: session/tenant/source bindin
   });
 
   it('no session token on any 3G-2 route fails 401', async () => {
-    for (const path of ['/source/customer/resolve', '/source/customer/write', '/source/customer/create', '/source/column/create']) {
-      const r = await handleDataPlaneRequest(dpDb, { method: 'POST', path, sessionToken: undefined, body: { sourceId: 'db1' } });
+    for (const path of [
+      '/source/customer/resolve',
+      '/source/customer/write',
+      '/source/customer/create',
+      '/source/column/create',
+    ]) {
+      const r = await handleDataPlaneRequest(dpDb, {
+        method: 'POST',
+        path,
+        sessionToken: undefined,
+        body: { sourceId: 'db1' },
+      });
       expect(r).toMatchObject({ status: 401, json: { error: 'INVALID_TOKEN' } });
     }
   });
@@ -214,9 +299,22 @@ describe('Phase 3G-2 — DataPlane customer routes: session/tenant/source bindin
 
   it('tenant mismatch on a 3G-2 route fails 403', async () => {
     const otherStore = new SessionStore();
-    otherStore.put({ token: 'B-TOKEN', tenantId: 'B', sourceId: 'db1', deviceId: 'D', expiresAt: NOW + 60_000 });
+    otherStore.put({
+      token: 'B-TOKEN',
+      tenantId: 'B',
+      sourceId: 'db1',
+      deviceId: 'D',
+      expiresAt: NOW + 60_000,
+    });
     const registry = new ConnectorRegistry(
-      [{ sourceId: 'db1', kind: 'postgresql', connection: { host: 'h', port: 1, user: 'ro', password: 'p', database: 'd' }, identityColumn: 'email' }],
+      [
+        {
+          sourceId: 'db1',
+          kind: 'postgresql',
+          connection: { host: 'h', port: 1, user: 'ro', password: 'p', database: 'd' },
+          identityColumn: 'email',
+        },
+      ],
       () => fakeDbClient() as never,
     );
     const dpB = new DataPlane(registry, otherStore, { tenantId: 'A', deviceId: 'D' }, fakeControl);
@@ -233,7 +331,14 @@ describe('Phase 3G-2 — DataPlane customer routes: session/tenant/source bindin
     const store = new SessionStore();
     store.put({ token: 'OLD', tenantId: 'A', sourceId: 'db1', deviceId: 'D', expiresAt: NOW - 1 });
     const registry = new ConnectorRegistry(
-      [{ sourceId: 'db1', kind: 'postgresql', connection: { host: 'h', port: 1, user: 'ro', password: 'p', database: 'd' }, identityColumn: 'email' }],
+      [
+        {
+          sourceId: 'db1',
+          kind: 'postgresql',
+          connection: { host: 'h', port: 1, user: 'ro', password: 'p', database: 'd' },
+          identityColumn: 'email',
+        },
+      ],
       () => fakeDbClient() as never,
     );
     const dpExp = new DataPlane(registry, store, { tenantId: 'A', deviceId: 'D' }, fakeControl);
@@ -308,12 +413,21 @@ describe('Phase 3D — RAW-DATA BOUNDARY guard (connectors + data plane)', () =>
     join(dir, 'connectors', 'registry.ts'),
     join(dir, 'session-store.ts'),
   ];
-  const codeOnly = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const codeOnly = (s: string) =>
+    s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 
   it('connectors never persist customer data (no file WRITE / browser storage)', () => {
     for (const f of CONNECTOR_FILES) {
       const src = codeOnly(readFileSync(f, 'utf8'));
-      for (const banned of ['writeFileSync', 'appendFileSync', 'createWriteStream', 'writeFile(', 'localStorage', 'sessionStorage', 'indexedDB']) {
+      for (const banned of [
+        'writeFileSync',
+        'appendFileSync',
+        'createWriteStream',
+        'writeFile(',
+        'localStorage',
+        'sessionStorage',
+        'indexedDB',
+      ]) {
         expect({ f, banned, hit: src.includes(banned) }).toEqual({ f, banned, hit: false });
       }
     }
@@ -322,13 +436,20 @@ describe('Phase 3D — RAW-DATA BOUNDARY guard (connectors + data plane)', () =>
   it('connectors make NO network call — raw rows never leave for Azure from here', () => {
     for (const f of CONNECTOR_FILES) {
       const src = codeOnly(readFileSync(f, 'utf8'));
-      for (const banned of ['fetch(', 'http.request', 'https.request', 'XMLHttpRequest', 'WebSocket', 'axios']) {
+      for (const banned of [
+        'fetch(',
+        'http.request',
+        'https.request',
+        'XMLHttpRequest',
+        'WebSocket',
+        'axios',
+      ]) {
         expect({ f, banned, hit: src.includes(banned) }).toEqual({ f, banned, hit: false });
       }
     }
   });
 
-  it('the ONLY outbound HTTP call site is enrollment.ts\'s shared control-plane client — never rows', () => {
+  it("the ONLY outbound HTTP call site is enrollment.ts's shared control-plane client — never rows", () => {
     // Phase 3C moved the control-plane HTTP client (enroll/heartbeat/refresh/
     // de-enroll/pairing-redeem) into enrollment.ts as the SINGLE such client —
     // data-plane.ts no longer makes its own HTTP call at all (it depends on
@@ -361,7 +482,11 @@ describe('Phase 3D — RAW-DATA BOUNDARY guard (connectors + data plane)', () =>
       for (const line of src.split('\n')) {
         if (!/\bconsole\s*\./.test(line)) continue;
         for (const banned of ['rows', 'headers', 'row[', 'values', 'parsed', 'buffer']) {
-          expect({ f, banned, hit: line.toLowerCase().includes(banned) }).toEqual({ f, banned, hit: false });
+          expect({ f, banned, hit: line.toLowerCase().includes(banned) }).toEqual({
+            f,
+            banned,
+            hit: false,
+          });
         }
       }
     }

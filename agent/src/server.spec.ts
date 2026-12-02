@@ -26,7 +26,13 @@ function httpReq(
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
     if (opts.body !== undefined) headers['content-length'] = String(Buffer.byteLength(opts.body));
     const req = request(
-      { host: '127.0.0.1', port, path: opts.path ?? '/health', method: opts.method ?? 'GET', headers },
+      {
+        host: '127.0.0.1',
+        port,
+        path: opts.path ?? '/health',
+        method: opts.method ?? 'GET',
+        headers,
+      },
       (res) => {
         let text = '';
         res.on('data', (c) => (text += c));
@@ -107,24 +113,35 @@ describe('Phase 3B — the Local Agent HTTP boundary', () => {
       'status',
     ]);
     // the gateway sub-object is non-secret metadata too, same discipline
-    expect(Object.keys((r.json?.gateway ?? {}) as Record<string, unknown>).sort()).toEqual([
-      'credentialProtection',
-      'deviceId',
-      'enrolled',
-      'enrollmentError',
-      'heartbeat',
-      'lastHeartbeatAt',
-      'network',
-      'sourceKinds',
-      'pendingFolderAuthorizations',
-      'sourcesConfigured',
-      'sourcesError',
-      'storageRootsConfigured',
-      // { configured, writable } only — never the vault folder path.
-      'vault',
-    ].sort());
+    expect(Object.keys((r.json?.gateway ?? {}) as Record<string, unknown>).sort()).toEqual(
+      [
+        'credentialProtection',
+        'deviceId',
+        'enrolled',
+        'enrollmentError',
+        'heartbeat',
+        'lastHeartbeatAt',
+        'network',
+        'sourceKinds',
+        'pendingFolderAuthorizations',
+        'sourcesConfigured',
+        'sourcesError',
+        'storageRootsConfigured',
+        // { configured, writable } only — never the vault folder path.
+        'vault',
+      ].sort(),
+    );
     // and no forbidden token appears anywhere in the raw body
-    for (const forbidden of ['token', 'secret', 'password', 'allowedOrigins', 'controlPlane', 'privateKey', 'env', 'aadhaar']) {
+    for (const forbidden of [
+      'token',
+      'secret',
+      'password',
+      'allowedOrigins',
+      'controlPlane',
+      'privateKey',
+      'env',
+      'aadhaar',
+    ]) {
       expect(r.text.toLowerCase()).not.toContain(forbidden.toLowerCase());
     }
   });
@@ -172,7 +189,14 @@ describe('Phase 3B — the Local Agent HTTP boundary', () => {
   });
 
   it('9. no customer-data / future raw-data route exists (all 404)', async () => {
-    for (const path of ['/source/read', '/source/discover', '/source/search', '/session/establish', '/pair/redeem', '/gateway/enroll']) {
+    for (const path of [
+      '/source/read',
+      '/source/discover',
+      '/source/search',
+      '/session/establish',
+      '/pair/redeem',
+      '/gateway/enroll',
+    ]) {
       const r = await httpReq(port, { path, headers: { origin: ALLOWED } });
       expect(r.status).toBe(404);
     }
@@ -184,16 +208,27 @@ describe('Phase 3B — the Local Agent HTTP boundary', () => {
   });
 
   it('CORS preflight: allowed Origin → 204 exact reflection; evil Origin → 403', async () => {
-    const ok = await httpReq(port, { path: '/health', method: 'OPTIONS', headers: { origin: ALLOWED } });
+    const ok = await httpReq(port, {
+      path: '/health',
+      method: 'OPTIONS',
+      headers: { origin: ALLOWED },
+    });
     expect(ok.status).toBe(204);
     expect(ok.headers['access-control-allow-origin']).toBe(ALLOWED);
 
-    const bad = await httpReq(port, { path: '/health', method: 'OPTIONS', headers: { origin: 'https://evil.example' } });
+    const bad = await httpReq(port, {
+      path: '/health',
+      method: 'OPTIONS',
+      headers: { origin: 'https://evil.example' },
+    });
     expect(bad.status).toBe(403);
   });
 
   it('errors are sanitized to a code + generic message (no input echoed)', async () => {
-    const r = await httpReq(port, { path: '/health', headers: { origin: 'https://evil.example/secret-path' } });
+    const r = await httpReq(port, {
+      path: '/health',
+      headers: { origin: 'https://evil.example/secret-path' },
+    });
     expect(r.status).toBe(403);
     expect(r.text).not.toContain('evil.example');
     expect(r.text).not.toContain('secret-path');
@@ -216,7 +251,7 @@ describe('(Phase 2) GET /health — live gateway status provider wiring', () => 
           storageRootsConfigured: 1,
 
           vault: { configured: false, writable: null },
-      pendingFolderAuthorizations: 0,
+          pendingFolderAuthorizations: 0,
           sourceKinds: { postgresql: 1, csv: 1 },
           enrollmentError: null,
           sourcesError: null,
@@ -229,10 +264,18 @@ describe('(Phase 2) GET /health — live gateway status provider wiring', () => 
     const port = (server.address() as AddressInfo).port;
     try {
       const first = await httpReq(port, { path: '/health' });
-      expect(first.json?.gateway).toMatchObject({ enrolled: true, deviceId: 'device-123', heartbeat: 'connecting', lastHeartbeatAt: null });
+      expect(first.json?.gateway).toMatchObject({
+        enrolled: true,
+        deviceId: 'device-123',
+        heartbeat: 'connecting',
+        lastHeartbeatAt: null,
+      });
 
       const second = await httpReq(port, { path: '/health' });
-      expect(second.json?.gateway).toMatchObject({ heartbeat: 'connected', lastHeartbeatAt: '2026-01-01T00:00:00.000Z' });
+      expect(second.json?.gateway).toMatchObject({
+        heartbeat: 'connected',
+        lastHeartbeatAt: '2026-01-01T00:00:00.000Z',
+      });
       expect(calls).toBe(2);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -252,7 +295,7 @@ describe('(Phase 3) adversarial requests against the local listener', () => {
     storageRootsConfigured: 0,
 
     vault: { configured: false, writable: null },
-      pendingFolderAuthorizations: 0,
+    pendingFolderAuthorizations: 0,
     sourceKinds: { postgresql: 1 },
     enrollmentError: null,
     sourcesError: null,
@@ -271,14 +314,22 @@ describe('(Phase 3) adversarial requests against the local listener', () => {
   });
 
   it('DNS rebinding: a request whose Host is an attacker hostname is refused (403) on /health', async () => {
-    const r = await httpReq(port, { path: '/health', headers: { host: `rebind.attacker.example:${port}` } });
+    const r = await httpReq(port, {
+      path: '/health',
+      headers: { host: `rebind.attacker.example:${port}` },
+    });
     expect(r.status).toBe(403);
     expect(r.json?.error).toBe('INVALID_HOST');
     expect(r.text).not.toContain('device-SENSITIVE-1');
   });
 
   it('DNS rebinding: the Host check also guards data-plane routes, before any routing', async () => {
-    const r = await httpReq(port, { path: '/session/establish', method: 'POST', headers: { host: 'rebind.attacker.example' }, body: '{}' });
+    const r = await httpReq(port, {
+      path: '/session/establish',
+      method: 'POST',
+      headers: { host: 'rebind.attacker.example' },
+      body: '{}',
+    });
     expect(r.status).toBe(403);
     expect(r.json?.error).toBe('INVALID_HOST');
   });
@@ -315,18 +366,33 @@ describe('(Phase 3) adversarial requests against the local listener', () => {
     expect((r.json?.gateway as Record<string, unknown>)?.deviceId).toBe('device-SENSITIVE-1');
   });
 
-  it.each(['PUT', 'DELETE', 'PATCH', 'TRACE', 'POST'])('%s /health is not allowed (405)', async (method) => {
-    const r = await httpReq(port, { path: '/health', method, ...(method === 'POST' ? { body: '{}' } : {}) });
-    expect(r.status).toBe(405);
-  });
-
-  it.each(['/pair', '/enroll', '/gateway/enroll', '/deenroll', '/config', '/sources', '/source/add', '/admin', '/restart', '/shutdown'])(
-    'no privileged/control route exists over HTTP: %s -> 404 (GET and POST)',
-    async (p) => {
-      expect((await httpReq(port, { path: p })).status).toBe(404);
-      expect((await httpReq(port, { path: p, method: 'POST', body: '{}' })).status).toBe(404);
+  it.each(['PUT', 'DELETE', 'PATCH', 'TRACE', 'POST'])(
+    '%s /health is not allowed (405)',
+    async (method) => {
+      const r = await httpReq(port, {
+        path: '/health',
+        method,
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      });
+      expect(r.status).toBe(405);
     },
   );
+
+  it.each([
+    '/pair',
+    '/enroll',
+    '/gateway/enroll',
+    '/deenroll',
+    '/config',
+    '/sources',
+    '/source/add',
+    '/admin',
+    '/restart',
+    '/shutdown',
+  ])('no privileged/control route exists over HTTP: %s -> 404 (GET and POST)', async (p) => {
+    expect((await httpReq(port, { path: p })).status).toBe(404);
+    expect((await httpReq(port, { path: p, method: 'POST', body: '{}' })).status).toBe(404);
+  });
 
   it('an oversized body is refused before routing (413), even on an unknown route', async () => {
     const r = await httpReq(port, { path: '/anything', method: 'POST', body: 'x'.repeat(10_000) });

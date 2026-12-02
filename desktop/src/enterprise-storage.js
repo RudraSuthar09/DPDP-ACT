@@ -35,9 +35,10 @@ function readConfig() {
   try {
     const raw = fs.readFileSync(configPath(), 'utf8');
     const parsed = JSON.parse(raw);
-    const rootPath = parsed && parsed.enterpriseStorage && typeof parsed.enterpriseStorage.rootPath === 'string'
-      ? parsed.enterpriseStorage.rootPath
-      : null;
+    const rootPath =
+      parsed && parsed.enterpriseStorage && typeof parsed.enterpriseStorage.rootPath === 'string'
+        ? parsed.enterpriseStorage.rootPath
+        : null;
     return { rootPath };
   } catch {
     return { rootPath: null };
@@ -56,7 +57,8 @@ function writeConfig(rootPath) {
  *  the directory must exist, be a directory, and accept a create+delete of a
  *  throwaway probe file. Never throws — returns a structured result. */
 async function probe(rootPath) {
-  if (!rootPath) return { available: false, reason: 'No Enterprise Storage folder is configured yet.' };
+  if (!rootPath)
+    return { available: false, reason: 'No Enterprise Storage folder is configured yet.' };
   if (!isAbsolutePath(rootPath)) {
     return { available: false, reason: `"${rootPath}" is not an absolute filesystem path.` };
   }
@@ -64,14 +66,20 @@ async function probe(rootPath) {
     const st = await fsp.stat(rootPath);
     if (!st.isDirectory()) return { available: false, reason: `"${rootPath}" is not a folder.` };
   } catch {
-    return { available: false, reason: `The configured Enterprise Storage folder could not be found: ${rootPath}` };
+    return {
+      available: false,
+      reason: `The configured Enterprise Storage folder could not be found: ${rootPath}`,
+    };
   }
   const probeFile = path.join(rootPath, `.dpdp-write-probe-${crypto.randomUUID()}`);
   try {
     await fsp.writeFile(probeFile, '');
     await fsp.unlink(probeFile);
   } catch {
-    return { available: false, reason: `The configured Enterprise Storage folder is not writable: ${rootPath}` };
+    return {
+      available: false,
+      reason: `The configured Enterprise Storage folder is not writable: ${rootPath}`,
+    };
   }
   return { available: true, reason: 'The application can read and write this folder.' };
 }
@@ -115,7 +123,10 @@ function registerEnterpriseStorageIpc() {
 
   handle('enterprise-storage:select-folder', async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const opts = { title: 'Select the DPDP Enterprise Storage folder', properties: ['openDirectory', 'createDirectory'] };
+    const opts = {
+      title: 'Select the DPDP Enterprise Storage folder',
+      properties: ['openDirectory', 'createDirectory'],
+    };
     const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (result.canceled || result.filePaths.length === 0) return { ok: true, canceled: true };
     return { ok: true, canceled: false, path: result.filePaths[0] };
@@ -156,7 +167,9 @@ function registerEnterpriseStorageIpc() {
   // runtime.
   handle(
     'enterprise-storage:browse',
-    guarded(async ({ path: segments }) => ({ entries: await fsOps.browseDir(requireRoot(), segments ?? []) })),
+    guarded(async ({ path: segments }) => ({
+      entries: await fsOps.browseDir(requireRoot(), segments ?? []),
+    })),
   );
 
   handle(

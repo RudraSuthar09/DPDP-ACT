@@ -1,4 +1,15 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import { Roles } from '../identity/rbac/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
@@ -39,7 +50,9 @@ export class RetentionController {
     const inventoryPurposeId = String(obj.inventoryPurposeId ?? '').trim();
     const collectionDate = String(obj.collectionDate ?? '').trim();
     if (!customerId || !inventoryPurposeId || !collectionDate) {
-      throw new BadRequestException('customerId, inventoryPurposeId and collectionDate are required.');
+      throw new BadRequestException(
+        'customerId, inventoryPurposeId and collectionDate are required.',
+      );
     }
     if (Number.isNaN(Date.parse(collectionDate))) {
       throw new BadRequestException('collectionDate must be a valid date.');

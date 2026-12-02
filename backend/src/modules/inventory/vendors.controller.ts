@@ -65,7 +65,11 @@ export class VendorsController {
       createdAt: vendor.created_at,
       updatedAt: vendor.updated_at,
       versions: versions.map(toVersionResponse),
-      linkedEntries: linkedEntries.map((e) => ({ linkId: e.linkId, entryId: e.entryId, category: e.category })),
+      linkedEntries: linkedEntries.map((e) => ({
+        linkId: e.linkId,
+        entryId: e.entryId,
+        category: e.category,
+      })),
     };
   }
 

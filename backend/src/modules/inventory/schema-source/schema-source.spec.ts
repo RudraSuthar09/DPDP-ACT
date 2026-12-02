@@ -47,7 +47,12 @@ describe('S4 SchemaSource — I1 is enforced by the type, not by review', () => 
       'ManualEntry',
       new ManualEntrySchemaSource({
         schemas: [
-          { name: 'crm', tables: [{ name: 'customers', columns: [{ name: 'email', type: 'text', nullable: false }] }] },
+          {
+            name: 'crm',
+            tables: [
+              { name: 'customers', columns: [{ name: 'email', type: 'text', nullable: false }] },
+            ],
+          },
         ],
       }),
     ],

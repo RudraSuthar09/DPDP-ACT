@@ -328,7 +328,9 @@ describe('Seam S5 — the audit chain', () => {
  * we do the same, deliberately, to reach row(s) the way that attacker would —
  * this is scoping the attack to one tenant, not weakening what RLS enforces.
  */
-async function ownerConnection(tenantId: string): Promise<PoolClient & { end: () => Promise<void> }> {
+async function ownerConnection(
+  tenantId: string,
+): Promise<PoolClient & { end: () => Promise<void> }> {
   const { Client } = await import('pg');
   const url = process.env.DATABASE_URL;
   if (!url) {

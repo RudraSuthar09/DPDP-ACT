@@ -2,7 +2,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadSourceConfig, type GatewaySourceConfig } from './registry';
-import { loadSourceConfigFromFile, loadEffectiveSourceConfig, writeSourceConfigFile, upsertSourceConfig } from '../sources-file';
+import {
+  loadSourceConfigFromFile,
+  loadEffectiveSourceConfig,
+  writeSourceConfigFile,
+  upsertSourceConfig,
+} from '../sources-file';
 
 function freshDir(): string {
   return mkdtempSync(path.join(tmpdir(), 'dpdp-sources-test-'));
@@ -11,7 +16,13 @@ function freshDir(): string {
 const VALID_ENTRY: GatewaySourceConfig = {
   sourceId: 'src-1',
   kind: 'postgresql',
-  connection: { host: 'db.internal', port: 5432, user: 'ro_user', password: 'super-secret-pw', database: 'acme' },
+  connection: {
+    host: 'db.internal',
+    port: 5432,
+    user: 'ro_user',
+    password: 'super-secret-pw',
+    database: 'acme',
+  },
 };
 
 describe('loadSourceConfig — env-var source configuration (unchanged, GATEWAY_SOURCES)', () => {
@@ -27,15 +38,21 @@ describe('loadSourceConfig — env-var source configuration (unchanged, GATEWAY_
   });
 
   it('invalid JSON throws a clear, actionable error', () => {
-    expect(() => loadSourceConfig({ GATEWAY_SOURCES: '{ not json' })).toThrow(/GATEWAY_SOURCES must be valid JSON/);
+    expect(() => loadSourceConfig({ GATEWAY_SOURCES: '{ not json' })).toThrow(
+      /GATEWAY_SOURCES must be valid JSON/,
+    );
   });
 
   it('a non-array JSON value is rejected', () => {
-    expect(() => loadSourceConfig({ GATEWAY_SOURCES: '{"sourceId":"x"}' })).toThrow(/GATEWAY_SOURCES must be a JSON array/);
+    expect(() => loadSourceConfig({ GATEWAY_SOURCES: '{"sourceId":"x"}' })).toThrow(
+      /GATEWAY_SOURCES must be a JSON array/,
+    );
   });
 
   it('an entry missing sourceId/kind is rejected', () => {
-    expect(() => loadSourceConfig({ GATEWAY_SOURCES: JSON.stringify([{ sourceId: 'x' }]) })).toThrow(/needs \{ sourceId, kind \}/);
+    expect(() =>
+      loadSourceConfig({ GATEWAY_SOURCES: JSON.stringify([{ sourceId: 'x' }]) }),
+    ).toThrow(/needs \{ sourceId, kind \}/);
   });
 });
 
@@ -112,7 +129,7 @@ describe('loadEffectiveSourceConfig — env wins over file (Phase 1 integration 
   });
 });
 
-describe('writeSourceConfigFile — the Source Configuration UI\'s write path (Phase 2)', () => {
+describe("writeSourceConfigFile — the Source Configuration UI's write path (Phase 2)", () => {
   let dir: string;
   beforeEach(() => {
     dir = freshDir();
@@ -135,7 +152,9 @@ describe('writeSourceConfigFile — the Source Configuration UI\'s write path (P
 
   it('rejects an entry missing sourceId/kind before writing anything to disk', () => {
     const file = path.join(dir, 'sources.json');
-    expect(() => writeSourceConfigFile(file, [{ sourceId: 'x' } as never])).toThrow(/needs \{ sourceId, kind \}/);
+    expect(() => writeSourceConfigFile(file, [{ sourceId: 'x' } as never])).toThrow(
+      /needs \{ sourceId, kind \}/,
+    );
   });
 
   it('an empty array is valid (clearing all sources)', () => {
@@ -173,7 +192,10 @@ describe('upsertSourceConfig — add/replace one source without dropping the oth
   it('replaces an existing source with the same sourceId rather than duplicating it', () => {
     const file = path.join(dir, 'sources.json');
     upsertSourceConfig(file, VALID_ENTRY);
-    const updated: GatewaySourceConfig = { ...VALID_ENTRY, connection: { ...VALID_ENTRY.connection!, host: 'new-host.internal' } };
+    const updated: GatewaySourceConfig = {
+      ...VALID_ENTRY,
+      connection: { ...VALID_ENTRY.connection!, host: 'new-host.internal' },
+    };
     const result = upsertSourceConfig(file, updated);
     expect(result).toHaveLength(1);
     expect(result[0]!.connection?.host).toBe('new-host.internal');

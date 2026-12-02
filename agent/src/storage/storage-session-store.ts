@@ -28,12 +28,16 @@ export class StorageSessionStore {
     this.byToken.set(session.token, session);
   }
 
-  validate(token: string, ctx: { tenantId: string; storageRootId: string; now: number }): GatewayLocalStorageSession {
+  validate(
+    token: string,
+    ctx: { tenantId: string; storageRootId: string; now: number },
+  ): GatewayLocalStorageSession {
     const s = this.byToken.get(token);
     if (!s) throw new StorageSessionError('INVALID_TOKEN');
     if (ctx.now > s.expiresAt) throw new StorageSessionError('SESSION_EXPIRED');
     if (s.tenantId !== ctx.tenantId) throw new StorageSessionError('TENANT_MISMATCH');
-    if (s.storageRootId !== ctx.storageRootId) throw new StorageSessionError('STORAGE_ROOT_MISMATCH');
+    if (s.storageRootId !== ctx.storageRootId)
+      throw new StorageSessionError('STORAGE_ROOT_MISMATCH');
     return s;
   }
 }

@@ -54,7 +54,9 @@ export class TokenService {
     // refresh via a heartbeat. Long-ish (a server process), but device
     // revocation is enforced by an in-DB status check on every call, not by
     // this TTL. Default 30 days; tighten via GATEWAY_DEVICE_TOKEN_TTL_SECONDS.
-    this.gatewayDeviceTtlSeconds = Number(config.get('GATEWAY_DEVICE_TOKEN_TTL_SECONDS') ?? 30 * 24 * 60 * 60);
+    this.gatewayDeviceTtlSeconds = Number(
+      config.get('GATEWAY_DEVICE_TOKEN_TTL_SECONDS') ?? 30 * 24 * 60 * 60,
+    );
     // There is no revocation list in Stage 1, so this number IS the blast
     // radius of a leaked token, and how long a just-suspended user can still
     // act — the shorter the more secure. Set to ~6 months by product decision

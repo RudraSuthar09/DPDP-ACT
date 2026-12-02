@@ -61,7 +61,11 @@ describe('Storage plane boundary — folders only, no file content, no stray net
     ];
     for (const [file, src] of Object.entries(code)) {
       for (const forbidden of FORBIDDEN_EVERYWHERE) {
-        expect({ file, forbidden, hit: src.includes(forbidden) }).toEqual({ file, forbidden, hit: false });
+        expect({ file, forbidden, hit: src.includes(forbidden) }).toEqual({
+          file,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
@@ -71,7 +75,11 @@ describe('Storage plane boundary — folders only, no file content, no stray net
     for (const [file, src] of Object.entries(code)) {
       if (file === WRITE_FILE_NAME) continue; // the exception itself — asserted separately below
       for (const forbidden of FORBIDDEN_WRITE_APIS) {
-        expect({ file, forbidden, hit: src.includes(forbidden) }).toEqual({ file, forbidden, hit: false });
+        expect({ file, forbidden, hit: src.includes(forbidden) }).toEqual({
+          file,
+          forbidden,
+          hit: false,
+        });
       }
     }
   });
@@ -85,7 +93,15 @@ describe('Storage plane boundary — folders only, no file content, no stray net
       expect(src.includes(forbidden)).toBe(false);
     }
     // And every safety check this spec's header promises is actually present.
-    for (const required of ['resolveWriteDir', 'assertSafeFilename', 'MAX_WRITE_BYTES', 'existsSync(target)', "'wx'", 'fsyncSync', 'renameSync']) {
+    for (const required of [
+      'resolveWriteDir',
+      'assertSafeFilename',
+      'MAX_WRITE_BYTES',
+      'existsSync(target)',
+      "'wx'",
+      'fsyncSync',
+      'renameSync',
+    ]) {
       expect({ required, hit: src.includes(required) }).toEqual({ required, hit: true });
     }
     // Exactly one write-capable method is exported from this file.
@@ -106,7 +122,16 @@ describe('Storage plane boundary — folders only, no file content, no stray net
   });
 
   it('no database / central-persistence write path exists', () => {
-    const DB = ["from 'pg'", 'new Pool', '.query(', 'INSERT ', 'UPDATE ', 'DELETE FROM', 'Repository', 'apply_tenant_rls'];
+    const DB = [
+      "from 'pg'",
+      'new Pool',
+      '.query(',
+      'INSERT ',
+      'UPDATE ',
+      'DELETE FROM',
+      'Repository',
+      'apply_tenant_rls',
+    ];
     for (const [file, src] of Object.entries(code)) {
       for (const token of DB) {
         expect({ file, token, hit: src.includes(token) }).toEqual({ file, token, hit: false });
@@ -123,14 +148,23 @@ describe('Storage plane boundary — folders only, no file content, no stray net
     expect(plane).toContain("'/storage/folder/create'");
     expect(plane).toContain("'/storage/folder/verify'");
     expect(plane).toContain("'/storage/write'");
-    for (const forbidden of ['/storage/file', '/storage/read', '/storage/upload', '/storage/download', '/storage/content']) {
+    for (const forbidden of [
+      '/storage/file',
+      '/storage/read',
+      '/storage/upload',
+      '/storage/download',
+      '/storage/content',
+    ]) {
       expect(plane).not.toContain(forbidden);
     }
   });
 
   it('writeFile is authorized by the SAME session check as browse/createFolder/verifyFolder — no separate, weaker check', () => {
     const plane = code[join(DIR, 'storage-plane.ts')]!;
-    const method = plane.slice(plane.indexOf('async writeFile('), plane.indexOf('\n}', plane.indexOf('async writeFile(')));
+    const method = plane.slice(
+      plane.indexOf('async writeFile('),
+      plane.indexOf('\n}', plane.indexOf('async writeFile(')),
+    );
     expect(method).toContain('this.providerFor(sessionToken, storageRootId)');
   });
 });

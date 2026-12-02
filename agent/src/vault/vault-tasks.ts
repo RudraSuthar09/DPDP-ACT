@@ -17,8 +17,20 @@
  * nothing and reports the same outcome.
  */
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import type { VaultConsentEventLine, VaultErasureLine, VaultTask, VaultTaskResult } from '@dpdp/shared';
-import { CONSENT_REF_RE, EVENTS_FILE, PURPOSE_KEY_RE, ensureVaultLayout, listReceipts, vaultPath } from './vault-store';
+import type {
+  VaultConsentEventLine,
+  VaultErasureLine,
+  VaultTask,
+  VaultTaskResult,
+} from '@dpdp/shared';
+import {
+  CONSENT_REF_RE,
+  EVENTS_FILE,
+  PURPOSE_KEY_RE,
+  ensureVaultLayout,
+  listReceipts,
+  vaultPath,
+} from './vault-store';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUBJECT_RE = /^[0-9a-f]{64}$/;
@@ -45,10 +57,15 @@ export function validateTask(task: VaultTask): void {
   if (!task || !UUID_RE.test(task.id)) throw new Error('VAULT_TASK_INVALID');
   if (task.kind !== 'WITHDRAWAL' && task.kind !== 'ERASURE') throw new Error('VAULT_TASK_INVALID');
   if (!SUBJECT_RE.test(task.subjectKey)) throw new Error('VAULT_TASK_INVALID');
-  if (task.kind === 'WITHDRAWAL' && !(task.purposeId && UUID_RE.test(task.purposeId))) throw new Error('VAULT_TASK_INVALID');
+  if (task.kind === 'WITHDRAWAL' && !(task.purposeId && UUID_RE.test(task.purposeId)))
+    throw new Error('VAULT_TASK_INVALID');
 }
 
-export async function applyVaultTask(root: string, task: VaultTask, now = new Date()): Promise<VaultTaskOutcome> {
+export async function applyVaultTask(
+  root: string,
+  task: VaultTask,
+  now = new Date(),
+): Promise<VaultTaskOutcome> {
   validateTask(task);
   await ensureVaultLayout(root);
   const at = now.toISOString();
@@ -76,7 +93,13 @@ export async function applyVaultTask(root: string, task: VaultTask, now = new Da
     for (const p of receipt.purposes) {
       if (!p.recordFolder || !PURPOSE_KEY_RE.test(p.purposeKey)) continue;
       if (task.kind === 'WITHDRAWAL' && p.purposeId !== task.purposeId) continue;
-      const recordPath = vaultPath(root, '03_purpose_records', p.purposeKey, receipt.consentRefId, 'record.json');
+      const recordPath = vaultPath(
+        root,
+        '03_purpose_records',
+        p.purposeKey,
+        receipt.consentRefId,
+        'record.json',
+      );
       let record: PurposeRecordFile;
       try {
         record = JSON.parse(await readFile(recordPath, 'utf8')) as PurposeRecordFile;
@@ -93,7 +116,15 @@ export async function applyVaultTask(root: string, task: VaultTask, now = new Da
         purposesHeld += 1;
         if (record.status !== 'HELD') {
           record.status = 'HELD';
-          record.history = [...(record.history ?? []), { at, status: 'HELD', taskId: task.id, note: `${task.kind === 'ERASURE' ? 'Erasure' : 'Withdrawal'} requested — kept: ${reason}` }];
+          record.history = [
+            ...(record.history ?? []),
+            {
+              at,
+              status: 'HELD',
+              taskId: task.id,
+              note: `${task.kind === 'ERASURE' ? 'Erasure' : 'Withdrawal'} requested — kept: ${reason}`,
+            },
+          ];
           await writeFile(recordPath, JSON.stringify(record, null, 2));
         }
         continue;
@@ -103,7 +134,16 @@ export async function applyVaultTask(root: string, task: VaultTask, now = new Da
       if (record.status !== 'ERASED') {
         for (const file of record.files ?? []) {
           try {
-            await rm(vaultPath(root, '03_purpose_records', p.purposeKey, receipt.consentRefId, String(file.storedFilename)), { force: true });
+            await rm(
+              vaultPath(
+                root,
+                '03_purpose_records',
+                p.purposeKey,
+                receipt.consentRefId,
+                String(file.storedFilename),
+              ),
+              { force: true },
+            );
             filesRemoved += 1;
           } catch (err) {
             if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -112,7 +152,18 @@ export async function applyVaultTask(root: string, task: VaultTask, now = new Da
         record.values = [];
         record.files = (record.files ?? []).map((f) => ({ ...f, erasedAt: at }));
         record.status = 'ERASED';
-        record.history = [...(record.history ?? []), { at, status: 'ERASED', taskId: task.id, note: task.kind === 'WITHDRAWAL' ? 'Consent withdrawn — data erased.' : 'Erasure requested — data erased.' }];
+        record.history = [
+          ...(record.history ?? []),
+          {
+            at,
+            status: 'ERASED',
+            taskId: task.id,
+            note:
+              task.kind === 'WITHDRAWAL'
+                ? 'Consent withdrawn — data erased.'
+                : 'Erasure requested — data erased.',
+          },
+        ];
         await writeFile(recordPath, JSON.stringify(record, null, 2));
       }
       purposesErased += 1;
@@ -135,7 +186,8 @@ export async function applyVaultTask(root: string, task: VaultTask, now = new Da
     }
   }
 
-  const status: VaultTaskResult['status'] = purposesHeld > 0 ? 'HELD_BY_STATUTORY_LAW' : 'COMPLETED';
+  const status: VaultTaskResult['status'] =
+    purposesHeld > 0 ? 'HELD_BY_STATUTORY_LAW' : 'COMPLETED';
   const outcome: VaultTaskResult = {
     status,
     holdReason: purposesHeld > 0 ? [...holdReasons].join(' ').slice(0, 500) : null,
@@ -163,7 +215,10 @@ export async function applyVaultTask(root: string, task: VaultTask, now = new Da
     });
   }
   if (lines.length > 0) {
-    await appendFile(vaultPath(root, '01_consent_records', EVENTS_FILE), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    await appendFile(
+      vaultPath(root, '01_consent_records', EVENTS_FILE),
+      lines.map((l) => JSON.stringify(l)).join('\n') + '\n',
+    );
   }
 
   // Task record — last, write-once: its existence means "done".

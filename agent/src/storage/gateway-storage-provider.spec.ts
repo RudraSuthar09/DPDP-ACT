@@ -31,7 +31,9 @@ describe('GatewayStorageProvider — real fs, rooted at one configured local pat
   it('nested createFolder() + browse() at each level', async () => {
     await provider.createFolder([], 'Customers');
     await provider.createFolder(['Customers'], 'Consent');
-    await expect(provider.browse(['Customers'])).resolves.toEqual({ entries: [{ name: 'Consent' }] });
+    await expect(provider.browse(['Customers'])).resolves.toEqual({
+      entries: [{ name: 'Consent' }],
+    });
     expect(existsSync(join(root, 'Customers', 'Consent'))).toBe(true);
   });
 

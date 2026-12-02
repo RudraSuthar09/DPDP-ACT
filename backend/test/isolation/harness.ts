@@ -48,7 +48,12 @@ export function makeFixture(marker: string): TenantFixture {
  * behaviour is covered by scripts/deployment-topologies-e2e.mjs, which
  * creates real users through the real HTTP registration flow.
  */
-export const TENANT_TABLES = ['organisations', 'inventory_categories', 'consent_purposes', 'installations'] as const;
+export const TENANT_TABLES = [
+  'organisations',
+  'inventory_categories',
+  'consent_purposes',
+  'installations',
+] as const;
 
 export function getAppPool(): Pool {
   const connectionString = process.env.APP_DATABASE_URL;

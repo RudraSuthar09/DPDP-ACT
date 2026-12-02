@@ -35,9 +35,7 @@ function walk(dir: string): string[] {
 }
 
 describe('R3 — only the consent module may write consent events (Seam S2)', () => {
-  const filesOutsideConsent = walk(SRC_DIR).filter(
-    (f) => !f.startsWith(CONSENT_MODULE_DIR + sep),
-  );
+  const filesOutsideConsent = walk(SRC_DIR).filter((f) => !f.startsWith(CONSENT_MODULE_DIR + sep));
 
   it('finds files to check (the test is not passing vacuously)', () => {
     expect(filesOutsideConsent.length).toBeGreaterThan(15);

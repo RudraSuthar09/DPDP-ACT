@@ -30,7 +30,12 @@
 import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import path from 'node:path';
-import type { GatewayAgentPlatform, VaultSubmissionRecord, VaultTask, VaultTaskResult } from '@dpdp/shared';
+import type {
+  GatewayAgentPlatform,
+  VaultSubmissionRecord,
+  VaultTask,
+  VaultTaskResult,
+} from '@dpdp/shared';
 import { fetch } from 'undici';
 import { classifyTransportError, TransportError, type Transport } from './transport';
 
@@ -177,8 +182,15 @@ export interface GatewayControlPlaneClient {
   /** `localEndpoint`: this Gateway's own loopback listener, so the dashboard
    *  needs no manually entered address. The reply may carry the dashboard
    *  origins the local listener should accept (older backends send none). */
-  heartbeat(deviceToken: string, agentVersion: string, localEndpoint?: string | null): Promise<HeartbeatReply | void>;
-  refreshSession(deviceToken: string, sessionToken: string): Promise<{ sessionToken: string; expiresAt: string }>;
+  heartbeat(
+    deviceToken: string,
+    agentVersion: string,
+    localEndpoint?: string | null,
+  ): Promise<HeartbeatReply | void>;
+  refreshSession(
+    deviceToken: string,
+    sessionToken: string,
+  ): Promise<{ sessionToken: string; expiresAt: string }>;
   deenroll(deviceToken: string): Promise<void>;
   redeemPairing(
     deviceToken: string,
@@ -198,9 +210,9 @@ export interface GatewayControlPlaneClient {
   // control-plane client. See delivery/poller.ts for the caller.
 
   /** Metadata only — no payload (see submission-delivery.controller.ts). */
-  listPendingSubmissions(
-    deviceToken: string,
-  ): Promise<{ submissions: Array<{ id: string; formId: string; createdAt: string; attemptCount: number }> }>;
+  listPendingSubmissions(deviceToken: string): Promise<{
+    submissions: Array<{ id: string; formId: string; createdAt: string; attemptCount: number }>;
+  }>;
 
   /** Atomically claims the oldest pending submission (or a stale abandoned
    *  claim) and returns its DECRYPTED payload — the only moment this agent
@@ -220,9 +232,14 @@ export interface GatewayControlPlaneClient {
    *  Gateway can stop offering them. An explicit revocation list — never an
    *  "active set" to reconcile against, because this Gateway also holds
    *  entries its own operator configured by hand. */
-  listFolderRevocations(deviceToken: string): Promise<{ revokedSourceIds: string[]; revokedStorageRootIds: string[] }>;
+  listFolderRevocations(
+    deviceToken: string,
+  ): Promise<{ revokedSourceIds: string[]; revokedStorageRootIds: string[] }>;
 
-  claimSubmission(deviceToken: string, capabilities?: DeliveryCapabilities): Promise<ClaimedSubmission>;
+  claimSubmission(
+    deviceToken: string,
+    capabilities?: DeliveryCapabilities,
+  ): Promise<ClaimedSubmission>;
 
   ackSubmission(deviceToken: string, deliveryId: string): Promise<{ ok: boolean }>;
 
@@ -231,7 +248,11 @@ export interface GatewayControlPlaneClient {
   /** Withdrawal & erasure task loop: claim the oldest open vault task. */
   claimVaultTask(deviceToken: string): Promise<{ ready: false } | { ready: true; task: VaultTask }>;
 
-  completeVaultTask(deviceToken: string, taskId: string, result: VaultTaskResult): Promise<{ ok: boolean }>;
+  completeVaultTask(
+    deviceToken: string,
+    taskId: string,
+    result: VaultTaskResult,
+  ): Promise<{ ok: boolean }>;
 
   failVaultTask(deviceToken: string, taskId: string, error: string): Promise<{ ok: boolean }>;
 }
@@ -254,7 +275,8 @@ export interface ClaimedVaultSubmission {
   record: VaultSubmissionRecord;
 }
 
-export type ClaimedSubmission = { ready: false; reason: 'NOTHING_PENDING' | 'NOT_CONFIGURED' } | ClaimedVaultSubmission;
+export type ClaimedSubmission =
+  { ready: false; reason: 'NOTHING_PENDING' | 'NOT_CONFIGURED' } | ClaimedVaultSubmission;
 
 // The ONE outbound HTTP call site for the whole control-plane client (see
 // data-plane.spec.ts's boundary guard) — postJson/getJson are both thin
@@ -312,7 +334,10 @@ function decodeJwtPayloadUnsafe(token: string): Record<string, unknown> {
   const parts = token.split('.');
   if (parts.length !== 3) return {};
   try {
-    return JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8')) as Record<string, unknown>;
+    return JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8')) as Record<
+      string,
+      unknown
+    >;
   } catch {
     return {};
   }
@@ -324,10 +349,17 @@ function decodeJwtPayloadUnsafe(token: string): Record<string, unknown> {
  * customer value; the routes themselves enforce this server-side
  * (backend/src/modules/gateway/gateway.dto.ts's rejectSecretFields).
  */
-export function createControlPlaneClient(controlPlaneUrl: string, transport: Transport): GatewayControlPlaneClient {
-  const postJson = (url: string, headers: Record<string, string>, body: unknown): Promise<unknown> =>
-    requestJson(transport, 'POST', url, headers, body);
-  const getJson = (url: string, headers: Record<string, string>): Promise<unknown> => requestJson(transport, 'GET', url, headers);
+export function createControlPlaneClient(
+  controlPlaneUrl: string,
+  transport: Transport,
+): GatewayControlPlaneClient {
+  const postJson = (
+    url: string,
+    headers: Record<string, string>,
+    body: unknown,
+  ): Promise<unknown> => requestJson(transport, 'POST', url, headers, body);
+  const getJson = (url: string, headers: Record<string, string>): Promise<unknown> =>
+    requestJson(transport, 'GET', url, headers);
   return {
     async enroll(input) {
       const json = (await postJson(
@@ -361,7 +393,11 @@ export function createControlPlaneClient(controlPlaneUrl: string, transport: Tra
       )) as { sessionToken: string; expiresAt: string };
     },
     async deenroll(deviceToken) {
-      await postJson(`${controlPlaneUrl}/gateway/deenroll`, { 'x-gateway-device-token': deviceToken }, {});
+      await postJson(
+        `${controlPlaneUrl}/gateway/deenroll`,
+        { 'x-gateway-device-token': deviceToken },
+        {},
+      );
     },
     async redeemPairing(deviceToken, input) {
       return (await postJson(
@@ -380,10 +416,16 @@ export function createControlPlaneClient(controlPlaneUrl: string, transport: Tra
     async listPendingSubmissions(deviceToken) {
       return (await getJson(`${controlPlaneUrl}/gateway/submissions/pending`, {
         'x-gateway-device-token': deviceToken,
-      })) as { submissions: Array<{ id: string; formId: string; createdAt: string; attemptCount: number }> };
+      })) as {
+        submissions: Array<{ id: string; formId: string; createdAt: string; attemptCount: number }>;
+      };
     },
     async authorizeFolder(deviceToken, input) {
-      return (await postJson(`${controlPlaneUrl}/gateway/folders`, { 'x-gateway-device-token': deviceToken }, input)) as {
+      return (await postJson(
+        `${controlPlaneUrl}/gateway/folders`,
+        { 'x-gateway-device-token': deviceToken },
+        input,
+      )) as {
         sourceId: string | null;
         storageRootId: string | null;
         label: string;
@@ -395,7 +437,11 @@ export function createControlPlaneClient(controlPlaneUrl: string, transport: Tra
       })) as { revokedSourceIds: string[]; revokedStorageRootIds: string[] };
     },
     async claimSubmission(deviceToken, capabilities) {
-      return (await postJson(`${controlPlaneUrl}/gateway/submissions/claim`, { 'x-gateway-device-token': deviceToken }, capabilities ?? {})) as ClaimedSubmission;
+      return (await postJson(
+        `${controlPlaneUrl}/gateway/submissions/claim`,
+        { 'x-gateway-device-token': deviceToken },
+        capabilities ?? {},
+      )) as ClaimedSubmission;
     },
     async ackSubmission(deviceToken, deliveryId) {
       return (await postJson(
@@ -412,9 +458,11 @@ export function createControlPlaneClient(controlPlaneUrl: string, transport: Tra
       )) as { ok: boolean };
     },
     async claimVaultTask(deviceToken) {
-      return (await postJson(`${controlPlaneUrl}/gateway/vault-tasks/claim`, { 'x-gateway-device-token': deviceToken }, {})) as
-        | { ready: false }
-        | { ready: true; task: VaultTask };
+      return (await postJson(
+        `${controlPlaneUrl}/gateway/vault-tasks/claim`,
+        { 'x-gateway-device-token': deviceToken },
+        {},
+      )) as { ready: false } | { ready: true; task: VaultTask };
     },
     async completeVaultTask(deviceToken, taskId, result) {
       return (await postJson(
@@ -506,7 +554,8 @@ export async function ensureEnrolled(options: EnsureEnrolledOptions): Promise<Pe
  *  connection states" (Phase 1 of the production build-out). Exposed as
  *  `.getState()` on the handle `startHeartbeat` returns, never as a second
  *  return value — see that function's own comment for why. */
-export type HeartbeatConnectionState = 'connecting' | 'connected' | 'degraded' | 'auth_failed' | 'stopped';
+export type HeartbeatConnectionState =
+  'connecting' | 'connected' | 'degraded' | 'auth_failed' | 'stopped';
 
 /** A stop function (unchanged call signature — `handle()` stops the
  *  heartbeat exactly as it always has) that ALSO exposes `.getState()` and
@@ -573,7 +622,8 @@ export function startHeartbeat(
         state = 'connected';
         lastSuccessAt = new Date().toISOString();
         lastErrorCode = null;
-        if (reply && reply.dashboardOrigins !== undefined) options.onDashboardOrigins?.(reply.dashboardOrigins);
+        if (reply && reply.dashboardOrigins !== undefined)
+          options.onDashboardOrigins?.(reply.dashboardOrigins);
         try {
           options.onCheckIn?.();
         } catch {
@@ -594,12 +644,16 @@ export function startHeartbeat(
           // Terminal: the token is dead, so stop calling the backend with it
           // rather than retrying forever. Pairing again starts a new loop.
           stopped = true;
-          log('Gateway heartbeat rejected — this device credential is no longer valid (revoked or expired). Heartbeat stopped.');
+          log(
+            'Gateway heartbeat rejected — this device credential is no longer valid (revoked or expired). Heartbeat stopped.',
+          );
           onAuthFailure();
           return;
         }
         state = 'degraded';
-        log(`Gateway heartbeat failed (will retry): ${err instanceof Error ? err.message : String(err)}`);
+        log(
+          `Gateway heartbeat failed (will retry): ${err instanceof Error ? err.message : String(err)}`,
+        );
       })
       .finally(() => {
         if (stopped) return;

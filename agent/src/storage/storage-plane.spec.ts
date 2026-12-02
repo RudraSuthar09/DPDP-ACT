@@ -3,30 +3,56 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StorageSessionStore } from './storage-session-store';
 import { StorageRegistry } from './registry';
-import { StoragePlane, handleStoragePlaneRequest, type StorageControlPlaneClient } from './storage-plane';
+import {
+  StoragePlane,
+  handleStoragePlaneRequest,
+  type StorageControlPlaneClient,
+} from './storage-plane';
 
 const NOW = Date.now();
 const FUTURE = new Date(NOW + 60_000).toISOString();
 
 describe('storage plane — StorageSessionStore binding', () => {
   const store = new StorageSessionStore();
-  store.put({ token: 'good', tenantId: 'A', storageRootId: 'root1', deviceId: 'D', expiresAt: NOW + 60_000 });
+  store.put({
+    token: 'good',
+    tenantId: 'A',
+    storageRootId: 'root1',
+    deviceId: 'D',
+    expiresAt: NOW + 60_000,
+  });
 
   it('validates a good session bound to the right tenant + storage root', () => {
-    expect(store.validate('good', { tenantId: 'A', storageRootId: 'root1', now: NOW }).storageRootId).toBe('root1');
+    expect(
+      store.validate('good', { tenantId: 'A', storageRootId: 'root1', now: NOW }).storageRootId,
+    ).toBe('root1');
   });
   it('invalid token fails', () => {
-    expect(() => store.validate('nope', { tenantId: 'A', storageRootId: 'root1', now: NOW })).toThrow(/INVALID_TOKEN/);
+    expect(() =>
+      store.validate('nope', { tenantId: 'A', storageRootId: 'root1', now: NOW }),
+    ).toThrow(/INVALID_TOKEN/);
   });
   it('expired session fails', () => {
-    store.put({ token: 'old', tenantId: 'A', storageRootId: 'root1', deviceId: 'D', expiresAt: NOW - 1 });
-    expect(() => store.validate('old', { tenantId: 'A', storageRootId: 'root1', now: NOW })).toThrow(/SESSION_EXPIRED/);
+    store.put({
+      token: 'old',
+      tenantId: 'A',
+      storageRootId: 'root1',
+      deviceId: 'D',
+      expiresAt: NOW - 1,
+    });
+    expect(() =>
+      store.validate('old', { tenantId: 'A', storageRootId: 'root1', now: NOW }),
+    ).toThrow(/SESSION_EXPIRED/);
   });
   it('tenant mismatch fails', () => {
-    expect(() => store.validate('good', { tenantId: 'B', storageRootId: 'root1', now: NOW })).toThrow(/TENANT_MISMATCH/);
+    expect(() =>
+      store.validate('good', { tenantId: 'B', storageRootId: 'root1', now: NOW }),
+    ).toThrow(/TENANT_MISMATCH/);
   });
   it('storage root mismatch fails', () => {
-    expect(() => store.validate('good', { tenantId: 'A', storageRootId: 'root2', now: NOW })).toThrow(/STORAGE_ROOT_MISMATCH/);
+    expect(() =>
+      store.validate('good', { tenantId: 'A', storageRootId: 'root2', now: NOW }),
+    ).toThrow(/STORAGE_ROOT_MISMATCH/);
   });
 });
 
@@ -43,7 +69,12 @@ describe('storage plane — StoragePlane request handling', () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'dpdp-sp-'));
     const registry = new StorageRegistry([{ storageRootId: 'root1', rootPath: root }]);
-    sp = new StoragePlane(registry, new StorageSessionStore(), { tenantId: 'A', deviceId: 'D' }, fakeControl);
+    sp = new StoragePlane(
+      registry,
+      new StorageSessionStore(),
+      { tenantId: 'A', deviceId: 'D' },
+      fakeControl,
+    );
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -166,7 +197,12 @@ describe('storage plane — StoragePlane request handling', () => {
   });
 
   it('a non-POST method is rejected', async () => {
-    const r = await handleStoragePlaneRequest(sp, { method: 'GET', path: '/storage/browse', sessionToken: undefined, body: {} });
+    const r = await handleStoragePlaneRequest(sp, {
+      method: 'GET',
+      path: '/storage/browse',
+      sessionToken: undefined,
+      body: {},
+    });
     expect(r.json).toEqual({ error: 'METHOD_NOT_ALLOWED' });
   });
 });

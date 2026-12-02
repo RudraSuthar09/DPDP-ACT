@@ -52,7 +52,9 @@ export class WebhookDeliveryWorker implements OnApplicationBootstrap {
       // The KNOWN GAP documented on WebhookDeliveryService: the enclosing HTTP
       // transaction was sent to pg-boss optimistically and then rolled back.
       // Nothing to do — there is no delivery to make.
-      this.logger.warn(`Webhook delivery ${deliveryId} (tenant ${tenantId.slice(0, 8)}…) not found; skipping.`);
+      this.logger.warn(
+        `Webhook delivery ${deliveryId} (tenant ${tenantId.slice(0, 8)}…) not found; skipping.`,
+      );
       return;
     }
 

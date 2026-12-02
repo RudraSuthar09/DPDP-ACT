@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { StorageMappingStatus, StorageModuleKey, StorageProvider, StorageStatus } from '@dpdp/shared';
+import type {
+  StorageMappingStatus,
+  StorageModuleKey,
+  StorageProvider,
+  StorageStatus,
+} from '@dpdp/shared';
 import { TenantDatabaseService } from '../../database/database.service';
 
 /**
@@ -59,7 +64,8 @@ const ROOT_COLS =
 const FOLDER_COLS =
   'id, tenant_id, storage_root_id, parent_folder_id, name, status, ' +
   'tombstone_reason, tombstoned_at, tombstoned_by, created_by, created_at, updated_at';
-const MAPPING_COLS = 'id, tenant_id, module_key, entity_id, folder_id, status, created_by, created_at, updated_at';
+const MAPPING_COLS =
+  'id, tenant_id, module_key, entity_id, folder_id, status, created_by, created_at, updated_at';
 
 @Injectable()
 export class StorageRepository {
@@ -98,12 +104,18 @@ export class StorageRepository {
 
   findRoot(id: string): Promise<StorageRootRow | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<StorageRootRow>(`SELECT ${ROOT_COLS} FROM storage_roots WHERE id = $1`, [id]);
+      const { rows } = await client.query<StorageRootRow>(
+        `SELECT ${ROOT_COLS} FROM storage_roots WHERE id = $1`,
+        [id],
+      );
       return rows[0] ?? null;
     });
   }
 
-  updateRoot(id: string, input: { name: string; rootPath: string | null }): Promise<StorageRootRow | null> {
+  updateRoot(
+    id: string,
+    input: { name: string; rootPath: string | null },
+  ): Promise<StorageRootRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<StorageRootRow>(
         `UPDATE storage_roots
@@ -116,7 +128,11 @@ export class StorageRepository {
     });
   }
 
-  tombstoneRoot(id: string, reason: string | null, actorId: string | null): Promise<StorageRootRow | null> {
+  tombstoneRoot(
+    id: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<StorageRootRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<StorageRootRow>(
         `UPDATE storage_roots
@@ -175,12 +191,19 @@ export class StorageRepository {
 
   findFolder(id: string): Promise<StorageFolderRow | null> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<StorageFolderRow>(`SELECT ${FOLDER_COLS} FROM storage_folders WHERE id = $1`, [id]);
+      const { rows } = await client.query<StorageFolderRow>(
+        `SELECT ${FOLDER_COLS} FROM storage_folders WHERE id = $1`,
+        [id],
+      );
       return rows[0] ?? null;
     });
   }
 
-  tombstoneFolder(id: string, reason: string | null, actorId: string | null): Promise<StorageFolderRow | null> {
+  tombstoneFolder(
+    id: string,
+    reason: string | null,
+    actorId: string | null,
+  ): Promise<StorageFolderRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<StorageFolderRow>(
         `UPDATE storage_folders

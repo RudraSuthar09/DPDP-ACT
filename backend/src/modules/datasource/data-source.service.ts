@@ -4,7 +4,11 @@ import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { AuditContextService } from '../audit/audit-context.service';
 import { CapabilityService } from '../capability/capability.service';
 import { DataSourceRepository, type DataSourceRow } from './data-source.repository';
-import type { CreateDataSourceInput, GatewayCustomerEventAction, UpdateDataSourceInput } from './data-source.dto';
+import type {
+  CreateDataSourceInput,
+  GatewayCustomerEventAction,
+  UpdateDataSourceInput,
+} from './data-source.dto';
 
 /**
  * Managing data-source METADATA and its per-source access mode (I1/§2.1).
@@ -145,13 +149,19 @@ export class DataSourceService {
    * FAIL CLOSED on the same terms as recordRawAccess: source must exist, be
    * active, and be gateway_connected.
    */
-  async recordGatewayEvent(id: string, action: GatewayCustomerEventAction, rowCount?: number): Promise<{ recorded: true }> {
+  async recordGatewayEvent(
+    id: string,
+    action: GatewayCustomerEventAction,
+    rowCount?: number,
+  ): Promise<{ recorded: true }> {
     const row = await this.repo.findOne(id);
     if (!row || row.status !== 'active') {
       throw new NotFoundException('Data source not found or has been removed.');
     }
     if (row.data_access_mode !== 'gateway_connected') {
-      throw new ForbiddenException('This data source is metadata-only. Enable Gateway-connected mode first.');
+      throw new ForbiddenException(
+        'This data source is metadata-only. Enable Gateway-connected mode first.',
+      );
     }
     this.audit.annotate({
       action,
@@ -210,7 +220,10 @@ export class DataSourceService {
       targetType: 'data_source',
       targetId: id,
       reason: `Data source "${row.name}" customer-write config set (allowCustomerCreate=${allowCustomerCreate}, writableColumns=${writableColumns.length}).`,
-      beforeState: { allowCustomerCreate: before.allow_customer_create, writableColumns: before.writable_columns },
+      beforeState: {
+        allowCustomerCreate: before.allow_customer_create,
+        writableColumns: before.writable_columns,
+      },
       afterState: { allowCustomerCreate, writableColumns },
     });
     return toResponse(row);

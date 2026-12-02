@@ -28,12 +28,12 @@ and a set of build-time guards that fail if the shape is ever weakened.
 
 The Gateway is split into two planes, and the split is load-bearing.
 
-| | Control plane | Data plane |
-| --- | --- | --- |
-| Path | Agent → outbound HTTPS → **Azure** | Browser → `127.0.0.1` → **Local Agent** → customer data |
-| Carries | enrollment, device identity, heartbeat, authorization, pairing/session negotiation, revocation, config metadata, **audit metadata** | discover / search / read / metadata of the customer's own source |
-| Raw customer values? | **NEVER** | Transiently only (agent memory → browser memory), **never routed through Azure** |
-| Inbound firewall port on client? | No (outbound-only) | No (`127.0.0.1` is not routable off-host) |
+|                                  | Control plane                                                                                                                       | Data plane                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Path                             | Agent → outbound HTTPS → **Azure**                                                                                                  | Browser → `127.0.0.1` → **Local Agent** → customer data                          |
+| Carries                          | enrollment, device identity, heartbeat, authorization, pairing/session negotiation, revocation, config metadata, **audit metadata** | discover / search / read / metadata of the customer's own source                 |
+| Raw customer values?             | **NEVER**                                                                                                                           | Transiently only (agent memory → browser memory), **never routed through Azure** |
+| Inbound firewall port on client? | No (outbound-only)                                                                                                                  | No (`127.0.0.1` is not routable off-host)                                        |
 
 **Why raw data never uses Azure as a relay:** the browser and the agent are on
 the same physical machine. A same-machine hop cannot be made more secure by
@@ -129,7 +129,7 @@ conventions (`TenantGuard`, `@Roles(owner|dpo|compliance_officer)`, `@Audited`).
 - **cancelable** (`requestId`);
 - **by opaque, source-agnostic handle, never by a resource the browser named** —
   the browser can only reference a `ResourceHandle` (`resourceKind: file | table |
-  query`) that `discover()`/`search()` already returned from within the authorized
+query`) that `discover()`/`search()` already returned from within the authorized
   set, and the Gateway resolves that handle **internally** to the concrete
   file/table/query. The browser never sends a filesystem path, raw SQL, a table
   name as a trusted identifier, or a credential — none of those fields exist on

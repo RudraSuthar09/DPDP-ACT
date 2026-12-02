@@ -48,7 +48,10 @@ export function evaluateHost(
   const hostname = hostnameFromHostHeader(header);
   if (!hostname) return { allowed: false, loopback: false };
   const loopback = isLoopbackHost(hostname);
-  const bind = config.bindHost.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const bind = config.bindHost
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   const allowed = loopback || hostname === bind || config.allowedHosts.includes(hostname);
   return { allowed, loopback };
 }

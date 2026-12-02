@@ -140,7 +140,10 @@ export class GrievanceService {
     });
 
     const datePart = generatedAt.toISOString().slice(0, 10);
-    return { buffer, filename: `Grievance-Resolution-${detail.ticket.referenceCode}-${datePart}.pdf` };
+    return {
+      buffer,
+      filename: `Grievance-Resolution-${detail.ticket.referenceCode}-${datePart}.pdf`,
+    };
   }
 
   /** `RequestService.detail()` will happily return a dprequest ticket too —

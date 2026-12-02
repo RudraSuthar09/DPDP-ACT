@@ -5,7 +5,12 @@
  * product. Excluded from the installer bundle (dist\__fixtures__ is pruned).
  */
 import { readFileSync } from 'node:fs';
-import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { connect as netConnect, type AddressInfo, type Socket } from 'node:net';
 import path from 'node:path';
@@ -35,7 +40,11 @@ export interface MockProxy {
  * every CONNECT, or dropping every CONNECT without any response.
  */
 export async function startMockProxy(
-  opts: { auth?: { username: string; password: string }; forceStatus?: number; dropConnections?: boolean } = {},
+  opts: {
+    auth?: { username: string; password: string };
+    forceStatus?: number;
+    dropConnections?: boolean;
+  } = {},
 ): Promise<MockProxy> {
   const connects: ProxyConnect[] = [];
   const chunks: Buffer[] = [];
@@ -50,13 +59,17 @@ export async function startMockProxy(
   server.on('connect', (req: IncomingMessage, client: Socket, head: Buffer) => {
     const auth = req.headers['proxy-authorization'];
     connects.push({ target: req.url ?? '', proxyAuthorization: auth });
-    const expected = opts.auth ? `Basic ${Buffer.from(`${opts.auth.username}:${opts.auth.password}`).toString('base64')}` : null;
+    const expected = opts.auth
+      ? `Basic ${Buffer.from(`${opts.auth.username}:${opts.auth.password}`).toString('base64')}`
+      : null;
     if (opts.forceStatus) {
       client.end(`HTTP/1.1 ${opts.forceStatus} Forced\r\nContent-Length: 0\r\n\r\n`);
       return;
     }
     if (expected && auth !== expected) {
-      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="test"\r\nContent-Length: 0\r\n\r\n');
+      client.end(
+        'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="test"\r\nContent-Length: 0\r\n\r\n',
+      );
       return;
     }
     const target = req.url ?? '';
@@ -129,13 +142,20 @@ export async function startMockBackend(
   const deviceToken = `${b64({ alg: 'none' })}.${b64({ tenant_id: 'tenant-test' })}.sig`;
 
   const handler = (req: IncomingMessage, res: ServerResponse): void => {
-    const recorded: RecordedRequest = { method: req.method ?? '', path: req.url ?? '', headers: req.headers, body: '' };
+    const recorded: RecordedRequest = {
+      method: req.method ?? '',
+      path: req.url ?? '',
+      headers: req.headers,
+      body: '',
+    };
     requests.push(recorded);
     req.setEncoding('utf8');
     req.on('data', (chunk: string) => (recorded.body += chunk));
     req.on('end', () => {
       if (opts.htmlSite) {
-        res.writeHead(404, { 'content-type': 'text/html' }).end('<!DOCTYPE html><html><body>This page could not be found.</body></html>');
+        res
+          .writeHead(404, { 'content-type': 'text/html' })
+          .end('<!DOCTYPE html><html><body>This page could not be found.</body></html>');
         return;
       }
       res.setHeader('content-type', 'application/json');
@@ -147,7 +167,12 @@ export async function startMockBackend(
         res.end(JSON.stringify({ device: { id: 'device-test' }, deviceToken }));
       } else if (req.url === '/gateway/pair/redeem') {
         // Pairing redemption: a short-lived data-plane session for the source.
-        res.end(JSON.stringify({ sessionToken: `mock-session-${requests.length}`, expiresAt: new Date(Date.now() + 300_000).toISOString() }));
+        res.end(
+          JSON.stringify({
+            sessionToken: `mock-session-${requests.length}`,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          }),
+        );
       } else if (req.url === '/gateway/submissions/claim') {
         const next = opts.claimReplies?.shift();
         res.end(JSON.stringify(next ?? { ready: false, reason: 'NOTHING_PENDING' }));
@@ -167,7 +192,10 @@ export async function startMockBackend(
   };
   const server: Server = opts.tls
     ? createHttpsServer(
-        { key: readFileSync(path.join(TLS_DIR, `${opts.tls}.key`)), cert: readFileSync(path.join(TLS_DIR, `${opts.tls}.pem`)) },
+        {
+          key: readFileSync(path.join(TLS_DIR, `${opts.tls}.key`)),
+          cert: readFileSync(path.join(TLS_DIR, `${opts.tls}.pem`)),
+        },
         handler,
       )
     : createHttpServer(handler);
@@ -176,7 +204,12 @@ export async function startMockBackend(
     s.on('close', () => sockets.delete(s));
   });
   await new Promise<void>((r) => server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', r));
-  return { port: (server.address() as AddressInfo).port, requests, deviceToken, close: () => closeServer(server, sockets) };
+  return {
+    port: (server.address() as AddressInfo).port,
+    requests,
+    deviceToken,
+    close: () => closeServer(server, sockets),
+  };
 }
 
 function closeServer(server: Server, sockets: Set<Socket>): Promise<void> {

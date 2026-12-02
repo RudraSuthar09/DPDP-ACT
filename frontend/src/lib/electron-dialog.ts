@@ -42,7 +42,10 @@ function bytesToBase64(bytes: Uint8Array): string {
  *  Returns 'saved', 'canceled', or 'unavailable' (not running in Electron —
  *  caller should fall back to a browser download). Throws only on a real
  *  write failure the caller should surface. */
-export async function saveBlobNative(blob: Blob, defaultName: string): Promise<'saved' | 'canceled' | 'unavailable'> {
+export async function saveBlobNative(
+  blob: Blob,
+  defaultName: string,
+): Promise<'saved' | 'canceled' | 'unavailable'> {
   const b = bridge();
   if (!b) return 'unavailable';
   const base64 = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));

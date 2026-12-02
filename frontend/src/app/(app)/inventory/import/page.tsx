@@ -119,10 +119,13 @@ export default function ImportInventoryPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await apiFetch<{ columns: PreviewColumn[] }>('/inventory/register/import/preview', {
-        method: 'POST',
-        body: { fileName, tableName, csvText },
-      });
+      const res = await apiFetch<{ columns: PreviewColumn[] }>(
+        '/inventory/register/import/preview',
+        {
+          method: 'POST',
+          body: { fileName, tableName, csvText },
+        },
+      );
       setRows(
         res.columns.map((c) => ({
           ...c,
@@ -146,7 +149,9 @@ export default function ImportInventoryPage() {
   const includedRows = rows.filter((r) => r.included);
   const unmapped = includedRows.filter((r) => r.category.trim().length === 0);
   const sharedFieldsMissing =
-    purpose.trim().length === 0 || storageLocation.trim().length === 0 || retentionPeriod.trim().length === 0;
+    purpose.trim().length === 0 ||
+    storageLocation.trim().length === 0 ||
+    retentionPeriod.trim().length === 0;
   const canCommit = includedRows.length > 0 && unmapped.length === 0 && !sharedFieldsMissing;
 
   async function onCommit() {
@@ -197,9 +202,8 @@ export default function ImportInventoryPage() {
     <div>
       <h1>Import from CSV/Excel</h1>
       <p className="muted">
-        Guided import for the Data Inventory register. Only column NAMES and the
-        categories you confirm are ever stored — the file&apos;s row data is never read beyond its
-        header.
+        Guided import for the Data Inventory register. Only column NAMES and the categories you
+        confirm are ever stored — the file&apos;s row data is never read beyond its header.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -257,7 +261,11 @@ export default function ImportInventoryPage() {
           />
 
           <div style={{ marginTop: 16 }}>
-            <button className="primary" type="submit" disabled={busy || !csvText || !tableName.trim()}>
+            <button
+              className="primary"
+              type="submit"
+              disabled={busy || !csvText || !tableName.trim()}
+            >
               {busy ? 'Reading header…' : 'Detect columns'}
             </button>
           </div>
@@ -278,7 +286,10 @@ export default function ImportInventoryPage() {
               </div>
               <div>
                 <label>Legal basis</label>
-                <select value={legalBasis} onChange={(e) => setLegalBasis(e.target.value as LegalBasis)}>
+                <select
+                  value={legalBasis}
+                  onChange={(e) => setLegalBasis(e.target.value as LegalBasis)}
+                >
                   {LEGAL_BASIS_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -312,8 +323,8 @@ export default function ImportInventoryPage() {
           </p>
           {unmapped.length > 0 && (
             <div className="error">
-              {unmapped.length} included column{unmapped.length > 1 ? 's need' : ' needs'} a category
-              before you can continue: {unmapped.map((r) => r.name).join(', ')}.
+              {unmapped.length} included column{unmapped.length > 1 ? 's need' : ' needs'} a
+              category before you can continue: {unmapped.map((r) => r.name).join(', ')}.
             </div>
           )}
 
@@ -349,7 +360,9 @@ export default function ImportInventoryPage() {
                             onChange={(e) => updateRow(r.name, { category: e.target.value })}
                             placeholder={r.suggestedCategory ?? 'e.g. aadhaar, phone, email'}
                           />
-                          {r.included && r.confidence && <PiiConfidenceBadge confidence={r.confidence} />}
+                          {r.included && r.confidence && (
+                            <PiiConfidenceBadge confidence={r.confidence} />
+                          )}
                         </div>
                         {rowUnmapped && (
                           <div className="error" style={{ marginTop: 4 }}>
@@ -371,12 +384,26 @@ export default function ImportInventoryPage() {
             </table>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20, maxWidth: 560 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              marginTop: 20,
+              maxWidth: 560,
+            }}
+          >
             <button type="button" disabled={busy} onClick={() => setStep('upload')}>
               Back
             </button>
-            <button className="primary" type="button" disabled={busy || !canCommit} onClick={() => void onCommit()}>
-              {busy ? 'Creating…' : `Create ${includedRows.length || ''} data element${includedRows.length === 1 ? '' : 's'}`}
+            <button
+              className="primary"
+              type="button"
+              disabled={busy || !canCommit}
+              onClick={() => void onCommit()}
+            >
+              {busy
+                ? 'Creating…'
+                : `Create ${includedRows.length || ''} data element${includedRows.length === 1 ? '' : 's'}`}
             </button>
           </div>
         </div>
@@ -397,11 +424,12 @@ export default function ImportInventoryPage() {
           </ul>
 
           <div className="notice">
-            A declaration record was retained as evidence of this import: {result.evidence.headerColumns.length}{' '}
-            column name{result.evidence.headerColumns.length === 1 ? '' : 's'} and a row count (
+            A declaration record was retained as evidence of this import:{' '}
+            {result.evidence.headerColumns.length} column name
+            {result.evidence.headerColumns.length === 1 ? '' : 's'} and a row count (
             {result.evidence.rowCountDeclared}), fingerprinted for integrity —{' '}
-            <span className="mono">{result.evidence.fileSha256.slice(0, 16)}…</span>. The file&apos;s row data
-            itself is never stored, only this declaration.
+            <span className="mono">{result.evidence.fileSha256.slice(0, 16)}…</span>. The
+            file&apos;s row data itself is never stored, only this declaration.
           </div>
 
           <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>

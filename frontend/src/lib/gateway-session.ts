@@ -18,7 +18,8 @@ export interface GatewaySession {
   expiresAt: number;
 }
 
-export type GatewaySessionFailure = 'AGENT_NOT_ENROLLED' | 'NOT_CONNECTED' | 'SOURCE_NOT_AUTHORIZED' | 'TIMEOUT';
+export type GatewaySessionFailure =
+  'AGENT_NOT_ENROLLED' | 'NOT_CONNECTED' | 'SOURCE_NOT_AUTHORIZED' | 'TIMEOUT';
 
 export class GatewaySessionError extends Error {
   constructor(
@@ -33,12 +34,22 @@ export class GatewaySessionError extends Error {
 export async function openGatewaySession(sourceId: string): Promise<GatewaySession> {
   let device: { id: string; endpoint: string | null; status: string } | null;
   try {
-    device = (await apiFetch<{ device: { id: string; endpoint: string | null; status: string } | null }>('/gateway/devices/active')).device;
+    device = (
+      await apiFetch<{ device: { id: string; endpoint: string | null; status: string } | null }>(
+        '/gateway/devices/active',
+      )
+    ).device;
   } catch (err) {
-    throw new GatewaySessionError('AGENT_NOT_ENROLLED', err instanceof ApiError ? err.message : 'Could not reach the Gateway configuration.');
+    throw new GatewaySessionError(
+      'AGENT_NOT_ENROLLED',
+      err instanceof ApiError ? err.message : 'Could not reach the Gateway configuration.',
+    );
   }
   if (!device || device.status !== 'active') {
-    throw new GatewaySessionError('AGENT_NOT_ENROLLED', 'No active Gateway is connected for this workspace.');
+    throw new GatewaySessionError(
+      'AGENT_NOT_ENROLLED',
+      'No active Gateway is connected for this workspace.',
+    );
   }
   if (!device.endpoint) {
     throw new GatewaySessionError(
@@ -49,10 +60,17 @@ export async function openGatewaySession(sourceId: string): Promise<GatewaySessi
 
   let nonce: string;
   try {
-    nonce = (await apiFetch<{ nonce: string; expiresAt: string }>('/gateway/pairings', { method: 'POST', body: { sourceId, deviceId: device.id } }))
-      .nonce;
+    nonce = (
+      await apiFetch<{ nonce: string; expiresAt: string }>('/gateway/pairings', {
+        method: 'POST',
+        body: { sourceId, deviceId: device.id },
+      })
+    ).nonce;
   } catch (err) {
-    throw new GatewaySessionError('SOURCE_NOT_AUTHORIZED', err instanceof ApiError ? err.message : 'Could not create a Gateway pairing for this source.');
+    throw new GatewaySessionError(
+      'SOURCE_NOT_AUTHORIZED',
+      err instanceof ApiError ? err.message : 'Could not create a Gateway pairing for this source.',
+    );
   }
 
   const agentUrl = device.endpoint.replace(/\/+$/, '');
@@ -77,5 +95,10 @@ export async function openGatewaySession(sourceId: string): Promise<GatewaySessi
     );
   }
   const established = (await res.json()) as { sessionToken: string; expiresAt: string };
-  return { deviceId: device.id, agentUrl, sessionToken: established.sessionToken, expiresAt: Date.parse(established.expiresAt) };
+  return {
+    deviceId: device.id,
+    agentUrl,
+    sessionToken: established.sessionToken,
+    expiresAt: Date.parse(established.expiresAt),
+  };
 }

@@ -112,7 +112,11 @@ export default function VendorsPage() {
       {adding && (
         <div className="panel reveal" style={{ maxWidth: 480, marginBottom: 16 }}>
           <label>Name</label>
-          <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} autoFocus />
+          <input
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            autoFocus
+          />
           <label>Description (optional)</label>
           <input
             value={form.description}
@@ -130,12 +134,27 @@ export default function VendorsPage() {
             placeholder="Data Processing Agreement reference"
           />
           <label>Country (optional)</label>
-          <input value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} />
+          <input
+            value={form.country}
+            onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+          />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
-            <button type="button" disabled={busy} onClick={() => { setAdding(false); setForm(EMPTY_FORM); }}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                setForm(EMPTY_FORM);
+              }}
+            >
               Cancel
             </button>
-            <button className="primary" type="button" disabled={busy || !canAdd} onClick={() => void onAdd()}>
+            <button
+              className="primary"
+              type="button"
+              disabled={busy || !canAdd}
+              onClick={() => void onAdd()}
+            >
               {busy ? 'Saving…' : 'Add vendor'}
             </button>
           </div>
@@ -157,7 +176,9 @@ export default function VendorsPage() {
               </div>
               <div className="entry-card-field">
                 <div className="field-label">Status</div>
-                <div className={`field-value ${v.status === 'active' ? 'status-active' : 'status-muted'}`}>
+                <div
+                  className={`field-value ${v.status === 'active' ? 'status-active' : 'status-muted'}`}
+                >
                   {v.status === 'active' ? 'Active' : 'Tombstoned'}
                 </div>
               </div>

@@ -1,10 +1,25 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantGuard } from '../../tenancy/tenant.guard';
 import type { RequestWithGatewayDevice } from '../../tenancy/gateway-device.middleware';
 import { AllowGatewayDevice } from '../identity/rbac/roles.decorator';
 import { Audited } from '../audit/audited.decorator';
 import { SubmissionDeliveryService } from './submission-delivery.service';
-import { parseClaimInput, parseFailDeliveryInput, requireUuidParam } from './submission-delivery.dto';
+import {
+  parseClaimInput,
+  parseFailDeliveryInput,
+  requireUuidParam,
+} from './submission-delivery.dto';
 
 /**
  * Device-facing routes for the submission delivery queue — reached ONLY by an

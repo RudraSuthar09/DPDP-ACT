@@ -16,7 +16,12 @@ import {
   type BrowserAccessState,
   type GatewayConnectionState,
 } from '../lib/gateway-connection';
-import { getHandle, isFileSystemAccessSupported, queryHandlePermission, removeHandle } from '../lib/local-source-handles';
+import {
+  getHandle,
+  isFileSystemAccessSupported,
+  queryHandlePermission,
+  removeHandle,
+} from '../lib/local-source-handles';
 import { useDialog } from './Dialog';
 
 const MANAGE_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
@@ -29,7 +34,8 @@ const MANAGE_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
  * browser profile, not to the tenant. Each row checks its OWN data source id
  * independently, so one source's handle can never be confused with another's.
  */
-type LocalConnectionStatus = 'checking' | 'connected' | 'needs_reconnect' | 'not_connected' | 'unsupported';
+type LocalConnectionStatus =
+  'checking' | 'connected' | 'needs_reconnect' | 'not_connected' | 'unsupported';
 
 const LOCAL_STATUS_LABEL: Record<LocalConnectionStatus, string> = {
   checking: 'Checking…',
@@ -73,7 +79,11 @@ function LocalSourceStatus({ sourceId }: { sourceId: string }) {
     };
   }, [sourceId]);
 
-  return <span className={`badge ${LOCAL_STATUS_BADGE[status]}`} style={{ marginLeft: 6 }}>{LOCAL_STATUS_LABEL[status]}</span>;
+  return (
+    <span className={`badge ${LOCAL_STATUS_BADGE[status]}`} style={{ marginLeft: 6 }}>
+      {LOCAL_STATUS_LABEL[status]}
+    </span>
+  );
 }
 
 /** The JSON shape of GET/PATCH /gateway/devices* — mirrors the backend
@@ -115,7 +125,11 @@ const STATE_BADGE: Record<GatewayConnectionState, string> = {
  * Gateway's own /health — never through the central backend, and never in a
  * way that can crash the page (every fetch is wrapped and classified).
  */
-function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s: GatewayConnectionState) => void }) {
+function EnterpriseGatewayPanel({
+  onConnectionState,
+}: {
+  onConnectionState?: (s: GatewayConnectionState) => void;
+}) {
   const { user } = useAuth();
   const { confirm } = useDialog();
   const canManage = !!user && MANAGE_ROLES.has(user.role);
@@ -141,7 +155,9 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
     } catch (err) {
       // A failure to reach the CENTRAL backend must never blank the page —
       // report it and let the rest of Data Sources still render.
-      setLoadError(err instanceof ApiError ? err.message : 'Could not load the Gateway configuration.');
+      setLoadError(
+        err instanceof ApiError ? err.message : 'Could not load the Gateway configuration.',
+      );
       return null;
     } finally {
       setLoaded(true);
@@ -182,10 +198,13 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
     setBusy(true);
     setError(null);
     try {
-      const res = await apiFetch<{ code: string; codePrefix: string; expiresAt: string }>('/gateway/enrollments', {
-        method: 'POST',
-        body: {},
-      });
+      const res = await apiFetch<{ code: string; codePrefix: string; expiresAt: string }>(
+        '/gateway/enrollments',
+        {
+          method: 'POST',
+          body: {},
+        },
+      );
       setEnrollCode({ code: res.code, expiresAt: res.expiresAt });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create an enrolment code.');
@@ -257,36 +276,52 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h2 style={{ margin: 0 }}>Enterprise Gateway</h2>
         <span className={`badge ${STATE_BADGE[state]}`}>{STATE_LABEL[state]}</span>
-        {probing && <span className="muted" style={{ fontSize: '0.8rem' }}>checking…</span>}
+        {probing && (
+          <span className="muted" style={{ fontSize: '0.8rem' }}>
+            checking…
+          </span>
+        )}
       </div>
 
       {loadError && (
         <div className="notice" style={{ marginTop: 10 }}>
           Could not reach DPDP&apos;s server to load your Gateway configuration ({loadError}). Data
           Sources below may be incomplete until this is retried.{' '}
-          <button type="button" onClick={() => void loadDevice()}>Retry</button>
+          <button type="button" onClick={() => void loadDevice()}>
+            Retry
+          </button>
         </div>
       )}
-      {error && <div className="error" style={{ marginTop: 10 }}>{error}</div>}
+      {error && (
+        <div className="error" style={{ marginTop: 10 }}>
+          {error}
+        </div>
+      )}
 
       {!device && !loadError && (
         <div style={{ marginTop: 10 }}>
           <p className="muted" style={{ fontSize: '0.85rem' }}>
-            Connect a local/Enterprise Gateway once — it stays connected across logins, refreshes, and
-            sessions. Your customer files/databases never leave your environment; only Gateway
+            Connect a local/Enterprise Gateway once — it stays connected across logins, refreshes,
+            and sessions. Your customer files/databases never leave your environment; only Gateway
             configuration (not your data) is stored here.
           </p>
           <p className="muted" style={{ fontSize: '0.8rem' }}>
-            <strong>Already installed a Gateway on a computer?</strong> It may still hold a pairing this workspace no
-            longer has, in which case it refuses to pair again. Open <strong>DPDP Gateway Setup</strong> on that
-            computer and check its status screen first: once the Gateway service can run, it clears a pairing the
-            workspace has dropped by itself, and <strong>Remove Gateway</strong> there is the deliberate way to clear
-            it. Then come back and generate a code.
+            <strong>Already installed a Gateway on a computer?</strong> It may still hold a pairing
+            this workspace no longer has, in which case it refuses to pair again. Open{' '}
+            <strong>DPDP Gateway Setup</strong> on that computer and check its status screen first:
+            once the Gateway service can run, it clears a pairing the workspace has dropped by
+            itself, and <strong>Remove Gateway</strong> there is the deliberate way to clear it.
+            Then come back and generate a code.
           </p>
           {canManage && (
             <>
               {!enrollCode ? (
-                <button className="primary" type="button" onClick={() => void onGenerateCode()} disabled={busy}>
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={() => void onGenerateCode()}
+                  disabled={busy}
+                >
                   {busy ? 'Working…' : 'Connect Enterprise Gateway'}
                 </button>
               ) : (
@@ -295,12 +330,14 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
                     Server address: <span className="mono badge neutral">{API_URL}</span>
                   </p>
                   <p>
-                    Enrolment code (shown once): <span className="mono badge neutral">{enrollCode.code}</span>
+                    Enrolment code (shown once):{' '}
+                    <span className="mono badge neutral">{enrollCode.code}</span>
                   </p>
                   <p className="muted" style={{ fontSize: '0.8rem' }}>
-                    On the Gateway computer, open <strong>DPDP Gateway Setup</strong> and enter this server
-                    address and code (the code expires {new Date(enrollCode.expiresAt).toLocaleTimeString()}).
-                    Once the Gateway shows Connected, click Refresh.
+                    On the Gateway computer, open <strong>DPDP Gateway Setup</strong> and enter this
+                    server address and code (the code expires{' '}
+                    {new Date(enrollCode.expiresAt).toLocaleTimeString()}). Once the Gateway shows
+                    Connected, click Refresh.
                   </p>
                   <button type="button" onClick={() => void onRefreshAfterEnroll()} disabled={busy}>
                     {busy ? 'Checking…' : 'Refresh'}
@@ -315,32 +352,52 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
       {device && (
         <div style={{ marginTop: 10 }}>
           <p className="muted" style={{ fontSize: '0.85rem' }}>
-            <strong>{device.displayName}</strong> · {device.platform} · agent {device.agentVersion} · last heartbeat{' '}
+            <strong>{device.displayName}</strong> · {device.platform} · agent {device.agentVersion}{' '}
+            · last heartbeat{' '}
             {device.lastHeartbeatAt ? new Date(device.lastHeartbeatAt).toLocaleString() : 'never'}
           </p>
 
           {state === 'offline' && (
             <div className="notice">
-              DPDP has not heard from this Gateway recently. Check that the DPDP Gateway service is running on its
-              computer (Windows Services → DPDP Gateway Agent), then click Refresh.
+              DPDP has not heard from this Gateway recently. Check that the DPDP Gateway service is
+              running on its computer (Windows Services → DPDP Gateway Agent), then click Refresh.
             </div>
           )}
           {state === 'connected' && browserAccess === 'unreachable' && (
             <div className="notice">
-              The Gateway is online, but this browser cannot open it. Browsing folders and data through the Gateway works
-              from the computer where it is installed (or set a network address under Advanced).
+              The Gateway is online, but this browser cannot open it. Browsing folders and data
+              through the Gateway works from the computer where it is installed (or set a network
+              address under Advanced).
             </div>
           )}
           {state === 'connected' && browserAccess === 'no_endpoint' && (
-            <div className="notice">The Gateway is online and will report its local address with its next heartbeat. Click Refresh in a minute.</div>
+            <div className="notice">
+              The Gateway is online and will report its local address with its next heartbeat. Click
+              Refresh in a minute.
+            </div>
           )}
           {browserAccess === 'invalid' && (
-            <div className="notice">The Gateway address responded, but not as a DPDP Gateway. Check the address under Advanced.</div>
+            <div className="notice">
+              The Gateway address responded, but not as a DPDP Gateway. Check the address under
+              Advanced.
+            </div>
           )}
 
           {canManage && (
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
-              <button type="button" onClick={() => void onRefreshAfterEnroll()} disabled={busy || probing}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 12,
+                flexWrap: 'wrap',
+                alignItems: 'flex-end',
+                marginTop: 8,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => void onRefreshAfterEnroll()}
+                disabled={busy || probing}
+              >
                 Refresh
               </button>
               <button type="button" onClick={() => void onRevoke()} disabled={busy}>
@@ -355,8 +412,9 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
                 Advanced: Gateway address{device.endpoint ? ` (${device.endpoint})` : ''}
               </summary>
               <p className="muted" style={{ fontSize: '0.8rem' }}>
-                Not needed for a Gateway on this computer: it registers its own local address. Set a network address only
-                when the dashboard is used from other computers and the Gateway is reachable over your network.
+                Not needed for a Gateway on this computer: it registers its own local address. Set a
+                network address only when the dashboard is used from other computers and the Gateway
+                is reachable over your network.
               </p>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div style={{ flex: '1 1 320px' }}>
@@ -369,7 +427,11 @@ function EnterpriseGatewayPanel({ onConnectionState }: { onConnectionState?: (s:
                     disabled={busy}
                   />
                 </div>
-                <button type="button" onClick={() => void onSaveEndpoint()} disabled={busy || endpointInput.trim() === (device.endpoint ?? '')}>
+                <button
+                  type="button"
+                  onClick={() => void onSaveEndpoint()}
+                  disabled={busy || endpointInput.trim() === (device.endpoint ?? '')}
+                >
                   Save address
                 </button>
               </div>
@@ -389,7 +451,10 @@ const KIND_OPTIONS: Array<{ value: DataSourceKind; label: string }> = [
   { value: 'mysql', label: 'MySQL' },
   { value: 'sqlserver', label: 'SQL Server' },
 ];
-const KIND_LABEL = Object.fromEntries(KIND_OPTIONS.map((o) => [o.value, o.label])) as Record<string, string>;
+const KIND_LABEL = Object.fromEntries(KIND_OPTIONS.map((o) => [o.value, o.label])) as Record<
+  string,
+  string
+>;
 
 /**
  * Data Sources (Phase 1). Manage the metadata for a client's data sources and
@@ -483,7 +548,10 @@ export function SourceAdministration() {
     setBusyId(s.id);
     setError(null);
     try {
-      await apiFetch(`/data-sources/${s.id}/mode`, { method: 'PATCH', body: { enabled: enabling } });
+      await apiFetch(`/data-sources/${s.id}/mode`, {
+        method: 'PATCH',
+        body: { enabled: enabling },
+      });
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not change the access mode.');
@@ -504,7 +572,10 @@ export function SourceAdministration() {
     setBusyId(s.id);
     setError(null);
     try {
-      await apiFetch(`/data-sources/${s.id}`, { method: 'DELETE', body: { reason: reason.trim() || undefined } });
+      await apiFetch(`/data-sources/${s.id}`, {
+        method: 'DELETE',
+        body: { reason: reason.trim() || undefined },
+      });
       // Best-effort local cleanup — this browser's saved handle (if any) is
       // meaningless once the central source is gone. Must never block or fail
       // the deletion itself.
@@ -526,10 +597,12 @@ export function SourceAdministration() {
       <h2 style={{ marginTop: 0 }}>Sources and Gateway administration</h2>
 
       <p className="muted" style={{ fontSize: '0.85rem' }}>
-        Technical configuration for this workspace&apos;s Gateway and data sources. Ordinary users never need this page
-        — their connected folders are listed under <Link href="/data-sources">Sources &amp; Storage</Link>. Each source
-        has an <strong>access mode</strong>: <em>Metadata-only</em> (the default — structure and descriptions, never a
-        customer value) or <em>Gateway-connected</em> (explicitly permitted for real access through the DPDP Gateway).
+        Technical configuration for this workspace&apos;s Gateway and data sources. Ordinary users
+        never need this page — their connected folders are listed under{' '}
+        <Link href="/data-sources">Sources &amp; Storage</Link>. Each source has an{' '}
+        <strong>access mode</strong>: <em>Metadata-only</em> (the default — structure and
+        descriptions, never a customer value) or <em>Gateway-connected</em> (explicitly permitted
+        for real access through the DPDP Gateway).
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -539,10 +612,18 @@ export function SourceAdministration() {
         <div className="panel" style={{ marginBottom: 16 }}>
           <h2 style={{ marginTop: 0 }}>Add files from your Gateway</h2>
           <p className="muted" style={{ fontSize: '0.85rem', marginTop: 0 }}>
-            Registers individual files as data sources, for features that read one specific file. Ordinary browsing
-            needs none of this.
+            Registers individual files as data sources, for features that read one specific file.
+            Ordinary browsing needs none of this.
           </p>
-          <button className="primary" type="button" onClick={() => { setNotice(null); setPickerOpen(true); }} disabled={loading}>
+          <button
+            className="primary"
+            type="button"
+            onClick={() => {
+              setNotice(null);
+              setPickerOpen(true);
+            }}
+            disabled={loading}
+          >
             Select files
           </button>
         </div>
@@ -573,41 +654,73 @@ export function SourceAdministration() {
           absent from the customer-facing page. */}
       {hasGateway && <EnterpriseGatewayPanel onConnectionState={setGatewayState} />}
 
-      {detailsOf && <GatewayFileDetails source={detailsOf} folderName={sources.find((s) => s.id === decodeGatewayFileHint(detailsOf.connectionHint)?.src)?.name ?? null} onClose={() => setDetailsOf(null)} />}
+      {detailsOf && (
+        <GatewayFileDetails
+          source={detailsOf}
+          folderName={
+            sources.find((s) => s.id === decodeGatewayFileHint(detailsOf.connectionHint)?.src)
+              ?.name ?? null
+          }
+          onClose={() => setDetailsOf(null)}
+        />
+      )}
 
       {canManage && (
         <details style={{ marginBottom: 16 }} open={!hasGateway}>
           <summary className="muted" style={{ fontSize: '0.85rem', marginBottom: 8 }}>
             Add a source manually (databases, other systems)
           </summary>
-        <form className="panel" onSubmit={onCreate}>
-          <h2 style={{ marginTop: 0 }}>Add a data source</h2>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div style={{ flex: '1 1 220px' }}>
-              <label htmlFor="ds-name">Name</label>
-              <input id="ds-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Finance shared drive" disabled={creating} />
+          <form className="panel" onSubmit={onCreate}>
+            <h2 style={{ marginTop: 0 }}>Add a data source</h2>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ flex: '1 1 220px' }}>
+                <label htmlFor="ds-name">Name</label>
+                <input
+                  id="ds-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Finance shared drive"
+                  disabled={creating}
+                />
+              </div>
+              <div>
+                <label htmlFor="ds-kind">Type</label>
+                <select
+                  id="ds-kind"
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as DataSourceKind)}
+                  disabled={creating}
+                >
+                  {KIND_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ flex: '1 1 260px' }}>
+                <label htmlFor="ds-hint">Identifier (optional, non-secret)</label>
+                <input
+                  id="ds-hint"
+                  value={hint}
+                  onChange={(e) => setHint(e.target.value)}
+                  placeholder="e.g. \\nas\finance — never a password"
+                  disabled={creating}
+                />
+              </div>
+              <button
+                className="primary"
+                type="submit"
+                disabled={creating || name.trim().length < 2}
+              >
+                {creating ? 'Adding…' : 'Add source'}
+              </button>
             </div>
-            <div>
-              <label htmlFor="ds-kind">Type</label>
-              <select id="ds-kind" value={kind} onChange={(e) => setKind(e.target.value as DataSourceKind)} disabled={creating}>
-                {KIND_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-            </div>
-            <div style={{ flex: '1 1 260px' }}>
-              <label htmlFor="ds-hint">Identifier (optional, non-secret)</label>
-              <input id="ds-hint" value={hint} onChange={(e) => setHint(e.target.value)} placeholder="e.g. \\nas\finance — never a password" disabled={creating} />
-            </div>
-            <button className="primary" type="submit" disabled={creating || name.trim().length < 2}>
-              {creating ? 'Adding…' : 'Add source'}
-            </button>
-          </div>
-          <p className="muted" style={{ fontSize: '0.78rem', marginTop: 8 }}>
-            New sources always start in <strong>Metadata-only</strong>. Never put a password, API key,
-            or connection secret in the identifier field.
-          </p>
-        </form>
+            <p className="muted" style={{ fontSize: '0.78rem', marginTop: 8 }}>
+              New sources always start in <strong>Metadata-only</strong>. Never put a password, API
+              key, or connection secret in the identifier field.
+            </p>
+          </form>
         </details>
       )}
 
@@ -629,84 +742,117 @@ export function SourceAdministration() {
               {sources.map((s) => {
                 const picked = decodeGatewayFileHint(s.connectionHint);
                 return (
-                <tr key={s.id}>
-                  <td>
-                    {s.name}
-                    {picked ? (
-                      <div className="muted" style={{ fontSize: '0.78rem' }}>
-                        Gateway file · {formatLocation(picked)} · {formatBytes(picked.size)} ·{' '}
-                        <button type="button" className="link-button" onClick={() => setDetailsOf(s)}>
-                          Details
-                        </button>
-                      </div>
-                    ) : (
-                      s.connectionHint && <div className="muted" style={{ fontSize: '0.78rem' }}>{s.connectionHint}</div>
-                    )}
-                  </td>
-                  <td className="muted">{KIND_LABEL[s.sourceKind] ?? s.sourceKind}</td>
-                  <td>
-                    {s.dataAccessMode === 'gateway_connected' ? (
-                      <>
-                        <span className="badge warning">Gateway-connected</span>
-                        {/* For an authorized FOLDER source: the ID the Gateway uses for it
+                  <tr key={s.id}>
+                    <td>
+                      {s.name}
+                      {picked ? (
+                        <div className="muted" style={{ fontSize: '0.78rem' }}>
+                          Gateway file · {formatLocation(picked)} · {formatBytes(picked.size)} ·{' '}
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => setDetailsOf(s)}
+                          >
+                            Details
+                          </button>
+                        </div>
+                      ) : (
+                        s.connectionHint && (
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>
+                            {s.connectionHint}
+                          </div>
+                        )
+                      )}
+                    </td>
+                    <td className="muted">{KIND_LABEL[s.sourceKind] ?? s.sourceKind}</td>
+                    <td>
+                      {s.dataAccessMode === 'gateway_connected' ? (
+                        <>
+                          <span className="badge warning">Gateway-connected</span>
+                          {/* For an authorized FOLDER source: the ID the Gateway uses for it
                             (DPDP Gateway Setup -> Manage sources -> Source ID). Picked files
                             need no ID of their own. */}
-                        {!picked && (
-                          <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>
-                            Gateway source ID: <span className="mono">{s.id}</span>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <span className="badge neutral">Metadata-only</span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`badge ${s.status === 'active' ? 'success' : 'muted'}`}>{s.status}</span>
-                  </td>
-                  {canManage && (
-                    <td>
-                      {s.status === 'active' && (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {/* Raw viewer offered ONLY for Gateway-connected sources (not for a
-                              picked Gateway file: its details are shown via "Details"). */}
-                          {s.dataAccessMode === 'gateway_connected' && !picked &&
-                            (s.sourceKind === 'excel' || s.sourceKind === 'csv') && (
-                              <>
-                                <Link href={`/data-sources/${s.id}/viewer`} className="badge info" style={{ alignSelf: 'center' }}>
-                                  Open data viewer
-                                </Link>
-                                <LocalSourceStatus sourceId={s.id} />
-                              </>
-                            )}
-                          {/* Phase 3D: read via the Enterprise Gateway (files/DB, through the agent). */}
-                          {s.dataAccessMode === 'gateway_connected' && hasGateway && !picked && (
-                            <Link href={`/data-sources/${s.id}/gateway`} className="badge info" style={{ alignSelf: 'center' }}>
-                              Gateway browser
-                            </Link>
+                          {!picked && (
+                            <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>
+                              Gateway source ID: <span className="mono">{s.id}</span>
+                            </div>
                           )}
-                          {/* Turning Gateway-connected mode ON requires the enterpriseGateway
+                        </>
+                      ) : (
+                        <span className="badge neutral">Metadata-only</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`badge ${s.status === 'active' ? 'success' : 'muted'}`}>
+                        {s.status}
+                      </span>
+                    </td>
+                    {canManage && (
+                      <td>
+                        {s.status === 'active' && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {/* Raw viewer offered ONLY for Gateway-connected sources (not for a
+                              picked Gateway file: its details are shown via "Details"). */}
+                            {s.dataAccessMode === 'gateway_connected' &&
+                              !picked &&
+                              (s.sourceKind === 'excel' || s.sourceKind === 'csv') && (
+                                <>
+                                  <Link
+                                    href={`/data-sources/${s.id}/viewer`}
+                                    className="badge info"
+                                    style={{ alignSelf: 'center' }}
+                                  >
+                                    Open data viewer
+                                  </Link>
+                                  <LocalSourceStatus sourceId={s.id} />
+                                </>
+                              )}
+                            {/* Phase 3D: read via the Enterprise Gateway (files/DB, through the agent). */}
+                            {s.dataAccessMode === 'gateway_connected' && hasGateway && !picked && (
+                              <Link
+                                href={`/data-sources/${s.id}/gateway`}
+                                className="badge info"
+                                style={{ alignSelf: 'center' }}
+                              >
+                                Gateway browser
+                              </Link>
+                            )}
+                            {/* Turning Gateway-connected mode ON requires the enterpriseGateway
                               capability; turning it back OFF never does, so a tenant that lost
                               the capability (e.g. a plan change) can still clean up existing
                               state instead of being stuck with a button that would just 403. */}
-                          {(hasGateway || s.dataAccessMode === 'gateway_connected') && (
-                            <button type="button" disabled={busyId === s.id} onClick={() => void onToggleMode(s)}>
-                              {s.dataAccessMode === 'metadata_only' ? 'Enable Gateway' : 'Disable Gateway'}
+                            {(hasGateway || s.dataAccessMode === 'gateway_connected') && (
+                              <button
+                                type="button"
+                                disabled={busyId === s.id}
+                                onClick={() => void onToggleMode(s)}
+                              >
+                                {s.dataAccessMode === 'metadata_only'
+                                  ? 'Enable Gateway'
+                                  : 'Disable Gateway'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyId === s.id}
+                              onClick={() => void onRemove(s)}
+                            >
+                              Remove
                             </button>
-                          )}
-                          <button type="button" disabled={busyId === s.id} onClick={() => void onRemove(s)}>
-                            Remove
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  )}
-                </tr>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
                 );
               })}
               {sources.length === 0 && (
                 <tr>
-                  <td colSpan={canManage ? 5 : 4} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                  <td
+                    colSpan={canManage ? 5 : 4}
+                    className="muted"
+                    style={{ textAlign: 'center', padding: 24 }}
+                  >
                     No data sources yet.
                   </td>
                 </tr>

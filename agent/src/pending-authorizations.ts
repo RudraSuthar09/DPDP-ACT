@@ -53,13 +53,17 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  *  connector registry already apply, enforced again here. */
 function assertUsable(entry: PendingFolderAuthorization): void {
   if (!/^(\/|[a-zA-Z]:[\\/]|\\\\)/.test(entry.root)) {
-    throw new PendingAuthorizationsError('A queued folder authorization has no absolute folder path.');
+    throw new PendingAuthorizationsError(
+      'A queued folder authorization has no absolute folder path.',
+    );
   }
   if (!entry.label.trim() || entry.label.includes('\0')) {
     throw new PendingAuthorizationsError('A queued folder authorization has no usable label.');
   }
   if (!['read', 'write', 'both'].includes(entry.access)) {
-    throw new PendingAuthorizationsError('A queued folder authorization has an unknown permission.');
+    throw new PendingAuthorizationsError(
+      'A queued folder authorization has an unknown permission.',
+    );
   }
 }
 
@@ -75,16 +79,34 @@ export function readPendingAuthorizations(stateDir: string): PendingFolderAuthor
   try {
     parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
   } catch {
-    throw new PendingAuthorizationsError('The queued folder authorizations file is not valid JSON.');
+    throw new PendingAuthorizationsError(
+      'The queued folder authorizations file is not valid JSON.',
+    );
   }
-  if (!isRecord(parsed) || parsed.format !== FORMAT || parsed.version !== VERSION || !Array.isArray(parsed.folders)) {
-    throw new PendingAuthorizationsError('The queued folder authorizations file is not a recognised format.');
+  if (
+    !isRecord(parsed) ||
+    parsed.format !== FORMAT ||
+    parsed.version !== VERSION ||
+    !Array.isArray(parsed.folders)
+  ) {
+    throw new PendingAuthorizationsError(
+      'The queued folder authorizations file is not a recognised format.',
+    );
   }
   return parsed.folders.map((entry) => {
-    if (!isRecord(entry) || typeof entry.root !== 'string' || typeof entry.label !== 'string' || typeof entry.access !== 'string') {
+    if (
+      !isRecord(entry) ||
+      typeof entry.root !== 'string' ||
+      typeof entry.label !== 'string' ||
+      typeof entry.access !== 'string'
+    ) {
       throw new PendingAuthorizationsError('A queued folder authorization is malformed.');
     }
-    const out: PendingFolderAuthorization = { root: entry.root, label: entry.label, access: entry.access as GatewayFolderAccess };
+    const out: PendingFolderAuthorization = {
+      root: entry.root,
+      label: entry.label,
+      access: entry.access as GatewayFolderAccess,
+    };
     assertUsable(out);
     return out;
   });
@@ -93,14 +115,24 @@ export function readPendingAuthorizations(stateDir: string): PendingFolderAuthor
 /** Queues one folder (replacing any earlier entry for the SAME path, so a
  *  changed permission supersedes rather than duplicating). Returns how many
  *  are now queued. */
-export function appendPendingAuthorization(stateDir: string, entry: PendingFolderAuthorization): number {
+export function appendPendingAuthorization(
+  stateDir: string,
+  entry: PendingFolderAuthorization,
+): number {
   assertUsable(entry);
-  const existing = readPendingAuthorizations(stateDir).filter((e) => e.root.toLowerCase() !== entry.root.toLowerCase());
+  const existing = readPendingAuthorizations(stateDir).filter(
+    (e) => e.root.toLowerCase() !== entry.root.toLowerCase(),
+  );
   const folders = [...existing, entry];
   if (folders.length > MAX_PENDING) {
-    throw new PendingAuthorizationsError(`No more than ${MAX_PENDING} folder authorizations can be queued at once.`);
+    throw new PendingAuthorizationsError(
+      `No more than ${MAX_PENDING} folder authorizations can be queued at once.`,
+    );
   }
-  writeFileAtomic(filePath(stateDir), JSON.stringify({ format: FORMAT, version: VERSION, folders }, null, 2));
+  writeFileAtomic(
+    filePath(stateDir),
+    JSON.stringify({ format: FORMAT, version: VERSION, folders }, null, 2),
+  );
   return folders.length;
 }
 

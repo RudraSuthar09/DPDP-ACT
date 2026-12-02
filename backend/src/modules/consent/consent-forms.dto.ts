@@ -116,7 +116,9 @@ function optionalPositiveIntOrNull(obj: Record<string, unknown>, field: string):
   const value = obj[field];
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
-    throw new BadRequestException(`${field} must be a positive whole number of months, or omitted.`);
+    throw new BadRequestException(
+      `${field} must be a positive whole number of months, or omitted.`,
+    );
   }
   return value;
 }
@@ -160,12 +162,17 @@ export function purposeKeyFromLabel(label: string): string {
 
 function parsePurposeSettings(obj: Record<string, unknown>): PurposeSettingsInput {
   const basisRaw = obj['legalBasis'] ?? 'CONSENT';
-  if (typeof basisRaw !== 'string' || !(PURPOSE_LEGAL_BASES as readonly string[]).includes(basisRaw)) {
+  if (
+    typeof basisRaw !== 'string' ||
+    !(PURPOSE_LEGAL_BASES as readonly string[]).includes(basisRaw)
+  ) {
     throw new BadRequestException(`legalBasis must be one of: ${PURPOSE_LEGAL_BASES.join(', ')}.`);
   }
   const keyRaw = optionalStringOrNull(obj, 'purposeKey', { max: 40 });
   if (keyRaw !== null && !PURPOSE_KEY_PATTERN.test(keyRaw)) {
-    throw new BadRequestException('purposeKey must be 2-40 lowercase letters, digits or underscores (e.g. stay_billing).');
+    throw new BadRequestException(
+      'purposeKey must be 2-40 lowercase letters, digits or underscores (e.g. stay_billing).',
+    );
   }
   return {
     legalBasis: basisRaw as PurposeLegalBasis,
@@ -195,11 +202,18 @@ export function parseWidgetSubmission(body: unknown): WidgetSubmissionInput {
 export function parseLinkSubmission(body: unknown): LinkSubmissionInput {
   const obj = asObject(body);
   const channelRaw = obj['captureChannel'] ?? 'WEB_LINK';
-  if (typeof channelRaw !== 'string' || !(FORM_LINK_CHANNELS as readonly string[]).includes(channelRaw)) {
-    throw new BadRequestException(`captureChannel must be one of: ${FORM_LINK_CHANNELS.join(', ')}.`);
+  if (
+    typeof channelRaw !== 'string' ||
+    !(FORM_LINK_CHANNELS as readonly string[]).includes(channelRaw)
+  ) {
+    throw new BadRequestException(
+      `captureChannel must be one of: ${FORM_LINK_CHANNELS.join(', ')}.`,
+    );
   }
   if (obj['noticeAcknowledged'] !== true) {
-    throw new BadRequestException('The itemised notice must be shown and acknowledged before submitting.');
+    throw new BadRequestException(
+      'The itemised notice must be shown and acknowledged before submitting.',
+    );
   }
   return {
     contact: requireString(obj, 'contact', { min: 3, max: 254 }),
@@ -238,7 +252,9 @@ export function normaliseContact(raw: string): string {
   if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
   if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
   if (!/^[6-9]\d{9}$/.test(digits)) {
-    throw new BadRequestException('Enter a valid 10-digit Indian mobile number or an email address.');
+    throw new BadRequestException(
+      'Enter a valid 10-digit Indian mobile number or an email address.',
+    );
   }
   return digits;
 }
@@ -251,7 +267,8 @@ function parseFieldValues(obj: Record<string, unknown>): LinkSubmissionFieldValu
   return raw.map((v) => {
     const vo = asObject(v);
     const fieldId = requireUuid(vo, 'fieldId');
-    if (seen.has(fieldId)) throw new BadRequestException(`fieldValues has more than one entry for field ${fieldId}.`);
+    if (seen.has(fieldId))
+      throw new BadRequestException(`fieldValues has more than one entry for field ${fieldId}.`);
     seen.add(fieldId);
 
     const hasText = typeof vo['textValue'] === 'string';
@@ -262,7 +279,9 @@ function parseFieldValues(obj: Record<string, unknown>): LinkSubmissionFieldValu
     if (hasText) {
       const textValue = vo['textValue'] as string;
       if (textValue.length > MAX_FIELD_TEXT_LENGTH) {
-        throw new BadRequestException(`fieldValues[].textValue must be at most ${MAX_FIELD_TEXT_LENGTH} characters.`);
+        throw new BadRequestException(
+          `fieldValues[].textValue must be at most ${MAX_FIELD_TEXT_LENGTH} characters.`,
+        );
       }
       return { fieldId, textValue };
     }
@@ -274,7 +293,9 @@ function parseFieldValues(obj: Record<string, unknown>): LinkSubmissionFieldValu
       throw new BadRequestException('fieldValues[].file.contentBase64 is not valid base64.');
     }
     if (decodedLength > MAX_FIELD_FILE_BYTES) {
-      throw new BadRequestException(`fieldValues[].file exceeds the ${MAX_FIELD_FILE_BYTES / (1024 * 1024)}MB limit.`);
+      throw new BadRequestException(
+        `fieldValues[].file exceeds the ${MAX_FIELD_FILE_BYTES / (1024 * 1024)}MB limit.`,
+      );
     }
     return { fieldId, file: { filename, contentBase64 } };
   });
@@ -299,7 +320,9 @@ function parseAnswers(obj: Record<string, unknown>, allowEmpty = false): FormAns
     const ao = asObject(a);
     const consentPurposeId = requireUuid(ao, 'consentPurposeId');
     if (seen.has(consentPurposeId)) {
-      throw new BadRequestException(`consentPurposeId ${consentPurposeId} answered more than once.`);
+      throw new BadRequestException(
+        `consentPurposeId ${consentPurposeId} answered more than once.`,
+      );
     }
     seen.add(consentPurposeId);
     if (typeof ao['granted'] !== 'boolean') {
@@ -341,7 +364,9 @@ export function parseSaveCustomerField(body: unknown): SaveCustomerFieldDtoInput
   const obj = asObject(body);
   const fieldType = requireString(obj, 'fieldType', { min: 1, max: 64 });
   if (!(CONSENT_FORM_FIELD_TYPES as readonly string[]).includes(fieldType)) {
-    throw new BadRequestException(`fieldType must be one of: ${CONSENT_FORM_FIELD_TYPES.join(', ')}.`);
+    throw new BadRequestException(
+      `fieldType must be one of: ${CONSENT_FORM_FIELD_TYPES.join(', ')}.`,
+    );
   }
   const description = optionalText(obj, 'description', 500);
   const isFileUpload = fieldType === 'file';
@@ -360,13 +385,21 @@ export function parseSaveCustomerField(body: unknown): SaveCustomerFieldDtoInput
   let allowedFileKinds: ConsentFormFileKind | null = null;
   let maxFileBytes: number | null = null;
   if (isFileUpload) {
-    if (typeof kindsRaw !== 'string' || !(CONSENT_FORM_FILE_KINDS as readonly string[]).includes(kindsRaw)) {
-      throw new BadRequestException(`allowedFileKinds must be one of: ${CONSENT_FORM_FILE_KINDS.join(', ')}.`);
+    if (
+      typeof kindsRaw !== 'string' ||
+      !(CONSENT_FORM_FILE_KINDS as readonly string[]).includes(kindsRaw)
+    ) {
+      throw new BadRequestException(
+        `allowedFileKinds must be one of: ${CONSENT_FORM_FILE_KINDS.join(', ')}.`,
+      );
     }
     allowedFileKinds = kindsRaw as ConsentFormFileKind;
     // Absent means "use the default", not "no limit" — an unbounded upload
     // field is never a reachable state.
-    maxFileBytes = maxRaw === undefined || maxRaw === null ? DEFAULT_UPLOAD_MAX_BYTES : asInteger(maxRaw, 'maxFileBytes');
+    maxFileBytes =
+      maxRaw === undefined || maxRaw === null
+        ? DEFAULT_UPLOAD_MAX_BYTES
+        : asInteger(maxRaw, 'maxFileBytes');
     if (maxFileBytes < UPLOAD_MIN_BYTES || maxFileBytes > UPLOAD_MAX_BYTES_CEILING) {
       throw new BadRequestException(
         `maxFileBytes must be between ${UPLOAD_MIN_BYTES} and ${UPLOAD_MAX_BYTES_CEILING} bytes.`,
@@ -391,7 +424,8 @@ function optionalText(obj: Record<string, unknown>, key: string, max: number): s
   if (typeof raw !== 'string') throw new BadRequestException(`${key} must be a string.`);
   const trimmed = raw.trim();
   if (trimmed.length === 0) return null;
-  if (trimmed.length > max) throw new BadRequestException(`${key} must be at most ${max} characters.`);
+  if (trimmed.length > max)
+    throw new BadRequestException(`${key} must be at most ${max} characters.`);
   return trimmed;
 }
 
@@ -409,21 +443,33 @@ function asObject(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
-function requireString(obj: Record<string, unknown>, field: string, opts: { min?: number; max?: number } = {}): string {
+function requireString(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { min?: number; max?: number } = {},
+): string {
   const value = obj[field];
-  if (typeof value !== 'string') throw new BadRequestException(`${field} is required and must be a string.`);
+  if (typeof value !== 'string')
+    throw new BadRequestException(`${field} is required and must be a string.`);
   const trimmed = value.trim();
-  if (opts.min !== undefined && trimmed.length < opts.min) throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.min !== undefined && trimmed.length < opts.min)
+    throw new BadRequestException(`${field} must be at least ${opts.min} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed;
 }
 
-function optionalStringOrNull(obj: Record<string, unknown>, field: string, opts: { max?: number } = {}): string | null {
+function optionalStringOrNull(
+  obj: Record<string, unknown>,
+  field: string,
+  opts: { max?: number } = {},
+): string | null {
   const value = obj[field];
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') throw new BadRequestException(`${field} must be a string.`);
   const trimmed = value.trim();
-  if (opts.max !== undefined && trimmed.length > opts.max) throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
+  if (opts.max !== undefined && trimmed.length > opts.max)
+    throw new BadRequestException(`${field} must be at most ${opts.max} character(s).`);
   return trimmed || null;
 }
 
@@ -435,7 +481,10 @@ function optionalUuidOrNull(obj: Record<string, unknown>, field: string): string
 
 function requireUuid(obj: Record<string, unknown>, field: string): string {
   const value = obj[field];
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+  if (
+    typeof value !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  ) {
     throw new BadRequestException(`${field} must be a UUID.`);
   }
   return value;

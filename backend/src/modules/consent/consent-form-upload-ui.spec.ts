@@ -16,7 +16,7 @@ import { CONSENT_FORM_FILE_KINDS, UPLOAD_MAX_BYTES_CEILING } from '@dpdp/shared'
 const FRONTEND = join(__dirname, '..', '..', '..', '..', 'frontend', 'src');
 const read = (...p: string[]): string => readFileSync(join(FRONTEND, ...p), 'utf8');
 
-describe('the respondent\'s upload control', () => {
+describe("the respondent's upload control", () => {
   const control = read('app', 'forms', '[slug]', 'FileUploadField.tsx');
 
   it('tells the respondent what is accepted and how large, before they choose', () => {
@@ -25,7 +25,7 @@ describe('the respondent\'s upload control', () => {
     expect(control).toMatch(/\{kinds\} · up to \{limit\}/);
   });
 
-  it('checks the FILE\'S OWN BYTES, using the same shared inspector as the server', () => {
+  it("checks the FILE'S OWN BYTES, using the same shared inspector as the server", () => {
     expect(control).toContain('inspectUpload');
     // A slice of the head, not the whole file: a 20 MB photo must not be read
     // into memory on a phone to look at twelve bytes.
@@ -38,7 +38,9 @@ describe('the respondent\'s upload control', () => {
   it('lets a respondent see, replace and remove what they chose', () => {
     expect(control).toContain('{file.name}');
     expect(control).toContain('describeByteSize(file.size)');
-    expect(control).toMatch(/onClick=\{\(\) => inputRef\.current\?\.click\(\)\}[\s\S]{0,40}Replace/);
+    expect(control).toMatch(
+      /onClick=\{\(\) => inputRef\.current\?\.click\(\)\}[\s\S]{0,40}Replace/,
+    );
     expect(control).toMatch(/onClick=\{clear\}[\s\S]{0,40}Remove/);
   });
 
@@ -60,7 +62,7 @@ describe('the respondent\'s upload control', () => {
   });
 });
 
-describe('the builder\'s File upload field', () => {
+describe("the builder's File upload field", () => {
   const builder = read('app', '(app)', 'consent', 'forms', '[id]', 'page.tsx');
 
   it('offers the field type in plain words, with the older types marked as older', () => {
@@ -71,7 +73,10 @@ describe('the builder\'s File upload field', () => {
 
   it('configures exactly the three things, and only for a file field', () => {
     for (const kind of CONSENT_FORM_FILE_KINDS) {
-      expect({ kind, present: builder.includes(`value="${kind}"`) }).toEqual({ kind, present: true });
+      expect({ kind, present: builder.includes(`value="${kind}"`) }).toEqual({
+        kind,
+        present: true,
+      });
     }
     expect(builder).toContain('Largest file allowed');
     expect(builder).toContain('Instructions for the customer (optional)');

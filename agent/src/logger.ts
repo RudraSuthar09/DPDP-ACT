@@ -43,10 +43,12 @@ export interface Logger {
  *  or a JSON.stringify'd object turned into a string could produce. The
  *  value stops at a quote, whitespace, `&`, `,`, or `}` — whichever JSON/
  *  query-string delimiter ends it first. */
-const SECRET_KEY_PATTERN = /(device[-_]?token|enrollment[-_]?code|password|x-gateway-[a-z-]*token)["']?\s*[:=]\s*["']?([^"'\s&,}]+)/gi;
+const SECRET_KEY_PATTERN =
+  /(device[-_]?token|enrollment[-_]?code|password|x-gateway-[a-z-]*token)["']?\s*[:=]\s*["']?([^"'\s&,}]+)/gi;
 
 /** Authorization / Proxy-Authorization header values ("Basic xyz", "Bearer xyz"). */
-const AUTH_HEADER_PATTERN = /((?:proxy-)?authorization)["']?\s*[:=]\s*["']?(?:(basic|bearer|negotiate|ntlm|digest)\s+)?([^"'\s,}]+)/gi;
+const AUTH_HEADER_PATTERN =
+  /((?:proxy-)?authorization)["']?\s*[:=]\s*["']?(?:(basic|bearer|negotiate|ntlm|digest)\s+)?([^"'\s,}]+)/gi;
 
 /** User info in any URL, e.g. a proxy URL "http://user:secret@proxy:8080". */
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@"']+@/gi;

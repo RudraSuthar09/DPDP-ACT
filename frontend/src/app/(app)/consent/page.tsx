@@ -54,8 +54,7 @@ export default function ConsentPage() {
     <div>
       <h1 data-tour="consent-main">Consent Register</h1>
       <p className="muted">
-        Purposes and notices consent is collected against — versioned, never
-        hard-deleted.
+        Purposes and notices consent is collected against — versioned, never hard-deleted.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -71,7 +70,11 @@ export default function ConsentPage() {
           Show tombstoned
         </label>
         {canManage && (
-          <button className="primary" type="button" onClick={() => router.push('/consent/purposes/new')}>
+          <button
+            className="primary"
+            type="button"
+            onClick={() => router.push('/consent/purposes/new')}
+          >
             + New purpose
           </button>
         )}

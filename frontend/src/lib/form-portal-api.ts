@@ -88,8 +88,12 @@ export async function formPortalFetchServer<T>(path: string): Promise<PublicForm
 /** The backend's stable reason, or the safest assumption if it sent none (an
  *  older backend): the link does not resolve. */
 function unavailableReason(data: unknown): PublicFormUnavailableReason {
-  const raw = data && typeof data === 'object' && 'reason' in data ? (data as { reason: unknown }).reason : null;
-  return typeof raw === 'string' && (PUBLIC_FORM_UNAVAILABLE_REASONS as readonly string[]).includes(raw)
+  const raw =
+    data && typeof data === 'object' && 'reason' in data
+      ? (data as { reason: unknown }).reason
+      : null;
+  return typeof raw === 'string' &&
+    (PUBLIC_FORM_UNAVAILABLE_REASONS as readonly string[]).includes(raw)
     ? (raw as PublicFormUnavailableReason)
     : 'FORM_NOT_FOUND';
 }

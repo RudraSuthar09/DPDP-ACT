@@ -25,7 +25,12 @@ import { evaluateHost } from './host-auth';
 import { inspectAuthHeader, GATEWAY_AUTH_HEADER } from './auth';
 import { buildHealth, DEFAULT_NETWORK_SUMMARY, type GatewayStatusSummary } from './health';
 import { DATA_PLANE_PATHS, handleDataPlaneRequest, type DataPlane } from './data-plane';
-import { STORAGE_PLANE_PATHS, STORAGE_WRITE_MAX_CONTENT_LENGTH, handleStoragePlaneRequest, type StoragePlane } from './storage/storage-plane';
+import {
+  STORAGE_PLANE_PATHS,
+  STORAGE_WRITE_MAX_CONTENT_LENGTH,
+  handleStoragePlaneRequest,
+  type StoragePlane,
+} from './storage/storage-plane';
 
 /** Requests larger than this are refused outright (there is no legitimate body). */
 const MAX_CONTENT_LENGTH = 4096;
@@ -106,7 +111,12 @@ function readJsonBody(req: IncomingMessage, limit: number = MAX_CONTENT_LENGTH):
   });
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}): void {
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders: Record<string, string> = {},
+): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -137,20 +147,26 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
     const method = req.method ?? 'GET';
     const path = (req.url ?? '/').split('?')[0] ?? '/';
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
-    const originDecision = evaluateOrigin(origin, [...config.allowedOrigins, ...getDashboardOrigins()]);
+    const originDecision = evaluateOrigin(origin, [
+      ...config.allowedOrigins,
+      ...getDashboardOrigins(),
+    ]);
     const hostDecision = evaluateHost(req.headers.host, config);
 
     const done = (status: number, note: string): void => {
       // Metadata only: method, path, status, the origin DECISION (not the value),
       // and the network mode. No header values, no token, no body.
-      log(`${method} ${path} -> ${status} [origin:${originDecision} mode:${config.networkMode}] ${note}`);
+      log(
+        `${method} ${path} -> ${status} [origin:${originDecision} mode:${config.networkMode}] ${note}`,
+      );
     };
 
     // 0. Oversized guard — before anything else. /storage/write is the ONE
     //    route whose legitimate body (base64 file content) can exceed the
     //    default cap; every other route, including every other storage- and
     //    data-plane operation, keeps the default MAX_CONTENT_LENGTH.
-    const bodyLimit = path === '/storage/write' ? STORAGE_WRITE_MAX_CONTENT_LENGTH : MAX_CONTENT_LENGTH;
+    const bodyLimit =
+      path === '/storage/write' ? STORAGE_WRITE_MAX_CONTENT_LENGTH : MAX_CONTENT_LENGTH;
     const contentLength = Number(req.headers['content-length'] ?? 0);
     if (Number.isFinite(contentLength) && contentLength > bodyLimit) {
       sendError(res, 413, 'RATE_LIMITED');
@@ -186,8 +202,13 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
     //    calling this loopback listener triggers Chrome's Private Network
     //    Access preflight; opt in ONLY for an exactly-allowed origin.
     if (method === 'OPTIONS') {
-      const pna = originDecision === 'allowed' && req.headers['access-control-request-private-network'] === 'true';
-      res.writeHead(204, pna ? { ...corsHeaders, 'access-control-allow-private-network': 'true' } : corsHeaders);
+      const pna =
+        originDecision === 'allowed' &&
+        req.headers['access-control-request-private-network'] === 'true';
+      res.writeHead(
+        204,
+        pna ? { ...corsHeaders, 'access-control-allow-private-network': 'true' } : corsHeaders,
+      );
       res.end();
       return done(204, 'preflight');
     }
@@ -201,7 +222,12 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
       const sessionToken = typeof header === 'string' ? header : undefined;
       void readJsonBody(req)
         .then(async (body) => {
-          const reply = await handleDataPlaneRequest(dataPlane, { method, path, sessionToken, body });
+          const reply = await handleDataPlaneRequest(dataPlane, {
+            method,
+            path,
+            sessionToken,
+            body,
+          });
           sendJson(res, reply.status, reply.json, corsHeaders);
           done(reply.status, 'data-plane');
         })
@@ -221,7 +247,12 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
       const sessionToken = typeof header === 'string' ? header : undefined;
       void readJsonBody(req, bodyLimit)
         .then(async (body) => {
-          const reply = await handleStoragePlaneRequest(storagePlane, { method, path, sessionToken, body });
+          const reply = await handleStoragePlaneRequest(storagePlane, {
+            method,
+            path,
+            sessionToken,
+            body,
+          });
           sendJson(res, reply.status, reply.json, corsHeaders);
           done(reply.status, 'storage-plane');
         })
@@ -257,7 +288,12 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
     // allowlisted dashboard origin — get liveness only; the dashboard needs
     // nothing more (frontend/src/lib/gateway-connection.ts).
     const localStatusCaller = originDecision === 'no-origin' && hostDecision.loopback;
-    sendJson(res, 200, buildHealth(config.networkMode, localStatusCaller ? getGatewayStatus() : null), corsHeaders);
+    sendJson(
+      res,
+      200,
+      buildHealth(config.networkMode, localStatusCaller ? getGatewayStatus() : null),
+      corsHeaders,
+    );
     return done(200, 'health');
   });
 }

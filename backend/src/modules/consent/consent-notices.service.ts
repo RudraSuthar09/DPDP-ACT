@@ -36,7 +36,8 @@ export class ConsentNoticesService {
       // v1 is the notice's first publication; v2+ is a revision — same
       // dynamic-action-name pattern ConsentService already uses for
       // GRANTED vs WITHDRAWN, so the log reads true either way.
-      action: result.version.version_number === 1 ? 'consent.notice.created' : 'consent.notice.updated',
+      action:
+        result.version.version_number === 1 ? 'consent.notice.created' : 'consent.notice.updated',
       targetType: 'consent_notice_version',
       targetId: result.version.id,
       reason: `Notice v${result.version.version_number} published for a consent purpose (${languages})`,

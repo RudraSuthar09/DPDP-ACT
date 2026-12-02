@@ -22,9 +22,11 @@ describe('acquireSingleInstanceLock — prevents unintended duplicate agent inst
     lock.release();
   });
 
-  it('records this process\'s own PID in the lock file', () => {
+  it("records this process's own PID in the lock file", () => {
     const lock = acquireSingleInstanceLock(dir);
-    const recorded = JSON.parse(readFileSync(path.join(dir, 'agent.lock'), 'utf8')) as { pid: number };
+    const recorded = JSON.parse(readFileSync(path.join(dir, 'agent.lock'), 'utf8')) as {
+      pid: number;
+    };
     expect(recorded.pid).toBe(process.pid);
     lock.release();
   });
@@ -57,9 +59,14 @@ describe('acquireSingleInstanceLock — prevents unintended duplicate agent inst
   it('recovers automatically from a stale lock left by a PID that is no longer running', () => {
     // A PID essentially guaranteed not to exist on a real machine (PIDs this
     // high are never assigned) — simulates a crash that left the lock behind.
-    writeFileSync(path.join(dir, 'agent.lock'), JSON.stringify({ pid: 999_999_999, startedAt: new Date().toISOString() }));
+    writeFileSync(
+      path.join(dir, 'agent.lock'),
+      JSON.stringify({ pid: 999_999_999, startedAt: new Date().toISOString() }),
+    );
     const lock = acquireSingleInstanceLock(dir);
-    const recorded = JSON.parse(readFileSync(path.join(dir, 'agent.lock'), 'utf8')) as { pid: number };
+    const recorded = JSON.parse(readFileSync(path.join(dir, 'agent.lock'), 'utf8')) as {
+      pid: number;
+    };
     expect(recorded.pid).toBe(process.pid);
     lock.release();
   });
@@ -82,7 +89,10 @@ describe('acquireSingleInstanceLock — prevents unintended duplicate agent inst
     const lock = acquireSingleInstanceLock(dir);
     // Simulate: the lock file now (somehow) reflects a different holder —
     // release() must be conservative and leave it alone.
-    writeFileSync(path.join(dir, 'agent.lock'), JSON.stringify({ pid: process.pid + 1, startedAt: new Date().toISOString() }));
+    writeFileSync(
+      path.join(dir, 'agent.lock'),
+      JSON.stringify({ pid: process.pid + 1, startedAt: new Date().toISOString() }),
+    );
     lock.release();
     expect(existsSync(path.join(dir, 'agent.lock'))).toBe(true);
   });

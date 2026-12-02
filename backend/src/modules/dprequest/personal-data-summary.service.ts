@@ -254,8 +254,6 @@ function toRequestRecord(row: {
     // Null while open — an unfinished request is not late until its deadline
     // passes, and calling it "not on time" before then would be wrong.
     closedOnTime:
-      row.closed_at && row.sla_due_at
-        ? row.closed_at.getTime() <= row.sla_due_at.getTime()
-        : null,
+      row.closed_at && row.sla_due_at ? row.closed_at.getTime() <= row.sla_due_at.getTime() : null,
   };
 }

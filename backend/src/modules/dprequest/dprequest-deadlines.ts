@@ -37,9 +37,18 @@ const STANDARD_LADDER: EscalationLadderStep[] = [
 const RULES_NOTE = ' DPDP Rules, 2025: respond within a period not exceeding 90 days.';
 
 const SEED_DAYS: Record<(typeof DPR_RIGHT_TYPES)[number], { days: number; note: string }> = {
-  access: { days: 90, note: 'DPDP §11 — response to a request for a summary of personal data.' + RULES_NOTE },
-  correction: { days: 90, note: 'DPDP §12 — correction, completion or updating of personal data.' + RULES_NOTE },
-  erasure: { days: 90, note: 'DPDP §12(3) — erasure, unless retention is required by law.' + RULES_NOTE },
+  access: {
+    days: 90,
+    note: 'DPDP §11 — response to a request for a summary of personal data.' + RULES_NOTE,
+  },
+  correction: {
+    days: 90,
+    note: 'DPDP §12 — correction, completion or updating of personal data.' + RULES_NOTE,
+  },
+  erasure: {
+    days: 90,
+    note: 'DPDP §12(3) — erasure, unless retention is required by law.' + RULES_NOTE,
+  },
   nomination: { days: 90, note: 'DPDP §14 — giving effect to a nomination.' + RULES_NOTE },
   portability: {
     days: 90,

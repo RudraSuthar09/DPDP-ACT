@@ -187,9 +187,9 @@ export function PurposesPanel({ entryId, canManage }: { entryId: string; canMana
     <div className="panel" style={{ marginTop: 16 }} data-tour="purposes-panel">
       <h2 style={{ marginTop: 0 }}>Processing purposes</h2>
       <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
-        Why this data is collected, the DPDP ground relied on, and how long it&apos;s kept — one data
-        element can have several purposes, each with its own legal basis and retention.
-        Every edit creates a new version; nothing is overwritten.
+        Why this data is collected, the DPDP ground relied on, and how long it&apos;s kept — one
+        data element can have several purposes, each with its own legal basis and retention. Every
+        edit creates a new version; nothing is overwritten.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -223,7 +223,9 @@ export function PurposesPanel({ entryId, canManage }: { entryId: string; canMana
                 marginBottom: 10,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}
+              >
                 <div>
                   <strong>{p.purposeName}</strong>{' '}
                   <span className="badge">{LEGAL_BASIS_LABELS[p.legalBasis]}</span>{' '}
@@ -306,7 +308,10 @@ function PurposeForm({
   }
 
   return (
-    <div className="reveal" style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+    <div
+      className="reveal"
+      style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 12, marginBottom: 10 }}
+    >
       <label>Purpose name</label>
       <input
         value={form.purposeName}
@@ -319,7 +324,10 @@ function PurposeForm({
       <input value={form.description} onChange={(e) => set('description', e.target.value)} />
 
       <label>Legal basis</label>
-      <select value={form.legalBasis} onChange={(e) => set('legalBasis', e.target.value as LegalBasis)}>
+      <select
+        value={form.legalBasis}
+        onChange={(e) => set('legalBasis', e.target.value as LegalBasis)}
+      >
         {LEGAL_BASIS_OPTIONS.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}

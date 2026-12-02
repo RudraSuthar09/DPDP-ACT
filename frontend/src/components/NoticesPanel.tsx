@@ -79,9 +79,9 @@ export function NoticesPanel({ purposeId, canManage }: { purposeId: string; canM
     <div className="panel" style={{ marginTop: 16 }}>
       <h2 style={{ marginTop: 0 }}>Notice</h2>
       <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
-        The exact text shown to a data principal before consent is collected, in every
-        language you publish it in. Every edit publishes a new version — nothing already published
-        is ever rewritten.
+        The exact text shown to a data principal before consent is collected, in every language you
+        publish it in. Every edit publishes a new version — nothing already published is ever
+        rewritten.
       </p>
 
       {error && <div className="error">{error}</div>}
@@ -95,7 +95,12 @@ export function NoticesPanel({ purposeId, canManage }: { purposeId: string; canM
         notices.map((n) => (
           <div
             key={n.id}
-            style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 10 }}
+            style={{
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              padding: 12,
+              marginBottom: 10,
+            }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
@@ -110,7 +115,10 @@ export function NoticesPanel({ purposeId, canManage }: { purposeId: string; canM
                   language{n.translations.length === 1 ? '' : 's'}
                 </span>
               </div>
-              <button type="button" onClick={() => setExpandedId(expandedId === n.id ? null : n.id)}>
+              <button
+                type="button"
+                onClick={() => setExpandedId(expandedId === n.id ? null : n.id)}
+              >
                 {expandedId === n.id ? 'Hide' : 'View'}
               </button>
             </div>
@@ -180,7 +188,10 @@ function NoticeEditor({
   }
 
   return (
-    <div className="reveal" style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 12, marginBottom: 10 }}>
+    <div
+      className="reveal"
+      style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: 12, marginBottom: 10 }}
+    >
       <div className="tab-strip">
         {languages.map((l) => (
           <button

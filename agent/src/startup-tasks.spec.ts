@@ -10,13 +10,33 @@ import {
   type GatewayControlPlaneClient,
   type PersistedCredential,
 } from './enrollment';
-import { hasDeenrollRequest, readPendingEnrollment, writeDeenrollRequest, writePendingEnrollment } from './pending-enrollment';
-import { appendPendingSource, readSourcesFile, writeSourcesFile, type SecretProtector } from './sources-file';
-import { classifyEnrollmentFailure, isRetryableEnrollmentError, prepareSources, processDeenrollRequest } from './startup-tasks';
+import {
+  hasDeenrollRequest,
+  readPendingEnrollment,
+  writeDeenrollRequest,
+  writePendingEnrollment,
+} from './pending-enrollment';
+import {
+  appendPendingSource,
+  readSourcesFile,
+  writeSourcesFile,
+  type SecretProtector,
+} from './sources-file';
+import {
+  classifyEnrollmentFailure,
+  isRetryableEnrollmentError,
+  prepareSources,
+  processDeenrollRequest,
+} from './startup-tasks';
 import type { GatewaySourceConfig } from './connectors/registry';
 import { TransportError } from './transport';
 
-const CRED: PersistedCredential = { tenantId: 't', deviceId: 'd', deviceToken: 'device-TOKEN-xyz', enrolledAt: '2026-01-01T00:00:00Z' };
+const CRED: PersistedCredential = {
+  tenantId: 't',
+  deviceId: 'd',
+  deviceToken: 'device-TOKEN-xyz',
+  enrolledAt: '2026-01-01T00:00:00Z',
+};
 
 /** MOCKED protector with an identity, like DPAPI CurrentUser scope. */
 function fakeProtector(identity = 'svc'): SecretProtector {
@@ -46,11 +66,27 @@ describe('enrollment failure classification', () => {
     [new DpapiError('x'), 'CREDENTIAL_UNREADABLE', false],
     [new Error('Corrupt Gateway credential file at C:\\x'), 'CREDENTIAL_UNREADABLE', false],
     // Phase 4: transport failures (see transport.ts)
-    [new TransportError('PROXY_AUTH_FAILED', 'm', true, false, 'HTTP 407'), 'PROXY_AUTH_FAILED', false],
-    [new TransportError('PROXY_UNREACHABLE', 'm', true, true, 'ECONNREFUSED'), 'PROXY_UNREACHABLE', true],
+    [
+      new TransportError('PROXY_AUTH_FAILED', 'm', true, false, 'HTTP 407'),
+      'PROXY_AUTH_FAILED',
+      false,
+    ],
+    [
+      new TransportError('PROXY_UNREACHABLE', 'm', true, true, 'ECONNREFUSED'),
+      'PROXY_UNREACHABLE',
+      true,
+    ],
     [new TransportError('PROXY_REFUSED', 'm', true, false, 'HTTP 403'), 'PROXY_UNREACHABLE', false],
-    [new TransportError('TLS_UNTRUSTED', 'm', false, false, 'SELF_SIGNED_CERT_IN_CHAIN'), 'TLS_CERTIFICATE_REJECTED', false],
-    [new TransportError('TLS_HOSTNAME_MISMATCH', 'm', true, false, null), 'TLS_CERTIFICATE_REJECTED', false],
+    [
+      new TransportError('TLS_UNTRUSTED', 'm', false, false, 'SELF_SIGNED_CERT_IN_CHAIN'),
+      'TLS_CERTIFICATE_REJECTED',
+      false,
+    ],
+    [
+      new TransportError('TLS_HOSTNAME_MISMATCH', 'm', true, false, null),
+      'TLS_CERTIFICATE_REJECTED',
+      false,
+    ],
     [new TransportError('DNS_FAILED', 'm', false, true, 'ENOTFOUND'), 'BACKEND_UNREACHABLE', true],
     [new TransportError('TIMEOUT', 'm', false, true, 'ETIMEDOUT'), 'BACKEND_UNREACHABLE', true],
     // Phase 6: the wrong address (e.g. the dashboard's) is not a bad code and not worth retrying
@@ -78,7 +114,14 @@ describe('processDeenrollRequest — "Remove Gateway" performed by the service u
     const store = createFileCredentialStore(dir);
     store.save(CRED);
     const call = jest.fn();
-    expect(await processDeenrollRequest({ stateDir: dir, credentialStore: store, client: fakeClient(call), log: () => {} })).toEqual({
+    expect(
+      await processDeenrollRequest({
+        stateDir: dir,
+        credentialStore: store,
+        client: fakeClient(call),
+        log: () => {},
+      }),
+    ).toEqual({
       requested: false,
       backendNotified: false,
     });
@@ -93,7 +136,12 @@ describe('processDeenrollRequest — "Remove Gateway" performed by the service u
     writeDeenrollRequest(dir);
     const call = jest.fn().mockResolvedValue(undefined);
     const lines: string[] = [];
-    const out = await processDeenrollRequest({ stateDir: dir, credentialStore: store, client: fakeClient(call), log: (l) => lines.push(l) });
+    const out = await processDeenrollRequest({
+      stateDir: dir,
+      credentialStore: store,
+      client: fakeClient(call),
+      log: (l) => lines.push(l),
+    });
     expect(out).toEqual({ requested: true, backendNotified: true });
     expect(call).toHaveBeenCalledWith(CRED.deviceToken);
     expect(store.load()).toBeNull();
@@ -123,7 +171,12 @@ describe('processDeenrollRequest — "Remove Gateway" performed by the service u
     writeDeenrollRequest(dir);
     const call = jest.fn();
     const store = createFileCredentialStore(dir);
-    await processDeenrollRequest({ stateDir: dir, credentialStore: store, client: fakeClient(call), log: () => {} });
+    await processDeenrollRequest({
+      stateDir: dir,
+      credentialStore: store,
+      client: fakeClient(call),
+      log: () => {},
+    });
     expect(call).not.toHaveBeenCalled();
     expect(existsSync(path.join(dir, 'device-credential.json'))).toBe(false);
   });
@@ -147,7 +200,13 @@ describe('prepareSources — service-side apply, migrate, load (MOCKED protector
     writeFileSync(file, JSON.stringify([{ sourceId: 'csv1', kind: 'csv', roots: ['D:\\x'] }]));
     appendPendingSource(dir, PG);
     const lines: string[] = [];
-    const out = prepareSources({ stateDir: dir, sourcesFilePath: file, env: {}, protector: fakeProtector(), log: (l) => lines.push(l) });
+    const out = prepareSources({
+      stateDir: dir,
+      sourcesFilePath: file,
+      env: {},
+      protector: fakeProtector(),
+      log: (l) => lines.push(l),
+    });
     expect(out.error).toBeNull();
     expect(out.sources.map((s) => s.sourceId).sort()).toEqual(['crm', 'csv1']);
     expect(readFileSync(file, 'utf8')).not.toContain('PW-SECRET');
@@ -159,7 +218,13 @@ describe('prepareSources — service-side apply, migrate, load (MOCKED protector
     writeSourcesFile(file, [PG], fakeProtector('old'));
     const before = readFileSync(file, 'utf8');
     appendPendingSource(dir, { ...PG, sourceId: 'second' });
-    const out = prepareSources({ stateDir: dir, sourcesFilePath: file, env: {}, protector: fakeProtector('new'), log: () => {} });
+    const out = prepareSources({
+      stateDir: dir,
+      sourcesFilePath: file,
+      env: {},
+      protector: fakeProtector('new'),
+      log: () => {},
+    });
     expect(out).toEqual({ sources: [], error: 'UNDECRYPTABLE' });
     expect(readFileSync(file, 'utf8')).toBe(before);
     expect(existsSync(path.join(dir, 'pending-sources.json'))).toBe(true);
@@ -167,15 +232,29 @@ describe('prepareSources — service-side apply, migrate, load (MOCKED protector
 
   it('GATEWAY_SOURCES set: the file and the queue are ignored entirely', () => {
     appendPendingSource(dir, PG);
-    const env = { GATEWAY_SOURCES: JSON.stringify([{ sourceId: 'envsrc', kind: 'csv', roots: ['/x'] }]) };
-    const out = prepareSources({ stateDir: dir, sourcesFilePath: file, env, protector: fakeProtector(), log: () => {} });
+    const env = {
+      GATEWAY_SOURCES: JSON.stringify([{ sourceId: 'envsrc', kind: 'csv', roots: ['/x'] }]),
+    };
+    const out = prepareSources({
+      stateDir: dir,
+      sourcesFilePath: file,
+      env,
+      protector: fakeProtector(),
+      log: () => {},
+    });
     expect(out.sources.map((s) => s.sourceId)).toEqual(['envsrc']);
     expect(existsSync(path.join(dir, 'pending-sources.json'))).toBe(true);
   });
 
   it('an invalid GATEWAY_SOURCES env var is still fatal (operator configuration error)', () => {
-    expect(() => prepareSources({ stateDir: dir, sourcesFilePath: file, env: { GATEWAY_SOURCES: '{nope' }, protector: null, log: () => {} })).toThrow(
-      /GATEWAY_SOURCES/,
-    );
+    expect(() =>
+      prepareSources({
+        stateDir: dir,
+        sourcesFilePath: file,
+        env: { GATEWAY_SOURCES: '{nope' },
+        protector: null,
+        log: () => {},
+      }),
+    ).toThrow(/GATEWAY_SOURCES/);
   });
 });

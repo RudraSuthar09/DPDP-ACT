@@ -17,7 +17,11 @@
  */
 import os from 'node:os';
 import path from 'node:path';
-import { GATEWAY_LOOPBACK_HOST, GATEWAY_AGENT_PLATFORMS, type GatewayAgentPlatform } from '@dpdp/shared';
+import {
+  GATEWAY_LOOPBACK_HOST,
+  GATEWAY_AGENT_PLATFORMS,
+  type GatewayAgentPlatform,
+} from '@dpdp/shared';
 
 export const DEFAULT_BIND_PORT = 7071;
 const DEFAULT_HEARTBEAT_INTERVAL_SECONDS = 60;
@@ -169,7 +173,9 @@ export function loadAgentConfig(
     .filter((h) => h.length > 0);
   for (const h of allowedHosts) {
     if (!isValidBindHost(h)) {
-      throw new AgentConfigError('GATEWAY_ALLOWED_HOSTS contains an invalid hostname. List bare hostnames, no ports or wildcards.');
+      throw new AgentConfigError(
+        'GATEWAY_ALLOWED_HOSTS contains an invalid hostname. List bare hostnames, no ports or wildcards.',
+      );
     }
   }
 
@@ -194,14 +200,20 @@ export function loadAgentConfig(
 
   const displayName = (env.GATEWAY_DISPLAY_NAME ?? os.hostname()).trim();
   if (!displayName) {
-    throw new AgentConfigError('GATEWAY_DISPLAY_NAME resolved to an empty string — set it explicitly.');
+    throw new AgentConfigError(
+      'GATEWAY_DISPLAY_NAME resolved to an empty string — set it explicitly.',
+    );
   }
 
   const heartbeatRaw = env.GATEWAY_HEARTBEAT_INTERVAL_SECONDS;
   const heartbeatIntervalSeconds =
-    heartbeatRaw === undefined || heartbeatRaw === '' ? DEFAULT_HEARTBEAT_INTERVAL_SECONDS : Number(heartbeatRaw);
+    heartbeatRaw === undefined || heartbeatRaw === ''
+      ? DEFAULT_HEARTBEAT_INTERVAL_SECONDS
+      : Number(heartbeatRaw);
   if (!Number.isInteger(heartbeatIntervalSeconds) || heartbeatIntervalSeconds < 5) {
-    throw new AgentConfigError('GATEWAY_HEARTBEAT_INTERVAL_SECONDS must be an integer of at least 5.');
+    throw new AgentConfigError(
+      'GATEWAY_HEARTBEAT_INTERVAL_SECONDS must be an integer of at least 5.',
+    );
   }
 
   const platform = resolvePlatform(nodePlatform);

@@ -30,20 +30,39 @@ async function main() {
 
     await check('writes Customer Information/profile.json + retention.json', async () => {
       const info = ['Customers', customer, 'Customer Information'];
-      await ops.writeJson(root, info, 'profile.json', { customerId: 'uuid-a', displayName: 'rudra' });
-      await ops.writeJson(root, info, 'retention.json', { templateName: template, retentionMonths: 12 });
-      const profile = JSON.parse(await fsp.readFile(path.join(root, 'Customers', customer, 'Customer Information', 'profile.json'), 'utf8'));
+      await ops.writeJson(root, info, 'profile.json', {
+        customerId: 'uuid-a',
+        displayName: 'rudra',
+      });
+      await ops.writeJson(root, info, 'retention.json', {
+        templateName: template,
+        retentionMonths: 12,
+      });
+      const profile = JSON.parse(
+        await fsp.readFile(
+          path.join(root, 'Customers', customer, 'Customer Information', 'profile.json'),
+          'utf8',
+        ),
+      );
       assert.strictEqual(profile.displayName, 'rudra');
-      const retention = JSON.parse(await fsp.readFile(path.join(root, 'Customers', customer, 'Customer Information', 'retention.json'), 'utf8'));
+      const retention = JSON.parse(
+        await fsp.readFile(
+          path.join(root, 'Customers', customer, 'Customer Information', 'retention.json'),
+          'utf8',
+        ),
+      );
       assert.strictEqual(retention.retentionMonths, 12);
     });
 
-    await check('writes a TEXT field as value.txt (plain, not JSON) under Consent Register', async () => {
-      const seg = ['Customers', customer, 'Consent Register', template, 'Aadhaar'];
-      await ops.writeText(root, seg, 'value.txt', '1234-5678-9012');
-      const body = await fsp.readFile(path.join(root, ...seg, 'value.txt'), 'utf8');
-      assert.strictEqual(body, '1234-5678-9012'); // exactly as typed, no JSON wrapping
-    });
+    await check(
+      'writes a TEXT field as value.txt (plain, not JSON) under Consent Register',
+      async () => {
+        const seg = ['Customers', customer, 'Consent Register', template, 'Aadhaar'];
+        await ops.writeText(root, seg, 'value.txt', '1234-5678-9012');
+        const body = await fsp.readFile(path.join(root, ...seg, 'value.txt'), 'utf8');
+        assert.strictEqual(body, '1234-5678-9012'); // exactly as typed, no JSON wrapping
+      },
+    );
 
     await check('writes a PDF upload with original bytes preserved', async () => {
       const seg = ['Customers', customer, 'Consent Register', template, 'Aadhaar Card'];
@@ -59,17 +78,25 @@ async function main() {
     });
 
     await check('a SECOND customer writes alongside the first (same root)', async () => {
-      await ops.writeJson(root, ['Customers', 'rahul', 'Customer Information'], 'profile.json', { customerId: 'uuid-b' });
+      await ops.writeJson(root, ['Customers', 'rahul', 'Customer Information'], 'profile.json', {
+        customerId: 'uuid-b',
+      });
       const names = await ops.browseDir(root, ['Customers']);
       assert.deepStrictEqual(names.sort(), ['rahul', customer].sort());
     });
 
     await check('rejects a traversal segment (containment)', async () => {
-      await assert.rejects(() => ops.writeText(root, ['..', '..'], 'evil.txt', 'x'), /PATH_NOT_ALLOWED/);
+      await assert.rejects(
+        () => ops.writeText(root, ['..', '..'], 'evil.txt', 'x'),
+        /PATH_NOT_ALLOWED/,
+      );
     });
 
     await check('rejects an unsafe filename', async () => {
-      await assert.rejects(() => ops.writeText(root, ['Customers'], 'a/b.txt', 'x'), /PATH_NOT_ALLOWED/);
+      await assert.rejects(
+        () => ops.writeText(root, ['Customers'], 'a/b.txt', 'x'),
+        /PATH_NOT_ALLOWED/,
+      );
     });
 
     console.log(`\n${passed} checks passed.`);

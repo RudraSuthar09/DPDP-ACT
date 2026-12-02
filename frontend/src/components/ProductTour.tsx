@@ -329,7 +329,11 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
               </button>
               <div className="tour-actions-right">
                 {index > 0 && (
-                  <button type="button" data-testid="tour-back" onClick={() => setIndex((i) => i - 1)}>
+                  <button
+                    type="button"
+                    data-testid="tour-back"
+                    onClick={() => setIndex((i) => i - 1)}
+                  >
                     Back
                   </button>
                 )}

@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { fetchOrganisations, fmtDateTime, type OrganisationSummary } from '../../../lib/admin-licenses';
+import {
+  fetchOrganisations,
+  fmtDateTime,
+  type OrganisationSummary,
+} from '../../../lib/admin-licenses';
 import { platformAdminFetch, PlatformAdminApiError } from '../../../lib/platform-admin-api';
 
 /**
@@ -44,7 +48,11 @@ export default function AdminAuditPage() {
   useEffect(() => {
     fetchOrganisations()
       .then(setOrgs)
-      .catch((err) => setError(err instanceof PlatformAdminApiError ? err.message : 'Could not load organisations.'));
+      .catch((err) =>
+        setError(
+          err instanceof PlatformAdminApiError ? err.message : 'Could not load organisations.',
+        ),
+      );
   }, []);
 
   useEffect(() => {
@@ -53,12 +61,18 @@ export default function AdminAuditPage() {
       return;
     }
     setEntries(null);
-    platformAdminFetch<{ entries: AuditEntry[] }>(`/platform-admin/organisations/${tenantId}/audit?limit=200`)
+    platformAdminFetch<{ entries: AuditEntry[] }>(
+      `/platform-admin/organisations/${tenantId}/audit?limit=200`,
+    )
       .then((d) => {
         setEntries(d.entries);
         setError(null);
       })
-      .catch((err) => setError(err instanceof PlatformAdminApiError ? err.message : 'Could not load audit entries.'));
+      .catch((err) =>
+        setError(
+          err instanceof PlatformAdminApiError ? err.message : 'Could not load audit entries.',
+        ),
+      );
   }, [tenantId]);
 
   return (
@@ -73,7 +87,11 @@ export default function AdminAuditPage() {
         </p>
       )}
       <div className="panel">
-        <select value={tenantId} onChange={(e) => setTenantId(e.target.value)} data-testid="audit-org-select">
+        <select
+          value={tenantId}
+          onChange={(e) => setTenantId(e.target.value)}
+          data-testid="audit-org-select"
+        >
           <option value="">Choose an organisation…</option>
           {orgs.map((o) => (
             <option key={o.id} value={o.id}>
@@ -84,7 +102,9 @@ export default function AdminAuditPage() {
         </select>
 
         {tenantId && entries === null && !error && <p className="muted">Loading…</p>}
-        {entries && entries.length === 0 && <p className="muted">No licensing events recorded for this organisation.</p>}
+        {entries && entries.length === 0 && (
+          <p className="muted">No licensing events recorded for this organisation.</p>
+        )}
         {entries && entries.length > 0 && (
           <div className="table-wrap" style={{ marginTop: 12 }}>
             <table>

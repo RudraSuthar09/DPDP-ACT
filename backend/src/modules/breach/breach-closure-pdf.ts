@@ -1,9 +1,5 @@
 import PDFDocument from 'pdfkit';
-import {
-  BREACH_GATES,
-  BREACH_GATE_LABELS,
-  type BreachIncidentDetail,
-} from '@dpdp/shared';
+import { BREACH_GATES, BREACH_GATE_LABELS, type BreachIncidentDetail } from '@dpdp/shared';
 import {
   CONTENT_WIDTH,
   MARGIN,
@@ -39,7 +35,8 @@ export function renderClosurePacketPdf(input: {
   generatedAt: Date;
   detail: BreachIncidentDetail;
 }): Promise<Buffer> {
-  const { incident, dataCategories, gateEvents, gateStatuses, evidence, escalations } = input.detail;
+  const { incident, dataCategories, gateEvents, gateStatuses, evidence, escalations } =
+    input.detail;
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true });
@@ -65,11 +62,14 @@ export function renderClosurePacketPdf(input: {
     labelValue(doc, 'Title', incident.title);
     labelValue(doc, 'Severity', incident.severity);
     labelValue(doc, 'Discovered', new Date(incident.discoveredAt).toUTCString());
-    if (incident.occurredAt) labelValue(doc, 'Occurred', new Date(incident.occurredAt).toUTCString());
+    if (incident.occurredAt)
+      labelValue(doc, 'Occurred', new Date(incident.occurredAt).toUTCString());
     labelValue(
       doc,
       'Data Principals affected',
-      incident.estimatedAffectedCount !== null ? `approximately ${incident.estimatedAffectedCount}` : 'not estimated',
+      incident.estimatedAffectedCount !== null
+        ? `approximately ${incident.estimatedAffectedCount}`
+        : 'not estimated',
     );
     labelValue(doc, 'Systems affected', incident.systemsAffected.join(', ') || 'none recorded');
     labelValue(doc, 'Status', incident.status);
@@ -85,7 +85,10 @@ export function renderClosurePacketPdf(input: {
       for (const c of dataCategories) {
         ensureSpace(doc, 40);
         doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#222').text(c.category);
-        doc.fontSize(9).font('Helvetica').fillColor('#444')
+        doc
+          .fontSize(9)
+          .font('Helvetica')
+          .fillColor('#444')
           .text(`Held in ${c.storageLocation}`, { width: CONTENT_WIDTH });
         for (const p of c.purposes) {
           doc.text(
@@ -109,15 +112,21 @@ export function renderClosurePacketPdf(input: {
         : status.completedOnTime
           ? 'completed within deadline'
           : 'completed LATE';
-      doc.fontSize(9.5).font('Helvetica-Bold')
+      doc
+        .fontSize(9.5)
+        .font('Helvetica-Bold')
         .fillColor(status?.completedOnTime === false || status?.overdue ? '#b3261e' : '#1a7f37')
         .text(`${BREACH_GATE_LABELS[gate]} — ${verdict}`);
-      doc.fontSize(8.5).font('Helvetica').fillColor('#555').text(
-        `Deadline ${status?.dueAt ? new Date(status.dueAt).toUTCString() : '—'}` +
-          (status?.policyVersion ? `  (${status.policyKey} v${status.policyVersion})` : '') +
-          (event ? `   Completed ${new Date(event.completedAt).toUTCString()}` : ''),
-        { width: CONTENT_WIDTH },
-      );
+      doc
+        .fontSize(8.5)
+        .font('Helvetica')
+        .fillColor('#555')
+        .text(
+          `Deadline ${status?.dueAt ? new Date(status.dueAt).toUTCString() : '—'}` +
+            (status?.policyVersion ? `  (${status.policyKey} v${status.policyVersion})` : '') +
+            (event ? `   Completed ${new Date(event.completedAt).toUTCString()}` : ''),
+          { width: CONTENT_WIDTH },
+        );
       if (event?.notes) {
         doc.fontSize(9).fillColor('#222').text(event.notes, { width: CONTENT_WIDTH });
       }
@@ -137,11 +146,15 @@ export function renderClosurePacketPdf(input: {
         ensureSpace(doc, 34);
         doc.fontSize(9).font('Helvetica-Bold').fillColor('#222').text(e.fileName);
         doc.fontSize(8).font('Courier').fillColor('#444').text(e.sha256, { width: CONTENT_WIDTH });
-        doc.fontSize(8.5).font('Helvetica').fillColor('#555').text(
-          `${e.sizeBytes} bytes · ${e.contentType ?? 'unknown type'} · submitted ${new Date(e.uploadedAt).toUTCString()}` +
-            (e.description ? ` · ${e.description}` : ''),
-          { width: CONTENT_WIDTH },
-        );
+        doc
+          .fontSize(8.5)
+          .font('Helvetica')
+          .fillColor('#555')
+          .text(
+            `${e.sizeBytes} bytes · ${e.contentType ?? 'unknown type'} · submitted ${new Date(e.uploadedAt).toUTCString()}` +
+              (e.description ? ` · ${e.description}` : ''),
+            { width: CONTENT_WIDTH },
+          );
         doc.moveDown(0.3);
       }
     }
@@ -152,12 +165,16 @@ export function renderClosurePacketPdf(input: {
     } else {
       for (const e of escalations) {
         ensureSpace(doc, 26);
-        doc.fontSize(8.5).font('Helvetica').fillColor('#222').text(
-          `${new Date(e.occurredAt).toUTCString()} — ${e.gate.replace(/_/g, ' ')} level ${e.level} ` +
-            `(${e.rung.replace(/_/g, ' ')}, ${e.trigger}) — ` +
-            (e.notifiedOk ? `notified ${e.notifiedContact}` : 'no active holder to notify'),
-          { width: CONTENT_WIDTH },
-        );
+        doc
+          .fontSize(8.5)
+          .font('Helvetica')
+          .fillColor('#222')
+          .text(
+            `${new Date(e.occurredAt).toUTCString()} — ${e.gate.replace(/_/g, ' ')} level ${e.level} ` +
+              `(${e.rung.replace(/_/g, ' ')}, ${e.trigger}) — ` +
+              (e.notifiedOk ? `notified ${e.notifiedContact}` : 'no active holder to notify'),
+            { width: CONTENT_WIDTH },
+          );
       }
     }
 
@@ -169,16 +186,20 @@ export function renderClosurePacketPdf(input: {
     doc.moveDown(0.8);
     drawRule(doc);
     doc.moveDown(0.3);
-    doc.fontSize(7.5).font('Helvetica-Oblique').fillColor('#666').text(
-      'This packet is generated fresh from the incident register on every request and is never stored. ' +
-        'Gate completion is judged against the deadline recorded when this incident was opened, never ' +
-        'against a policy adopted afterwards. Evidence is attested by digest: the platform holds the ' +
-        'SHA-256, not the file, because breach evidence is the likeliest material in the product to ' +
-        'contain personal data. No affected Data Principal is named anywhere in this document.',
-      MARGIN,
-      doc.y,
-      { width: CONTENT_WIDTH },
-    );
+    doc
+      .fontSize(7.5)
+      .font('Helvetica-Oblique')
+      .fillColor('#666')
+      .text(
+        'This packet is generated fresh from the incident register on every request and is never stored. ' +
+          'Gate completion is judged against the deadline recorded when this incident was opened, never ' +
+          'against a policy adopted afterwards. Evidence is attested by digest: the platform holds the ' +
+          'SHA-256, not the file, because breach evidence is the likeliest material in the product to ' +
+          'contain personal data. No affected Data Principal is named anywhere in this document.',
+        MARGIN,
+        doc.y,
+        { width: CONTENT_WIDTH },
+      );
 
     drawPageNumbers(doc);
     doc.end();

@@ -51,7 +51,10 @@ interface InsertLicenseInput {
   createdByPlatformAdmin: string | null;
 }
 
-async function insertLicenseRow(client: PoolClient, input: InsertLicenseInput): Promise<LicenseRow> {
+async function insertLicenseRow(
+  client: PoolClient,
+  input: InsertLicenseInput,
+): Promise<LicenseRow> {
   const { rows } = await client.query<LicenseRow>(
     `INSERT INTO licenses (plan, deployment_type, license_key_hash, license_key_prefix, features, expires_at, created_by, created_by_platform_admin)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -84,7 +87,11 @@ export class LicensingRepository {
     createdBy: string;
   }): Promise<LicenseRow> {
     return this.db.withTenant((client) =>
-      insertLicenseRow(client, { ...input, createdBy: input.createdBy, createdByPlatformAdmin: null }),
+      insertLicenseRow(client, {
+        ...input,
+        createdBy: input.createdBy,
+        createdByPlatformAdmin: null,
+      }),
     );
   }
 
@@ -110,7 +117,11 @@ export class LicensingRepository {
     },
   ): Promise<LicenseRow> {
     return this.db.withTenantId(tenantId, (client) =>
-      insertLicenseRow(client, { ...input, createdBy: input.createdBy, createdByPlatformAdmin: null }),
+      insertLicenseRow(client, {
+        ...input,
+        createdBy: input.createdBy,
+        createdByPlatformAdmin: null,
+      }),
     );
   }
 
@@ -141,7 +152,11 @@ export class LicensingRepository {
     recordAudit: (client: PoolClient, row: LicenseRow) => Promise<void>,
   ): Promise<LicenseRow> {
     return this.db.withTenantId(tenantId, async (client) => {
-      const row = await insertLicenseRow(client, { ...input, createdBy: null, createdByPlatformAdmin: platformAdminId });
+      const row = await insertLicenseRow(client, {
+        ...input,
+        createdBy: null,
+        createdByPlatformAdmin: platformAdminId,
+      });
       await recordAudit(client, row);
       return row;
     });
@@ -152,7 +167,9 @@ export class LicensingRepository {
    *  the platform-admin tool's token (see PlatformAdminGuard). */
   listForTenant(tenantId: string): Promise<LicenseRow[]> {
     return this.db.withTenantId(tenantId, async (client) => {
-      const { rows } = await client.query<LicenseRow>(`SELECT ${LICENSE_COLS} FROM licenses ORDER BY created_at DESC`);
+      const { rows } = await client.query<LicenseRow>(
+        `SELECT ${LICENSE_COLS} FROM licenses ORDER BY created_at DESC`,
+      );
       return rows;
     });
   }
@@ -193,7 +210,9 @@ export class LicensingRepository {
 
   list(): Promise<LicenseRow[]> {
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<LicenseRow>(`SELECT ${LICENSE_COLS} FROM licenses ORDER BY created_at DESC`);
+      const { rows } = await client.query<LicenseRow>(
+        `SELECT ${LICENSE_COLS} FROM licenses ORDER BY created_at DESC`,
+      );
       return rows;
     });
   }

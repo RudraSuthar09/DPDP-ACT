@@ -103,12 +103,16 @@ async function main() {
   audit = await call('/audit?limit=200', { token: token2 });
   ok(`entries went ${countAfterEnrol} → ${audit.entries.length}. Newest first:`);
   for (const e of audit.entries.slice(0, 3)) {
-    line(`     seq ${String(e.seq).padStart(2)}  ${e.action.padEnd(34)} ${e.outcome}  @ ${e.occurredAt}`);
+    line(
+      `     seq ${String(e.seq).padStart(2)}  ${e.action.padEnd(34)} ${e.outcome}  @ ${e.occurredAt}`,
+    );
   }
 
   line('\n== GET /audit/verify — the hash chain is intact ==');
   const chain = await call('/audit/verify', { token: token2 });
-  ok(`intact=${chain.intact}, entriesChecked=${chain.entriesChecked}, head=${(chain.headHash || '').slice(0, 16)}…`);
+  ok(
+    `intact=${chain.intact}, entriesChecked=${chain.entriesChecked}, head=${(chain.headHash || '').slice(0, 16)}…`,
+  );
 
   line('\nLIVE DATA PROVEN: register → MFA → login all wrote to the hash-chained');
   line('audit log, and GET /audit (the viewer’s exact call) returned them growing live.');

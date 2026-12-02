@@ -154,7 +154,11 @@ export interface BreachIncidentDetail {
  *  72-hour detailed report, generated from the incident's
  *  real data. Text only — the platform holds no recipient list to send them to;
  *  addressing them is the client's job, from the client's own records (I1). */
-export const BREACH_TEMPLATE_KINDS = ['board_initial_intimation', 'data_principal_notice', 'regulator_report'] as const;
+export const BREACH_TEMPLATE_KINDS = [
+  'board_initial_intimation',
+  'data_principal_notice',
+  'regulator_report',
+] as const;
 export type BreachTemplateKind = (typeof BREACH_TEMPLATE_KINDS)[number];
 
 export interface BreachTemplate {

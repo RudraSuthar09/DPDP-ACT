@@ -26,14 +26,19 @@ export interface SourceTlsResult {
   messages: string[];
 }
 
-export function resolveSourceTls(sources: readonly GatewaySourceConfig[], configFilePath: string): SourceTlsResult {
+export function resolveSourceTls(
+  sources: readonly GatewaySourceConfig[],
+  configFilePath: string,
+): SourceTlsResult {
   const result: SourceTlsResult = { sources: [], rejected: 0, messages: [] };
   sources.forEach((source, index) => {
     try {
       result.sources.push({
         ...source,
         ...(source.connection ? { connection: withCa(source.connection, configFilePath) } : {}),
-        ...(source.writeConnection ? { writeConnection: withCa(source.writeConnection, configFilePath) } : {}),
+        ...(source.writeConnection
+          ? { writeConnection: withCa(source.writeConnection, configFilePath) }
+          : {}),
       });
     } catch (err) {
       result.rejected += 1;

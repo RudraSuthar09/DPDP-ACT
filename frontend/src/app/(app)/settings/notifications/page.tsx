@@ -62,7 +62,9 @@ export default function NotificationChannelsPage() {
       const res = await apiFetch<{ channels: ChannelStatus[] }>('/notify/channels/status');
       setChannels(res.channels);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load notification channel status.');
+      setError(
+        err instanceof ApiError ? err.message : 'Could not load notification channel status.',
+      );
     } finally {
       setLoading(false);
     }
@@ -102,7 +104,12 @@ export default function NotificationChannelsPage() {
 
       {!loading &&
         channels?.map((c) => (
-          <div className="panel" key={c.channel} style={{ marginTop: 16 }} data-testid={`channel-${c.channel}`}>
+          <div
+            className="panel"
+            key={c.channel}
+            style={{ marginTop: 16 }}
+            data-testid={`channel-${c.channel}`}
+          >
             <h2 style={{ marginTop: 0, textTransform: 'capitalize' }}>{c.channel}</h2>
             <p>
               {c.configured ? (
@@ -117,7 +124,10 @@ export default function NotificationChannelsPage() {
             </p>
             {!c.configured && (
               <p className="muted" style={{ fontSize: '0.85rem' }}>
-                Set the {c.channel === 'email' ? 'POSTMARK_API_KEY and POSTMARK_FROM_EMAIL' : 'MSG91_AUTH_KEY and MSG91_SENDER_ID'}{' '}
+                Set the{' '}
+                {c.channel === 'email'
+                  ? 'POSTMARK_API_KEY and POSTMARK_FROM_EMAIL'
+                  : 'MSG91_AUTH_KEY and MSG91_SENDER_ID'}{' '}
                 environment variables to enable real delivery on this channel.
               </p>
             )}
@@ -150,7 +160,11 @@ export default function NotificationChannelsPage() {
                           <span className={`badge ${d.delivered ? 'success' : 'denied'}`}>
                             {d.delivered ? 'Delivered' : 'Failed'}
                           </span>
-                          {d.error && <div className="muted" style={{ fontSize: '0.78rem' }}>{d.error}</div>}
+                          {d.error && (
+                            <div className="muted" style={{ fontSize: '0.78rem' }}>
+                              {d.error}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}

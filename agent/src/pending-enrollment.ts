@@ -54,10 +54,13 @@ export function readPendingEnrollment(stateDir: string): PendingEnrollment | nul
   }
   const parsed = JSON.parse(raw) as Partial<PendingEnrollment>;
   if (typeof parsed.enrollmentCode !== 'string' || parsed.enrollmentCode.trim().length === 0) {
-    throw new Error(`Corrupt pending-enrollment file at ${file} — delete it and re-run the Gateway setup wizard.`);
+    throw new Error(
+      `Corrupt pending-enrollment file at ${file} — delete it and re-run the Gateway setup wizard.`,
+    );
   }
   const result: PendingEnrollment = { enrollmentCode: parsed.enrollmentCode };
-  if (typeof parsed.displayName === 'string' && parsed.displayName.trim()) result.displayName = parsed.displayName.trim();
+  if (typeof parsed.displayName === 'string' && parsed.displayName.trim())
+    result.displayName = parsed.displayName.trim();
   return result;
 }
 
@@ -91,7 +94,10 @@ function deenrollRequestFilePath(stateDir: string): string {
 }
 
 export function writeDeenrollRequest(stateDir: string): void {
-  writeFileAtomic(deenrollRequestFilePath(stateDir), JSON.stringify({ requestedAt: new Date().toISOString() }));
+  writeFileAtomic(
+    deenrollRequestFilePath(stateDir),
+    JSON.stringify({ requestedAt: new Date().toISOString() }),
+  );
 }
 
 export function hasDeenrollRequest(stateDir: string): boolean {

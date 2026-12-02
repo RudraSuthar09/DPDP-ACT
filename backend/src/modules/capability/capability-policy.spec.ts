@@ -33,8 +33,14 @@ describe('locked architecture §10 — capability derivation (plan defaults)', (
   });
 
   it('databaseConnectors/localConnectors are on for both plans by default (no fabricated restriction)', () => {
-    expect(deriveFeatureDefaults('saas', 'hosted')).toMatchObject({ databaseConnectors: true, localConnectors: true });
-    expect(deriveFeatureDefaults('enterprise', 'client_server')).toMatchObject({ databaseConnectors: true, localConnectors: true });
+    expect(deriveFeatureDefaults('saas', 'hosted')).toMatchObject({
+      databaseConnectors: true,
+      localConnectors: true,
+    });
+    expect(deriveFeatureDefaults('enterprise', 'client_server')).toMatchObject({
+      databaseConnectors: true,
+      localConnectors: true,
+    });
   });
 });
 
@@ -42,7 +48,9 @@ describe('license feature-entitlement overrides', () => {
   const base = deriveFeatureDefaults('enterprise', 'client_server');
 
   it('a known boolean override wins over the plan default', () => {
-    expect(applyFeatureOverrides(base, { databaseConnectors: false }).databaseConnectors).toBe(false);
+    expect(applyFeatureOverrides(base, { databaseConnectors: false }).databaseConnectors).toBe(
+      false,
+    );
   });
 
   it('an unknown key is ignored — never silently becomes a new capability', () => {

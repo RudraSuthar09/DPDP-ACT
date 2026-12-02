@@ -38,10 +38,10 @@ export class DPRequestDetailsRepository {
    *  refiled, which leaves a trail; an UPDATE would not. */
   async insert(ticketId: string, rightType: DprRightType): Promise<void> {
     await this.db.withTenant(async (client) => {
-      await client.query(
-        `INSERT INTO dprequest_details (ticket_id, right_type) VALUES ($1, $2)`,
-        [ticketId, rightType],
-      );
+      await client.query(`INSERT INTO dprequest_details (ticket_id, right_type) VALUES ($1, $2)`, [
+        ticketId,
+        rightType,
+      ]);
     });
   }
 

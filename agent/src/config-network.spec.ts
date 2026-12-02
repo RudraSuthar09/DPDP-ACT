@@ -2,7 +2,15 @@
  * config.json "proxy" and "tls" (Phase 4): validation, the CA-file location
  * rule, and that resolveAgentConfig reads the CA bundle at start-up.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AgentConfigError } from './config';
@@ -25,12 +33,17 @@ describe('config.json proxy/tls fields', () => {
   };
 
   it('accepts a proxy object, "none", and tls options', () => {
-    expect(load({ proxy: { url: 'http://proxy.corp:8080', noProxy: ['intranet.corp', '10.0.0.0/8'] } })?.proxy).toEqual({
+    expect(
+      load({ proxy: { url: 'http://proxy.corp:8080', noProxy: ['intranet.corp', '10.0.0.0/8'] } })
+        ?.proxy,
+    ).toEqual({
       url: 'http://proxy.corp:8080',
       noProxy: ['intranet.corp', '10.0.0.0/8'],
     });
     expect(load({ proxy: 'none' })?.proxy).toBe('none');
-    expect(load({ tls: { extraCaCertsFile: 'corp-ca.pem', useWindowsCertificateStore: true } })?.tls).toEqual({
+    expect(
+      load({ tls: { extraCaCertsFile: 'corp-ca.pem', useWindowsCertificateStore: true } })?.tls,
+    ).toEqual({
       extraCaCertsFile: 'corp-ca.pem',
       useWindowsCertificateStore: true,
     });
@@ -113,19 +126,35 @@ describe('loadCaBundleFile — must live inside the config directory', () => {
     mkdirSync(path.join(configDir, 'dir.pem'));
     expect(() => loadCaBundleFile(cfg, 'dir.pem')).toThrow(/must name a file/);
     expect(() => loadCaBundleFile(cfg, '.')).toThrow(/inside the Gateway config directory/);
-    writeFileSync(path.join(configDir, 'leaf.pem'), readFileSync(path.join(TLS_DIR, 'localhost.pem')));
+    writeFileSync(
+      path.join(configDir, 'leaf.pem'),
+      readFileSync(path.join(TLS_DIR, 'localhost.pem')),
+    );
     expect(() => loadCaBundleFile(cfg, 'leaf.pem')).toThrow(/not a CA certificate/);
   });
 
   it('resolveAgentConfig reads the CA bundle once, at start-up', () => {
-    writeFileSync(cfg, JSON.stringify({ tls: { extraCaCertsFile: 'corp-ca.pem', useWindowsCertificateStore: true } }));
-    const resolved = resolveAgentConfig({ GATEWAY_CONFIG_PATH: cfg, GATEWAY_STATE_DIR: path.join(root, 'state') }, 'win32');
+    writeFileSync(
+      cfg,
+      JSON.stringify({
+        tls: { extraCaCertsFile: 'corp-ca.pem', useWindowsCertificateStore: true },
+      }),
+    );
+    const resolved = resolveAgentConfig(
+      { GATEWAY_CONFIG_PATH: cfg, GATEWAY_STATE_DIR: path.join(root, 'state') },
+      'win32',
+    );
     expect(resolved.tlsTrust.extraCaCertificates).toHaveLength(1);
     expect(resolved.tlsTrust.useWindowsCertificateStore).toBe(true);
   });
 
   it('resolveAgentConfig fails start-up on an invalid CA file rather than silently trusting less', () => {
     writeFileSync(cfg, JSON.stringify({ tls: { extraCaCertsFile: 'missing.pem' } }));
-    expect(() => resolveAgentConfig({ GATEWAY_CONFIG_PATH: cfg, GATEWAY_STATE_DIR: path.join(root, 'state') }, 'win32')).toThrow(AgentConfigError);
+    expect(() =>
+      resolveAgentConfig(
+        { GATEWAY_CONFIG_PATH: cfg, GATEWAY_STATE_DIR: path.join(root, 'state') },
+        'win32',
+      ),
+    ).toThrow(AgentConfigError);
   });
 });

@@ -91,7 +91,10 @@ export interface AgentHealth extends GatewayHealthResponse {
   gateway?: GatewayStatusSummary;
 }
 
-export function buildHealth(networkMode: NetworkMode, gateway: GatewayStatusSummary | null): AgentHealth {
+export function buildHealth(
+  networkMode: NetworkMode,
+  gateway: GatewayStatusSummary | null,
+): AgentHealth {
   return {
     status: 'ok',
     agentVersion: AGENT_VERSION,

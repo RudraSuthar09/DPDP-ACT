@@ -1,6 +1,13 @@
 import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { A_MARKER, asTenant, getAppPool, makeFixture, seedTenant, type TenantFixture } from './harness';
+import {
+  A_MARKER,
+  asTenant,
+  getAppPool,
+  makeFixture,
+  seedTenant,
+  type TenantFixture,
+} from './harness';
 
 /**
  * consent_form_customer_fields.is_customer_name
@@ -55,7 +62,9 @@ describe('consent_form_customer_fields.is_customer_name — at most one per form
 
   it('a form can have exactly one customer-name field', async () => {
     const formId = await createForm(A.id);
-    await expect(addField(A.id, formId, 'Customer Name', { isCustomerName: true })).resolves.toBeTruthy();
+    await expect(
+      addField(A.id, formId, 'Customer Name', { isCustomerName: true }),
+    ).resolves.toBeTruthy();
   });
 
   it('a second customer-name field on the SAME form is rejected by the database', async () => {
@@ -74,7 +83,9 @@ describe('consent_form_customer_fields.is_customer_name — at most one per form
 
   it('ONE field may be BOTH the identifier and the customer name at once — the client may choose the same field for both roles', async () => {
     const formId = await createForm(A.id);
-    await expect(addField(A.id, formId, 'Email', { isIdentifier: true, isCustomerName: true })).resolves.toBeTruthy();
+    await expect(
+      addField(A.id, formId, 'Email', { isIdentifier: true, isCustomerName: true }),
+    ).resolves.toBeTruthy();
   });
 
   it('two DIFFERENT fields may hold the two DIFFERENT roles on the same form', async () => {
@@ -107,7 +118,11 @@ describe('data_principals.display_name — set once, refreshed by a later name, 
     await pool?.end();
   });
 
-  async function resolve(tenantId: string, subjectRef: string, displayName: string | null): Promise<{ id: string; display_name: string | null }> {
+  async function resolve(
+    tenantId: string,
+    subjectRef: string,
+    displayName: string | null,
+  ): Promise<{ id: string; display_name: string | null }> {
     return asTenant(pool, tenantId, async (c) => {
       const { rows } = await c.query<{ id: string; display_name: string | null }>(
         `INSERT INTO data_principals (subject_ref, display_name) VALUES ($1, $2)

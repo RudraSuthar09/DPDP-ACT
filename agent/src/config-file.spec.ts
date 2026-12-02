@@ -78,7 +78,7 @@ describe('config-file — file-based agent configuration (Phase 1)', () => {
     expect(() => loadConfigFile(file)).toThrow(/"bindPort".*between 1 and 65535/);
   });
 
-  it('a wildcard origin is rejected, same discipline as config.ts\'s env-var validation', () => {
+  it("a wildcard origin is rejected, same discipline as config.ts's env-var validation", () => {
     const file = path.join(dir, 'config.json');
     writeFileSync(file, JSON.stringify({ allowedOrigins: ['*'] }));
     expect(() => loadConfigFile(file)).toThrow(/wildcard/);
@@ -94,14 +94,23 @@ describe('config-file — file-based agent configuration (Phase 1)', () => {
     // config.json intentionally carries no secret fields at all (see this
     // module's own header) — confirmed by construction: no field name here
     // resembles a credential, so there is nothing for an error message to leak.
-    const schemaFields = ['controlPlaneUrl', 'stateDir', 'displayName', 'heartbeatIntervalSeconds', 'bindHost', 'bindPort', 'allowedOrigins', 'logLevel'];
+    const schemaFields = [
+      'controlPlaneUrl',
+      'stateDir',
+      'displayName',
+      'heartbeatIntervalSeconds',
+      'bindHost',
+      'bindPort',
+      'allowedOrigins',
+      'logLevel',
+    ];
     for (const f of schemaFields) {
       expect(f.toLowerCase()).not.toMatch(/password|token|secret|credential/);
     }
   });
 });
 
-describe('writeConfigFile — the setup wizard\'s counterpart to loadConfigFile (Phase 2)', () => {
+describe("writeConfigFile — the setup wizard's counterpart to loadConfigFile (Phase 2)", () => {
   let dir: string;
   beforeEach(() => {
     dir = freshDir();
@@ -112,7 +121,11 @@ describe('writeConfigFile — the setup wizard\'s counterpart to loadConfigFile 
 
   it('writes a config file that loadConfigFile then reads back identically', () => {
     const file = path.join(dir, 'config.json');
-    const config = { controlPlaneUrl: 'https://dpdp.example.com', displayName: 'Finance workstation', logLevel: 'info' as const };
+    const config = {
+      controlPlaneUrl: 'https://dpdp.example.com',
+      displayName: 'Finance workstation',
+      logLevel: 'info' as const,
+    };
     writeConfigFile(file, config);
     expect(loadConfigFile(file)).toEqual(config);
   });

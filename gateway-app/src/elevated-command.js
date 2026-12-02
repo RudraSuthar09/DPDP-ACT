@@ -65,7 +65,8 @@ const EXIT_POWERSHELL_BAD_COMMAND_LINE = -196608;
  */
 function describeHelperExit(code) {
   const signed = typeof code === 'number' ? code | 0 : null;
-  const ref = signed === null ? 'none' : `0x${(signed >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+  const ref =
+    signed === null ? 'none' : `0x${(signed >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
   if (signed === EXIT_POWERSHELL_BAD_COMMAND_LINE) {
     return `Windows granted permission, but the Gateway setup helper could not be started (PowerShell rejected its start-up command). Reinstall DPDP Gateway, then try again. Reference: GW-HELPER-START ${ref}.`;
   }
@@ -77,10 +78,16 @@ function describeHelperExit(code) {
 
 function buildElevatedCommand(helperScriptPath, action, requestFilePath) {
   if (!ACTIONS.includes(action)) throw new Error(`Unknown elevated action: ${String(action)}`);
-  if (!path.isAbsolute(helperScriptPath) || path.basename(helperScriptPath) !== 'elevated-helper.ps1') {
+  if (
+    !path.isAbsolute(helperScriptPath) ||
+    path.basename(helperScriptPath) !== 'elevated-helper.ps1'
+  ) {
     throw new Error('Refusing to elevate anything other than elevated-helper.ps1.');
   }
-  if (!path.isAbsolute(requestFilePath) || !REQUEST_FILE_PATTERN.test(path.basename(requestFilePath))) {
+  if (
+    !path.isAbsolute(requestFilePath) ||
+    !REQUEST_FILE_PATTERN.test(path.basename(requestFilePath))
+  ) {
     throw new Error('Invalid request file path.');
   }
   // -NonInteractive: the helper reads a request file and writes a result file;

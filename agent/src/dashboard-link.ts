@@ -17,7 +17,9 @@ import { isExactOrigin, type AgentConfig } from './config';
 
 export const MAX_DASHBOARD_ORIGINS = 10;
 
-export function localListenerEndpoint(config: Pick<AgentConfig, 'bindHost' | 'bindPort'>): string | null {
+export function localListenerEndpoint(
+  config: Pick<AgentConfig, 'bindHost' | 'bindPort'>,
+): string | null {
   if (config.bindHost !== GATEWAY_LOOPBACK_HOST) return null;
   return `http://${GATEWAY_LOOPBACK_HOST}:${config.bindPort}`;
 }

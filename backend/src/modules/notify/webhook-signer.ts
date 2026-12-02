@@ -35,7 +35,11 @@ export interface WebhookSignature {
   timestamp: number;
 }
 
-export function signWebhookPayload(secret: Buffer, rawBody: string, now: Date = new Date()): WebhookSignature {
+export function signWebhookPayload(
+  secret: Buffer,
+  rawBody: string,
+  now: Date = new Date(),
+): WebhookSignature {
   const timestamp = Math.floor(now.getTime() / 1000);
   const signedContent = `${timestamp}.${rawBody}`;
   const v1 = createHmac('sha256', secret).update(signedContent).digest('hex');

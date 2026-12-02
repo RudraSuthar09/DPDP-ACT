@@ -48,7 +48,8 @@ export function renderTemplate(
   }
 
   const assessment = noteFor('assess');
-  if (!assessment) gaps.push('The assessment gate has not been completed — scope and impact are unstated.');
+  if (!assessment)
+    gaps.push('The assessment gate has not been completed — scope and impact are unstated.');
   const remediation = noteFor('remediate');
   if (!remediation) gaps.push('No remediation has been recorded yet.');
   const rootCause = noteFor('rca');
@@ -64,9 +65,11 @@ export function renderTemplate(
     ? input.categories
         .map((c) => {
           const bases = [...new Set(c.purposes.map((p) => p.legalBasis.replace(/_/g, ' ')))];
-          return `  • ${c.category} (held in ${c.storageLocation}` +
+          return (
+            `  • ${c.category} (held in ${c.storageLocation}` +
             (bases.length ? `; processed on the basis of ${bases.join(', ')}` : '') +
-            ')';
+            ')'
+          );
         })
         .join('\n')
     : '  • [No data categories have been linked to this incident yet.]';
@@ -93,7 +96,8 @@ export function renderTemplate(
         categoryLines,
         '',
         'WHAT WE HAVE DONE',
-        remediation ?? '[Remediation is still in progress. This section must be completed before sending.]',
+        remediation ??
+          '[Remediation is still in progress. This section must be completed before sending.]',
         '',
         'WHAT YOU CAN DO',
         'If you notice anything unusual on your account, contact us using the details below. You may also',
@@ -162,9 +166,13 @@ function initialIntimation(input: {
   categories: BreachDataCategory[];
 }): BreachTemplate {
   const gaps: string[] = [];
-  if (input.categories.length === 0) gaps.push('No Data Inventory categories are linked yet — describe the data likely involved.');
-  if (input.incident.estimatedAffectedCount === null) gaps.push('The likely number of affected Data Principals is not estimated yet.');
-  const due = new Date(new Date(input.incident.discoveredAt).getTime() + 72 * 3600 * 1000).toISOString();
+  if (input.categories.length === 0)
+    gaps.push('No Data Inventory categories are linked yet — describe the data likely involved.');
+  if (input.incident.estimatedAffectedCount === null)
+    gaps.push('The likely number of affected Data Principals is not estimated yet.');
+  const due = new Date(
+    new Date(input.incident.discoveredAt).getTime() + 72 * 3600 * 1000,
+  ).toISOString();
   return {
     kind: 'board_initial_intimation',
     title: `Initial intimation of a personal data breach — ${input.incident.referenceCode}`,

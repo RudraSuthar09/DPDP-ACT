@@ -80,7 +80,10 @@ export class PurposeLinksRepository {
       return new Map();
     }
     return this.db.withTenant(async (client) => {
-      const { rows } = await client.query<{ consent_purpose_id: string; inventory_purpose_id: string }>(
+      const { rows } = await client.query<{
+        consent_purpose_id: string;
+        inventory_purpose_id: string;
+      }>(
         `SELECT consent_purpose_id, inventory_purpose_id
            FROM consent_purpose_inventory_links
           WHERE status = 'active' AND consent_purpose_id = ANY($1::uuid[])`,

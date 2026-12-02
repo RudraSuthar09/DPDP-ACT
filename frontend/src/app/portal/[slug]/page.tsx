@@ -33,9 +33,9 @@ export default async function PortalPage({ params }: { params: Promise<{ slug: s
         <div className="portal-kicker">Submit a request to</div>
         <h1>{org.organisationName}</h1>
         <p className="muted">
-          No account needed. We&apos;ll send a one-time code to confirm you own the contact
-          details you give us, then the organisation will confirm your identity against their own
-          records before responding.
+          No account needed. We&apos;ll send a one-time code to confirm you own the contact details
+          you give us, then the organisation will confirm your identity against their own records
+          before responding.
         </p>
         <PortalIntake slug={org.slug} />
       </div>

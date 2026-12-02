@@ -16,29 +16,55 @@ const lib = jest.requireActual(join(FRONTEND, 'lib', 'gateway-file-source.ts')) 
   sourceKindForFile: (n: string) => string;
   formatLocation: (r: { dir: string[] }) => string;
   formatBytes: (b: number | null) => string;
-  isGatewayFolderSource: (s: { status: string; dataAccessMode: string; sourceKind: string; connectionHint?: string | null }) => boolean;
+  isGatewayFolderSource: (s: {
+    status: string;
+    dataAccessMode: string;
+    sourceKind: string;
+    connectionHint?: string | null;
+  }) => boolean;
 };
 
-const REF: Ref = { src: '0b6a6b9e-1d3c-4a71-9c6f-1f0e0d0c0b0a', dir: ['Exports', '2024'], file: 'q1 customers.csv', size: 1234 };
+const REF: Ref = {
+  src: '0b6a6b9e-1d3c-4a71-9c6f-1f0e0d0c0b0a',
+  dir: ['Exports', '2024'],
+  file: 'q1 customers.csv',
+  size: 1234,
+};
 
 describe('recording a picked file in the existing connectionHint', () => {
   it('round-trips exactly', () => {
     expect(lib.decodeGatewayFileHint(lib.encodeGatewayFileHint(REF))).toEqual(REF);
   });
 
-  it('is accepted by the backend\'s existing data-source validation (no backend change needed)', () => {
-    const parsed = parseCreateDataSource({ name: REF.file, sourceKind: 'csv', connectionHint: lib.encodeGatewayFileHint(REF) });
+  it("is accepted by the backend's existing data-source validation (no backend change needed)", () => {
+    const parsed = parseCreateDataSource({
+      name: REF.file,
+      sourceKind: 'csv',
+      connectionHint: lib.encodeGatewayFileHint(REF),
+    });
     expect(parsed.connectionHint).toBe(lib.encodeGatewayFileHint(REF));
   });
 
   it('ordinary hints, garbage and tampered values are not mistaken for picked files', () => {
-    for (const h of [null, '', '\\\\nas\\finance', 'gateway-file:not json', 'gateway-file:{"src":1,"dir":[],"file":"a.csv"}', 'gateway-file:{"src":"x","dir":"Exports","file":"a.csv"}']) {
+    for (const h of [
+      null,
+      '',
+      '\\\\nas\\finance',
+      'gateway-file:not json',
+      'gateway-file:{"src":1,"dir":[],"file":"a.csv"}',
+      'gateway-file:{"src":"x","dir":"Exports","file":"a.csv"}',
+    ]) {
       expect(lib.decodeGatewayFileHint(h)).toBeNull();
     }
   });
 
   it('refuses a location longer than the backend limit instead of truncating it', () => {
-    expect(() => lib.encodeGatewayFileHint({ ...REF, dir: Array.from({ length: 60 }, () => 'a-long-folder-name') })).toThrow(/too deep/);
+    expect(() =>
+      lib.encodeGatewayFileHint({
+        ...REF,
+        dir: Array.from({ length: 60 }, () => 'a-long-folder-name'),
+      }),
+    ).toThrow(/too deep/);
   });
 
   it('maps the file type onto the existing source kinds, and formats details', () => {
@@ -52,17 +78,31 @@ describe('recording a picked file in the existing connectionHint', () => {
   });
 
   it('only authorized Gateway FOLDER sources are offered for browsing (never a picked file, never metadata-only)', () => {
-    const base = { status: 'active', dataAccessMode: 'gateway_connected', sourceKind: 'filesystem', connectionHint: null };
+    const base = {
+      status: 'active',
+      dataAccessMode: 'gateway_connected',
+      sourceKind: 'filesystem',
+      connectionHint: null,
+    };
     expect(lib.isGatewayFolderSource(base)).toBe(true);
     expect(lib.isGatewayFolderSource({ ...base, dataAccessMode: 'metadata_only' })).toBe(false);
     expect(lib.isGatewayFolderSource({ ...base, status: 'removed' })).toBe(false);
     expect(lib.isGatewayFolderSource({ ...base, sourceKind: 'postgresql' })).toBe(false);
-    expect(lib.isGatewayFolderSource({ ...base, sourceKind: 'csv', connectionHint: lib.encodeGatewayFileHint(REF) })).toBe(false);
+    expect(
+      lib.isGatewayFolderSource({
+        ...base,
+        sourceKind: 'csv',
+        connectionHint: lib.encodeGatewayFileHint(REF),
+      }),
+    ).toBe(false);
   });
 });
 
 describe('the picker is wired to the real Gateway and the existing APIs', () => {
-  const code = (f: string): string => readFileSync(join(FRONTEND, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const code = (f: string): string =>
+    readFileSync(join(FRONTEND, f), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
   const picker = code('components/GatewayFilePicker.tsx');
 
   it('lists folders through the Gateway session and /source/browse, with no hard-coded folders or sample files', () => {
@@ -97,6 +137,8 @@ describe('the picker is wired to the real Gateway and the existing APIs', () => 
     expect(customer).not.toContain('Select files');
 
     const admin = code('components/SourceAdministration.tsx');
-    expect(admin).toMatch(/className="primary"[^>]*onClick=\{\(\) => \{ setNotice\(null\); setPickerOpen\(true\); \}\}[^>]*>\s*Select files/);
+    expect(admin).toMatch(
+      /className="primary"[^>]*onClick=\{\(\) => \{ setNotice\(null\); setPickerOpen\(true\); \}\}[^>]*>\s*Select files/,
+    );
   });
 });

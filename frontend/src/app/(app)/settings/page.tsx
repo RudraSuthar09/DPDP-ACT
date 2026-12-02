@@ -18,11 +18,15 @@ import { apiFetch } from '../../../lib/api';
 const TOUR_STATUS_TEXT: Record<string, string> = {
   pending: "You haven't been through the tour yet — it will open by itself next time you sign in.",
   completed: "You've been through the tour. Take it again whenever you like.",
-  skipped: "You skipped the tour, so it won't open on its own again. It's still here if you want it.",
+  skipped:
+    "You skipped the tour, so it won't open on its own again. It's still here if you want it.",
 };
 
 const PLAN_LABEL: Record<string, string> = { saas: 'SaaS', enterprise: 'Enterprise' };
-const DEPLOYMENT_LABEL: Record<string, string> = { hosted: 'Hosted (by us)', client_server: 'Client server' };
+const DEPLOYMENT_LABEL: Record<string, string> = {
+  hosted: 'Hosted (by us)',
+  client_server: 'Client server',
+};
 
 interface ActiveInstallation {
   id: string;
@@ -41,7 +45,9 @@ export default function SettingsPage() {
   // roles that could ever activate one are worth checking for — same gate
   // InstallationController itself enforces, so this never fires a request
   // that would just 403.
-  const [installation, setInstallation] = useState<ActiveInstallation | null | undefined>(undefined);
+  const [installation, setInstallation] = useState<ActiveInstallation | null | undefined>(
+    undefined,
+  );
   const canManageInstallation = !!user && MANAGE_ROLES.has(user.role);
 
   useEffect(() => {
@@ -80,25 +86,47 @@ export default function SettingsPage() {
           </p>
           <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
             <div>
-              <div className="muted" style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Organisation</div>
+              <div
+                className="muted"
+                style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}
+              >
+                Organisation
+              </div>
               <div>{user.organisationName}</div>
             </div>
             <div>
-              <div className="muted" style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Plan</div>
+              <div
+                className="muted"
+                style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}
+              >
+                Plan
+              </div>
               <div>
                 <span className="badge info">{plan ? (PLAN_LABEL[plan] ?? plan) : '—'}</span>
               </div>
             </div>
             <div>
-              <div className="muted" style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Deployment</div>
+              <div
+                className="muted"
+                style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}
+              >
+                Deployment
+              </div>
               <div>
-                <span className="badge neutral">{deploymentType ? (DEPLOYMENT_LABEL[deploymentType] ?? deploymentType) : '—'}</span>
+                <span className="badge neutral">
+                  {deploymentType ? (DEPLOYMENT_LABEL[deploymentType] ?? deploymentType) : '—'}
+                </span>
               </div>
             </div>
           </div>
           {capabilities && (
             <div style={{ marginTop: 12 }}>
-              <div className="muted" style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Capabilities</div>
+              <div
+                className="muted"
+                style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}
+              >
+                Capabilities
+              </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
                 {Object.entries(capabilities.features)
                   .filter(([, enabled]) => enabled)
@@ -116,12 +144,19 @@ export default function SettingsPage() {
       {canManageInstallation && installation && (
         <div className="panel" style={{ marginTop: 16 }}>
           <h2 style={{ marginTop: 0 }}>
-            Installation &amp; licensing <span className="badge success" style={{ marginLeft: 8, verticalAlign: 'middle' }}>● Active</span>
+            Installation &amp; licensing{' '}
+            <span className="badge success" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
+              ● Active
+            </span>
           </h2>
           <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
             This deployment is activated — version {installation.version}, registered{' '}
-            {new Date(installation.registeredAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}.
-            No license key is needed again unless you&apos;re switching to a different one.
+            {new Date(installation.registeredAt).toLocaleDateString(undefined, {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })}
+            . No license key is needed again unless you&apos;re switching to a different one.
           </p>
           <button type="button" onClick={() => setInstallation(null)}>
             Activate a different license key
@@ -166,8 +201,9 @@ export default function SettingsPage() {
         <div className="panel" style={{ marginTop: 16 }}>
           <h2 style={{ marginTop: 0 }}>Gateway &amp; storage administration</h2>
           <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
-            Connect or revoke the DPDP Gateway, add a data source by hand, and configure where collected data is
-            written. Ordinary use needs none of this — connected folders appear under Sources &amp; Storage on their own.
+            Connect or revoke the DPDP Gateway, add a data source by hand, and configure where
+            collected data is written. Ordinary use needs none of this — connected folders appear
+            under Sources &amp; Storage on their own.
           </p>
           <Link href="/storage">Gateway &amp; storage administration</Link>
         </div>

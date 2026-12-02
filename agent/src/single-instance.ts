@@ -132,5 +132,7 @@ export function acquireSingleInstanceLock(stateDir: string): SingleInstanceLock 
     };
   }
 
-  throw new Error(`Could not acquire the Gateway single-instance lock at ${file} after ${MAX_ATTEMPTS} attempts.`);
+  throw new Error(
+    `Could not acquire the Gateway single-instance lock at ${file} after ${MAX_ATTEMPTS} attempts.`,
+  );
 }

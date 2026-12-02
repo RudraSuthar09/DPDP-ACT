@@ -9,7 +9,11 @@ import {
   ensureSpace,
   labelValue,
 } from '../../pdf/pdfkit-layout';
-import type { GrievanceMilestones, IdentityVerificationSummary, RequestDetail } from './grievance-milestones';
+import type {
+  GrievanceMilestones,
+  IdentityVerificationSummary,
+  RequestDetail,
+} from './grievance-milestones';
 
 /**
  * FR-GRV-06 — the resolution export, rendered as PDF.
@@ -98,7 +102,10 @@ function drawTimeline(doc: PDFKit.PDFDocument, m: GrievanceMilestones) {
 
 function complianceLine(m: GrievanceMilestones): { text: string; color: string } {
   if (m.withinSla === null) {
-    return { text: 'SLA compliance: not applicable — no SLA deadline was recorded for this ticket.', color: '#666' };
+    return {
+      text: 'SLA compliance: not applicable — no SLA deadline was recorded for this ticket.',
+      color: '#666',
+    };
   }
   if (!m.closedAt || !m.slaDueAt) {
     return { text: 'SLA compliance: not applicable.', color: '#666' };
@@ -132,11 +139,19 @@ function drawResolutionText(doc: PDFKit.PDFDocument, resolution: string | null) 
 
 function drawIdentityVerification(doc: PDFKit.PDFDocument, iv: IdentityVerificationSummary) {
   ensureSpace(doc, 100);
-  doc.fontSize(12).fillColor('#111').font('Helvetica-Bold').text('Identity verification (FR-GRV-04)');
+  doc
+    .fontSize(12)
+    .fillColor('#111')
+    .font('Helvetica-Bold')
+    .text('Identity verification (FR-GRV-04)');
   doc.moveDown(0.2);
 
   if (!iv.outcome) {
-    doc.fontSize(9.5).fillColor('#999').font('Helvetica-Oblique').text('No completed identity verification is on record.');
+    doc
+      .fontSize(9.5)
+      .fillColor('#999')
+      .font('Helvetica-Oblique')
+      .text('No completed identity verification is on record.');
   } else {
     labelValue(doc, 'Outcome', iv.outcome);
     labelValue(doc, 'Recorded reason', iv.reason ?? '(none recorded)');
@@ -153,13 +168,25 @@ function drawCorrespondence(doc: PDFKit.PDFDocument, detail: RequestDetail) {
   doc.moveDown(0.2);
 
   if (detail.correspondence.length === 0) {
-    doc.fontSize(9.5).fillColor('#999').font('Helvetica-Oblique').text('No correspondence recorded.');
+    doc
+      .fontSize(9.5)
+      .fillColor('#999')
+      .font('Helvetica-Oblique')
+      .text('No correspondence recorded.');
   }
   for (const entry of detail.correspondence) {
     ensureSpace(doc, 50);
     const who = correspondenceLabel(entry);
-    doc.fontSize(8.5).fillColor('#888').font('Helvetica-Bold').text(`${who} — ${formatTimestamp(entry.createdAt)}`);
-    doc.fontSize(9.5).fillColor('#222').font('Helvetica').text(entry.body, { width: CONTENT_WIDTH });
+    doc
+      .fontSize(8.5)
+      .fillColor('#888')
+      .font('Helvetica-Bold')
+      .text(`${who} — ${formatTimestamp(entry.createdAt)}`);
+    doc
+      .fontSize(9.5)
+      .fillColor('#222')
+      .font('Helvetica')
+      .text(entry.body, { width: CONTENT_WIDTH });
     doc.moveDown(0.3);
   }
   doc.moveDown(0.2);
@@ -176,11 +203,19 @@ function correspondenceLabel(entry: RequestDetail['correspondence'][number]): st
 
 function drawEscalations(doc: PDFKit.PDFDocument, detail: RequestDetail) {
   ensureSpace(doc, 60);
-  doc.fontSize(12).fillColor('#111').font('Helvetica-Bold').text('Escalation ladder — rungs reached');
+  doc
+    .fontSize(12)
+    .fillColor('#111')
+    .font('Helvetica-Bold')
+    .text('Escalation ladder — rungs reached');
   doc.moveDown(0.2);
 
   if (detail.escalations.length === 0) {
-    doc.fontSize(9.5).fillColor('#999').font('Helvetica-Oblique').text('No escalation was triggered.');
+    doc
+      .fontSize(9.5)
+      .fillColor('#999')
+      .font('Helvetica-Oblique')
+      .text('No escalation was triggered.');
     return;
   }
   for (const e of detail.escalations) {

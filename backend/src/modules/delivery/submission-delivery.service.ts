@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { VaultSubmissionRecord } from '@dpdp/shared';
-import { SubmissionDeliveryRepository, type SubmissionDeliveryRow, type SubmissionDeliveryStatus } from './submission-delivery.repository';
+import {
+  SubmissionDeliveryRepository,
+  type SubmissionDeliveryRow,
+  type SubmissionDeliveryStatus,
+} from './submission-delivery.repository';
 import { SubmissionDeliveryCipher } from './submission-delivery-crypto';
 import type { DeliveryClaimInput } from './submission-delivery.dto';
 
@@ -39,15 +43,28 @@ export class SubmissionDeliveryService {
    * Never throws: the consent is already recorded, and a staging failure is
    * logged rather than failing the submission.
    */
-  async stageVaultRecord(submissionId: string, formId: string, record: VaultSubmissionRecord): Promise<boolean> {
+  async stageVaultRecord(
+    submissionId: string,
+    formId: string,
+    record: VaultSubmissionRecord,
+  ): Promise<boolean> {
     try {
       const plaintext = Buffer.from(JSON.stringify(record), 'utf8');
       const { ciphertext, iv, authTag } = this.cipher.encrypt(plaintext, vaultAad(submissionId));
-      await this.repo.create({ submissionId, formId, ciphertext, iv, authTag, payloadFormat: 'vault' });
+      await this.repo.create({
+        submissionId,
+        formId,
+        ciphertext,
+        iv,
+        authTag,
+        payloadFormat: 'vault',
+      });
       this.logger.log(`Submission staged for the vault (submission=${submissionId}).`);
       return true;
     } catch (err) {
-      this.logger.error(`Could not stage a submission for the vault (submission=${submissionId}): ${err instanceof Error ? err.name : 'error'}`);
+      this.logger.error(
+        `Could not stage a submission for the vault (submission=${submissionId}): ${err instanceof Error ? err.name : 'error'}`,
+      );
       return false;
     }
   }
@@ -55,12 +72,21 @@ export class SubmissionDeliveryService {
   /** Hands a claimed vault row to the device: the decrypted record, nothing else. */
   private async prepareVaultRecord(claimed: SubmissionDeliveryRow): Promise<ClaimResult> {
     try {
-      if (!claimed.payload_ciphertext || !claimed.payload_iv || !claimed.payload_auth_tag) throw new Error('This delivery has no staged payload.');
-      const plaintext = this.cipher.decrypt(claimed.payload_ciphertext, claimed.payload_iv, claimed.payload_auth_tag, vaultAad(claimed.submission_id));
+      if (!claimed.payload_ciphertext || !claimed.payload_iv || !claimed.payload_auth_tag)
+        throw new Error('This delivery has no staged payload.');
+      const plaintext = this.cipher.decrypt(
+        claimed.payload_ciphertext,
+        claimed.payload_iv,
+        claimed.payload_auth_tag,
+        vaultAad(claimed.submission_id),
+      );
       const record = JSON.parse(plaintext.toString('utf8')) as VaultSubmissionRecord;
       return { ready: true, target: 'vault', deliveryId: claimed.id, record };
     } catch (err) {
-      await this.repo.markFailed(claimed.id, err instanceof Error ? err.message : 'Could not prepare this delivery.');
+      await this.repo.markFailed(
+        claimed.id,
+        err instanceof Error ? err.message : 'Could not prepare this delivery.',
+      );
       throw err;
     }
   }
@@ -70,21 +96,40 @@ export class SubmissionDeliveryService {
    *  no payload, no error text. A submission with no rows is absent. */
   async latestStatuses(
     submissionIds: string[],
-  ): Promise<Map<string, Array<{ target: string | null; status: SubmissionDeliveryStatus; attemptCount: number }>>> {
+  ): Promise<
+    Map<
+      string,
+      Array<{ target: string | null; status: SubmissionDeliveryStatus; attemptCount: number }>
+    >
+  > {
     const rows = await this.repo.latestStatusForSubmissions(submissionIds);
-    const out = new Map<string, Array<{ target: string | null; status: SubmissionDeliveryStatus; attemptCount: number }>>();
+    const out = new Map<
+      string,
+      Array<{ target: string | null; status: SubmissionDeliveryStatus; attemptCount: number }>
+    >();
     for (const r of rows) {
       const list = out.get(r.submission_id) ?? [];
-      list.push({ target: r.target_storage_root_id, status: r.status, attemptCount: r.attempt_count });
+      list.push({
+        target: r.target_storage_root_id,
+        status: r.status,
+        attemptCount: r.attempt_count,
+      });
       out.set(r.submission_id, list);
     }
     return out;
   }
 
   /** Claimable metadata only — no payload. */
-  async listPending(): Promise<Array<{ id: string; formId: string; createdAt: string; attemptCount: number }>> {
+  async listPending(): Promise<
+    Array<{ id: string; formId: string; createdAt: string; attemptCount: number }>
+  > {
     const rows = await this.repo.listClaimable(50);
-    return rows.map((r) => ({ id: r.id, formId: r.form_id, createdAt: r.created_at.toISOString(), attemptCount: r.attempt_count }));
+    return rows.map((r) => ({
+      id: r.id,
+      formId: r.form_id,
+      createdAt: r.created_at.toISOString(),
+      attemptCount: r.attempt_count,
+    }));
   }
 
   /**
@@ -116,7 +161,10 @@ export class SubmissionDeliveryService {
     const claimed = await this.repo.findClaimedByDevice(deliveryId, deviceId);
     if (!claimed) return false;
     const updated = await this.repo.markFailed(deliveryId, error);
-    if (updated) this.logger.warn(`Submission delivery failed (delivery=${deliveryId} status=${updated.status}): ${error}`);
+    if (updated)
+      this.logger.warn(
+        `Submission delivery failed (delivery=${deliveryId} status=${updated.status}): ${error}`,
+      );
     return !!updated;
   }
 }
@@ -146,7 +194,8 @@ export function enterpriseCopyFilename(input: {
   extension?: string | null;
 }): string {
   const base = `${sanitizeLabel(input.label).slice(0, 60)} - ${input.submissionId} - ${input.fieldId}`;
-  if (input.extension && /^\.[a-z0-9]{1,10}$/.test(input.extension)) return `${base}${input.extension}`;
+  if (input.extension && /^\.[a-z0-9]{1,10}$/.test(input.extension))
+    return `${base}${input.extension}`;
   if (input.originalFilename === null) return `${base}.txt`;
   const dot = input.originalFilename.lastIndexOf('.');
   const ext = dot > 0 ? input.originalFilename.slice(dot).toLowerCase() : '';

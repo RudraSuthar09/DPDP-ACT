@@ -36,7 +36,9 @@ export default function RetentionPage() {
   const params = useSearchParams();
   const initial = (params.get('filter') as Filter) || 'approaching';
 
-  const [filter, setFilter] = useState<Filter>(['approaching', 'past', 'all'].includes(initial) ? initial : 'approaching');
+  const [filter, setFilter] = useState<Filter>(
+    ['approaching', 'past', 'all'].includes(initial) ? initial : 'approaching',
+  );
   const [records, setRecords] = useState<RetentionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +48,9 @@ export default function RetentionPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch<{ records: RetentionRecord[] }>(`/consent/retention?filter=${filter}`);
+      const res = await apiFetch<{ records: RetentionRecord[] }>(
+        `/consent/retention?filter=${filter}`,
+      );
       setRecords(res.records);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load retention records.');
@@ -73,7 +77,10 @@ export default function RetentionPage() {
     setBusyId(rec.id);
     setError(null);
     try {
-      await apiFetch(`/consent/retention/${rec.id}/review`, { method: 'POST', body: { note: note.trim() || undefined } });
+      await apiFetch(`/consent/retention/${rec.id}/review`, {
+        method: 'POST',
+        body: { note: note.trim() || undefined },
+      });
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not mark this reviewed.');
@@ -98,7 +105,12 @@ export default function RetentionPage() {
 
       <div className="toolbar" style={{ gap: 6 }}>
         {(['approaching', 'past', 'all'] as Filter[]).map((f) => (
-          <button key={f} type="button" className={filter === f ? 'primary' : ''} onClick={() => setFilter(f)}>
+          <button
+            key={f}
+            type="button"
+            className={filter === f ? 'primary' : ''}
+            onClick={() => setFilter(f)}
+          >
             {f === 'approaching' ? 'Approaching' : f === 'past' ? 'Past' : 'All'}
           </button>
         ))}
@@ -124,7 +136,9 @@ export default function RetentionPage() {
             <tbody>
               {records.map((r) => (
                 <tr key={r.id}>
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>{r.subjectRef.slice(0, 16)}…</td>
+                  <td className="mono" style={{ fontSize: '0.75rem' }}>
+                    {r.subjectRef.slice(0, 16)}…
+                  </td>
                   <td>{r.dataElement ?? '—'}</td>
                   <td className="muted">{r.inventoryPurposeName ?? '—'}</td>
                   <td className="muted">{r.basis.replace(/_/g, ' ')}</td>
@@ -135,12 +149,18 @@ export default function RetentionPage() {
                     </span>
                   </td>
                   <td>
-                    <span className={`badge ${r.status === 'reviewed' ? 'success' : 'neutral'}`}>{r.status}</span>
+                    <span className={`badge ${r.status === 'reviewed' ? 'success' : 'neutral'}`}>
+                      {r.status}
+                    </span>
                   </td>
                   {canManage && (
                     <td>
                       {r.status === 'active' && (
-                        <button type="button" disabled={busyId === r.id} onClick={() => void onReview(r)}>
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => void onReview(r)}
+                        >
                           Mark reviewed
                         </button>
                       )}
@@ -150,7 +170,11 @@ export default function RetentionPage() {
               ))}
               {records.length === 0 && (
                 <tr>
-                  <td colSpan={canManage ? 8 : 7} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                  <td
+                    colSpan={canManage ? 8 : 7}
+                    className="muted"
+                    style={{ textAlign: 'center', padding: 24 }}
+                  >
                     Nothing {filter === 'all' ? 'tracked' : filter} right now.
                   </td>
                 </tr>

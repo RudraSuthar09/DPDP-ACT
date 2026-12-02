@@ -68,7 +68,8 @@ export function resolveDirWithinRoots(candidate: string, allowedRoots: readonly 
     throw new PathSecurityError('FILE_NOT_FOUND');
   }
   const roots = allowedRoots.map(canonicalRoot);
-  if (!roots.some((root) => real === root || real.startsWith(root + sep))) throw new PathSecurityError('PATH_NOT_ALLOWED');
+  if (!roots.some((root) => real === root || real.startsWith(root + sep)))
+    throw new PathSecurityError('PATH_NOT_ALLOWED');
   let isDir = false;
   try {
     isDir = statSync(real).isDirectory();

@@ -11,7 +11,10 @@ const ok = (name, fn) => {
 
 ok('default vault root is C:\\DPDP_Vault and is valid', () => {
   assert.equal(DEFAULT_VAULT_ROOT, 'C:\\DPDP_Vault');
-  assert.deepEqual(validateVaultRoot(DEFAULT_VAULT_ROOT), { ok: true, vaultRoot: 'C:\\DPDP_Vault' });
+  assert.deepEqual(validateVaultRoot(DEFAULT_VAULT_ROOT), {
+    ok: true,
+    vaultRoot: 'C:\\DPDP_Vault',
+  });
 });
 
 ok('accepts drive and UNC folders, trims a trailing separator', () => {
@@ -20,16 +23,27 @@ ok('accepts drive and UNC folders, trims a trailing separator', () => {
 });
 
 ok('refuses relative paths, empty input and a drive root', () => {
-  for (const bad of ['', 'vault', '..\\x', 'D:', 'D:\\', null]) assert.equal(validateVaultRoot(bad).ok, false, String(bad));
+  for (const bad of ['', 'vault', '..\\x', 'D:', 'D:\\', null])
+    assert.equal(validateVaultRoot(bad).ok, false, String(bad));
 });
 
 ok('register export args: only xlsx/csv/pdf', () => {
-  assert.deepEqual(buildExportArgs({ kind: 'register', format: 'pdf' }).args, ['export', 'register', '--format', 'pdf']);
+  assert.deepEqual(buildExportArgs({ kind: 'register', format: 'pdf' }).args, [
+    'export',
+    'register',
+    '--format',
+    'pdf',
+  ]);
   assert.equal(buildExportArgs({ kind: 'register', format: 'exe' }).ok, false);
 });
 
 ok('person export args: fixed flags only, no option injection', () => {
-  assert.deepEqual(buildExportArgs({ kind: 'person', by: 'ref', value: ' CR-7K3M9QXA ' }).args, ['export', 'person', '--ref', 'CR-7K3M9QXA']);
+  assert.deepEqual(buildExportArgs({ kind: 'person', by: 'ref', value: ' CR-7K3M9QXA ' }).args, [
+    'export',
+    'person',
+    '--ref',
+    'CR-7K3M9QXA',
+  ]);
   assert.equal(buildExportArgs({ kind: 'person', by: 'subject', value: 'x' }).ok, false);
   assert.equal(buildExportArgs({ kind: 'person', by: 'ref', value: '--format' }).ok, false);
   assert.equal(buildExportArgs({ kind: 'other' }).ok, false);

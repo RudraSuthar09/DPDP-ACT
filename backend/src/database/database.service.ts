@@ -94,7 +94,9 @@ export class TenantDatabaseService implements OnModuleDestroy {
     // here lets the pool drop the dead client and hand out a fresh one on the
     // next checkout instead of taking the whole app with it.
     this.pool.on('error', (err) => {
-      this.logger.error(`Idle database connection error (pool recovers automatically): ${err.message}`);
+      this.logger.error(
+        `Idle database connection error (pool recovers automatically): ${err.message}`,
+      );
     });
     this.logger.log('Tenant database pool initialised (role: dpdp_app, RLS enforced)');
   }
