@@ -351,15 +351,15 @@ export default function GatewayBrowserPage() {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h1 style={{ margin: 0 }}>Gateway browser</h1>
-        <span className="badge warning">Enterprise Gateway</span>
+        <span className="badge warning">DPDP Gateway</span>
         <Link href="/data-sources" className="nav-item" style={{ marginLeft: 'auto' }}>
           ← Back to sources
         </Link>
       </div>
       <p className="muted">
-        Reads this source <strong>through your Enterprise Gateway</strong> — files or database
-        tables, the data never passes through DPDP Shield&apos;s servers. Click Connect: DPDP pairs
-        this browser with your Gateway automatically. Sensitive columns are masked by default.
+        Reads this source <strong>through your DPDP Gateway</strong> — files or database tables, the
+        data never passes through DPDP Shield&apos;s servers. Click Connect: DPDP pairs this browser
+        with your Gateway automatically. Sensitive columns are masked by default.
       </p>
       {source && (
         <p className="muted" style={{ fontSize: '0.85rem' }}>

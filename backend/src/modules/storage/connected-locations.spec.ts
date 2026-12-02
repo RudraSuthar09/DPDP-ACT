@@ -152,7 +152,7 @@ describe('the unified Sources list reports type and current availability', () =>
     expect(out.map((l) => `${l.name}=${l.detail}`).sort()).toEqual(
       [
         'CRM=PostgreSQL database',
-        'Consent copies=Enterprise folder',
+        'Consent copies=Gateway folder',
         'Finance share=Network folder',
         'Server share=Server folder',
       ].sort(),

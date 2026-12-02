@@ -17,7 +17,16 @@
 // 'C:\...' relative. On Windows this is the same object as `path`.
 const path = require('node:path').win32;
 
-const ACTIONS = Object.freeze(['pair', 'add-source', 'authorize-folder', 'remove', 'restart']);
+// Must match elevated-helper.ps1's ValidateSet. 'set-vault' = choose the
+// Compliance vault folder (Gateway Setup -> Compliance vault).
+const ACTIONS = Object.freeze([
+  'pair',
+  'add-source',
+  'authorize-folder',
+  'remove',
+  'restart',
+  'set-vault',
+]);
 const REQUEST_FILE_PATTERN = /^dpdp-gw-request-[0-9a-f]{32}\.json$/;
 
 /** Windows' ERROR_CANCELLED: the user declined the UAC prompt. */

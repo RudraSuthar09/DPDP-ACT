@@ -34,7 +34,8 @@ function rejectSecretFields(obj: Record<string, unknown>): void {
 
 export interface RegisterInstallationInput {
   licenseKey: string;
-  plan: Plan;
+  /** Optional: the licence key decides it when omitted (one unified flow). */
+  plan: Plan | null;
   deploymentType: DeploymentType;
   version: string;
   environmentMetadata: Record<string, unknown>;
@@ -49,8 +50,8 @@ export function parseRegisterInstallation(body: unknown): RegisterInstallationIn
     throw new BadRequestException('licenseKey is required.');
   }
 
-  const plan = obj['plan'];
-  if (typeof plan !== 'string' || !(PLANS as readonly string[]).includes(plan)) {
+  const plan = obj['plan'] ?? null;
+  if (plan !== null && (typeof plan !== 'string' || !(PLANS as readonly string[]).includes(plan))) {
     throw new BadRequestException(`plan must be one of: ${PLANS.join(', ')}.`);
   }
   const deploymentType = obj['deploymentType'];
@@ -81,7 +82,7 @@ export function parseRegisterInstallation(body: unknown): RegisterInstallationIn
 
   return {
     licenseKey: licenseKey.trim(),
-    plan: plan as Plan,
+    plan: plan as Plan | null,
     deploymentType: deploymentType as DeploymentType,
     version: version.trim(),
     environmentMetadata: (environmentMetadataRaw as Record<string, unknown> | undefined) ?? {},

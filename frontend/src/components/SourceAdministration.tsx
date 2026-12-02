@@ -247,8 +247,8 @@ function EnterpriseGatewayPanel({
     if (!device) return;
     if (
       !(await confirm({
-        title: 'Revoke Enterprise Gateway',
-        message: `Revoke this Enterprise Gateway ("${device.displayName}")? You will need to enrol a new one to reconnect.`,
+        title: 'Revoke DPDP Gateway',
+        message: `Revoke this DPDP Gateway ("${device.displayName}")? You will need to enrol a new one to reconnect.`,
         confirmLabel: 'Revoke',
         danger: true,
       }))
@@ -274,7 +274,7 @@ function EnterpriseGatewayPanel({
   return (
     <div className="panel" style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0 }}>Enterprise Gateway</h2>
+        <h2 style={{ margin: 0 }}>DPDP Gateway</h2>
         <span className={`badge ${STATE_BADGE[state]}`}>{STATE_LABEL[state]}</span>
         {probing && (
           <span className="muted" style={{ fontSize: '0.8rem' }}>
@@ -301,9 +301,9 @@ function EnterpriseGatewayPanel({
       {!device && !loadError && (
         <div style={{ marginTop: 10 }}>
           <p className="muted" style={{ fontSize: '0.85rem' }}>
-            Connect a local/Enterprise Gateway once — it stays connected across logins, refreshes,
-            and sessions. Your customer files/databases never leave your environment; only Gateway
-            configuration (not your data) is stored here.
+            Connect the DPDP Gateway on your PC or server once — it stays connected across logins,
+            refreshes, and sessions. Your customer files/databases never leave your environment;
+            only Gateway configuration (not your data) is stored here.
           </p>
           <p className="muted" style={{ fontSize: '0.8rem' }}>
             <strong>Already installed a Gateway on a computer?</strong> It may still hold a pairing
@@ -322,7 +322,7 @@ function EnterpriseGatewayPanel({
                   onClick={() => void onGenerateCode()}
                   disabled={busy}
                 >
-                  {busy ? 'Working…' : 'Connect Enterprise Gateway'}
+                  {busy ? 'Working…' : 'Connect DPDP Gateway'}
                 </button>
               ) : (
                 <div className="panel" style={{ marginTop: 8 }}>

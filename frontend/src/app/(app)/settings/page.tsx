@@ -22,7 +22,6 @@ const TOUR_STATUS_TEXT: Record<string, string> = {
     "You skipped the tour, so it won't open on its own again. It's still here if you want it.",
 };
 
-const PLAN_LABEL: Record<string, string> = { saas: 'SaaS', enterprise: 'Enterprise' };
 const DEPLOYMENT_LABEL: Record<string, string> = {
   hosted: 'Hosted (by us)',
   client_server: 'Client server',
@@ -70,7 +69,6 @@ export default function SettingsPage() {
   // Live once /capabilities resolves; falls back to the user profile's own
   // plan/deploymentType (same values, org-level default) while loading so
   // this panel never flashes empty — see lib/capabilities.ts.
-  const plan = capabilities?.plan ?? user?.plan;
   const deploymentType = capabilities?.deploymentType ?? user?.deploymentType;
 
   return (
@@ -93,17 +91,6 @@ export default function SettingsPage() {
                 Organisation
               </div>
               <div>{user.organisationName}</div>
-            </div>
-            <div>
-              <div
-                className="muted"
-                style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}
-              >
-                Plan
-              </div>
-              <div>
-                <span className="badge info">{plan ? (PLAN_LABEL[plan] ?? plan) : '—'}</span>
-              </div>
             </div>
             <div>
               <div

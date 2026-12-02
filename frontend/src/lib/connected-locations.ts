@@ -115,7 +115,7 @@ export function connectedLocations(
       via: r.provider,
       detail:
         r.provider === 'gateway'
-          ? 'Enterprise folder'
+          ? 'Gateway folder'
           : r.provider === 'server'
             ? 'Server folder'
             : 'Local folder',

@@ -26,9 +26,9 @@ import type {
 import {
   CONSENT_REF_RE,
   EVENTS_FILE,
-  PURPOSE_KEY_RE,
   ensureVaultLayout,
   listReceipts,
+  recordFolderSegments,
   vaultPath,
 } from './vault-store';
 
@@ -91,15 +91,10 @@ export async function applyVaultTask(
   for (const receipt of receipts) {
     if (!CONSENT_REF_RE.test(receipt.consentRefId)) continue;
     for (const p of receipt.purposes) {
-      if (!p.recordFolder || !PURPOSE_KEY_RE.test(p.purposeKey)) continue;
       if (task.kind === 'WITHDRAWAL' && p.purposeId !== task.purposeId) continue;
-      const recordPath = vaultPath(
-        root,
-        '03_purpose_records',
-        p.purposeKey,
-        receipt.consentRefId,
-        'record.json',
-      );
+      const folder = recordFolderSegments(p, receipt.consentRefId);
+      if (!folder) continue;
+      const recordPath = vaultPath(root, ...folder, 'record.json');
       let record: PurposeRecordFile;
       try {
         record = JSON.parse(await readFile(recordPath, 'utf8')) as PurposeRecordFile;
@@ -134,16 +129,7 @@ export async function applyVaultTask(
       if (record.status !== 'ERASED') {
         for (const file of record.files ?? []) {
           try {
-            await rm(
-              vaultPath(
-                root,
-                '03_purpose_records',
-                p.purposeKey,
-                receipt.consentRefId,
-                String(file.storedFilename),
-              ),
-              { force: true },
-            );
+            await rm(vaultPath(root, ...folder, String(file.storedFilename)), { force: true });
             filesRemoved += 1;
           } catch (err) {
             if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;

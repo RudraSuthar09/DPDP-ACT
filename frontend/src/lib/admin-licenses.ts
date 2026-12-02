@@ -80,7 +80,6 @@ export const BUCKET_BADGE: Record<LicenseBucket, string> = {
   revoked: 'badge denied',
 };
 
-export const PLAN_LABEL: Record<string, string> = { saas: 'SaaS', enterprise: 'Enterprise' };
 export const DEPLOYMENT_LABEL: Record<string, string> = {
   hosted: 'Hosted',
   client_server: 'Client server',

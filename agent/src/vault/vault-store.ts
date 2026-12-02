@@ -106,6 +106,74 @@ export interface VaultWriteResult {
   eventsAppended: number;
 }
 
+// --- human-readable record folders -------------------------------------------
+//
+// A purpose record folder is `<Customer_Name>__<consentRefId>` so an owner can
+// spot whose records these are in File Explorer; `<consentRefId>` alone when no
+// name was collected. The consent reference stays the unique key: receipts are
+// still `receipts/<consentRefId>.json`, and every reader follows the folder
+// recorded in the receipt (older records have plain `<consentRefId>` folders).
+
+const NAME_LABEL_RE = /\bname\b/i;
+const NOT_A_PERSON_NAME_RE =
+  /\b(company|business|firm|hotel|father|mother|spouse|nominee|file|user)\b/i;
+
+/** The customer's name, from the form's first text field labelled as a name
+ *  ("Full name", "Guest name", "Client name"...). Stays in the local vault. */
+export function customerNameOf(record: VaultSubmissionRecord): string | null {
+  for (const p of record.purposes) {
+    for (const f of p.fields) {
+      if (
+        typeof f.textValue === 'string' &&
+        f.textValue.trim() &&
+        NAME_LABEL_RE.test(f.label) &&
+        !NOT_A_PERSON_NAME_RE.test(f.label)
+      ) {
+        return f.textValue.trim();
+      }
+    }
+  }
+  return null;
+}
+
+/** `<Sanitized_Name>__<consentRefId>`, or `<consentRefId>` without a name.
+ *  Windows-unsafe characters, control characters, spaces and dots become `_`;
+ *  at most 40 characters of name. Deterministic, so a retry hits the same folder. */
+export function personFolderName(name: string | null, consentRefId: string): string {
+  const cleaned = Array.from((name ?? '').normalize('NFKC'), (ch) =>
+    ch.charCodeAt(0) <= 0x1f || /[<>:"/\\|?*.\s]/.test(ch) ? '_' : ch,
+  )
+    .join('')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+    .replace(/_+$/g, '');
+  return cleaned ? `${cleaned}__${consentRefId}` : consentRefId;
+}
+
+const RECORD_FOLDER_RE = /^03_purpose_records\/([a-z0-9][a-z0-9_]{1,39})\/([^/\\]+)$/;
+
+/** Path segments of a purpose record folder, from the receipt. Only a folder
+ *  under 03_purpose_records/<purposeKey>/ ending in this consent reference is
+ *  accepted; anything else falls back to the original `<consentRefId>` layout. */
+export function recordFolderSegments(
+  purpose: { purposeKey: string; recordFolder: string | null },
+  consentRefId: string,
+): string[] | null {
+  if (!purpose.recordFolder || !CONSENT_REF_RE.test(consentRefId)) return null;
+  const m = RECORD_FOLDER_RE.exec(purpose.recordFolder);
+  if (
+    m &&
+    m[1] === purpose.purposeKey &&
+    (m[2] === consentRefId || m[2]!.endsWith(`__${consentRefId}`))
+  ) {
+    return ['03_purpose_records', m[1], m[2]!];
+  }
+  return PURPOSE_KEY_RE.test(purpose.purposeKey)
+    ? ['03_purpose_records', purpose.purposeKey, consentRefId]
+    : null;
+}
+
 export function validateRecord(record: VaultSubmissionRecord): void {
   if (record?.format !== 'dpdp-vault-submission' || record.version !== 1)
     throw new Error('VAULT_RECORD_FORMAT');
@@ -128,6 +196,7 @@ export async function writeVaultSubmission(
   validateRecord(record);
   await ensureVaultLayout(root);
   const writtenAt = now.toISOString();
+  const customerName = customerNameOf(record);
   const receiptPath = vaultPath(
     root,
     '01_consent_records',
@@ -191,7 +260,11 @@ export async function writeVaultSubmission(
     const statutory = p.legalBasis === 'STATUTORY_OR_SERVICE';
     const retentionUntil =
       statutory && p.retentionMonths ? addMonths(record.submittedAt, p.retentionMonths) : null;
-    const rel = ['03_purpose_records', p.purposeKey, record.consentRefId];
+    const rel = [
+      '03_purpose_records',
+      p.purposeKey,
+      personFolderName(customerName, record.consentRefId),
+    ];
     const dir = vaultPath(root, ...rel);
     await mkdir(dir, { recursive: true });
 
@@ -304,6 +377,7 @@ export async function writeVaultSubmission(
       {
         consentRefId: record.consentRefId,
         subjectKey: record.subjectKey,
+        customerName,
         contact: record.contact,
         localReference: record.localReference,
         captureChannel: record.captureChannel,
@@ -334,6 +408,8 @@ export async function writeVaultSubmission(
 export interface VaultReceipt {
   consentRefId: string;
   subjectKey: string;
+  /** Local only; null when the form collected no name (and on older receipts). */
+  customerName?: string | null;
   contact: string | null;
   localReference: string | null;
   captureChannel: string;
@@ -387,16 +463,14 @@ export interface VaultPurposeRecord {
 
 export async function readPurposeRecord(
   root: string,
-  purposeKey: string,
+  purpose: { purposeKey: string; recordFolder: string | null },
   consentRefId: string,
 ): Promise<VaultPurposeRecord | null> {
-  if (!PURPOSE_KEY_RE.test(purposeKey) || !CONSENT_REF_RE.test(consentRefId)) return null;
+  const segments = recordFolderSegments(purpose, consentRefId);
+  if (!segments) return null;
   try {
     return JSON.parse(
-      await readFile(
-        vaultPath(root, '03_purpose_records', purposeKey, consentRefId, 'record.json'),
-        'utf8',
-      ),
+      await readFile(vaultPath(root, ...segments, 'record.json'), 'utf8'),
     ) as VaultPurposeRecord;
   } catch {
     return null;

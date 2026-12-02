@@ -287,6 +287,11 @@ document.getElementById('btn-complete-status').addEventListener('click', () => {
   startStatusPolling();
 });
 
+document.getElementById('btn-complete-vault').addEventListener('click', async () => {
+  startStatusPolling();
+  await openVaultScreen();
+});
+
 // --- Status screen -----------------------------------------------------------
 
 const HEARTBEAT_LABEL = {
@@ -641,12 +646,14 @@ async function refreshVault() {
   if (!input.value) input.value = v.vaultRoot || v.defaultRoot;
 }
 
-document.getElementById('btn-status-vault').addEventListener('click', async () => {
+async function openVaultScreen() {
   setError('vault-error', null);
   setNotice('vault-notice', null);
   showScreen('vault');
   await refreshVault();
-});
+}
+
+document.getElementById('btn-status-vault').addEventListener('click', openVaultScreen);
 
 document.getElementById('btn-vault-back').addEventListener('click', () => showScreen('status'));
 

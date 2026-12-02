@@ -23,7 +23,6 @@ interface ActivationResult {
 
 function ActivationForm({ onActivated }: { onActivated: (result: ActivationResult) => void }) {
   const [licenseKey, setLicenseKey] = useState('');
-  const [plan, setPlan] = useState<'saas' | 'enterprise'>('saas');
   const [deploymentType, setDeploymentType] = useState<'hosted' | 'client_server'>('hosted');
   const [version, setVersion] = useState('1.0.0');
   const [submitting, setSubmitting] = useState(false);
@@ -36,7 +35,7 @@ function ActivationForm({ onActivated }: { onActivated: (result: ActivationResul
     try {
       const data = await apiFetch<ActivationResult>('/installations', {
         method: 'POST',
-        body: { licenseKey, plan, deploymentType, version },
+        body: { licenseKey, deploymentType, version },
       });
       onActivated(data);
     } catch (err) {
@@ -62,13 +61,6 @@ function ActivationForm({ onActivated }: { onActivated: (result: ActivationResul
             required
             data-testid="activation-license-key"
           />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
-          Plan
-          <select value={plan} onChange={(e) => setPlan(e.target.value as 'saas' | 'enterprise')}>
-            <option value="saas">SaaS</option>
-            <option value="enterprise">Enterprise</option>
-          </select>
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           Deployment type
@@ -119,7 +111,7 @@ export function ActivationPanel({ onActivated }: { onActivated: () => void }) {
       <h2 style={{ marginTop: 0 }}>Installation &amp; licensing</h2>
       <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
         Enter a license key to register this deployment. Validated server-side against the
-        license&apos;s actual entitlement — the plan/deployment type below must match exactly.
+        license&apos;s actual entitlement — the deployment type below must match it.
       </p>
       <ActivationForm
         onActivated={(data) => {
@@ -130,8 +122,7 @@ export function ActivationPanel({ onActivated }: { onActivated: () => void }) {
       {result && (
         <p className="muted" style={{ fontSize: '0.85rem' }}>
           Installation {result.installation.id.slice(0, 8)} registered ({result.installation.status}
-          ) — capabilities now reflect {result.capabilities.plan}/
-          {result.capabilities.deploymentType}.
+          ) — {result.capabilities.deploymentType}.
         </p>
       )}
     </div>
@@ -159,8 +150,8 @@ export function ActivationGate({ onActivated }: { onActivated: () => void }) {
       <div className="panel" style={{ maxWidth: 640, width: '100%' }}>
         <h1 style={{ marginTop: 0 }}>Welcome to DPDP</h1>
         <p className="muted">
-          This is a fresh local DPDP installation. Enter the license key you received to activate it
-          — the license determines whether this deployment runs in SaaS or Enterprise mode.
+          This is a fresh local DPDP installation. Enter the license key you received to activate
+          it.
         </p>
         <ActivationForm onActivated={onActivated} />
       </div>

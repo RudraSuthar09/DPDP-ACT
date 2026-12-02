@@ -256,10 +256,15 @@ export class LicensingService {
    */
   async resolveAndValidate(
     licenseKey: string,
-    requested: { plan: 'saas' | 'enterprise'; deploymentType: 'hosted' | 'client_server' },
+    requested: { plan: 'saas' | 'enterprise' | null; deploymentType: 'hosted' | 'client_server' },
   ): Promise<LicenseRow> {
     const row = await this.repo.findByKeyHash(hashLicenseKey(licenseKey));
-    const result = evaluateLicenseForActivation(row, requested, new Date());
+    // No plan requested = take the licence's own (one unified flow; the key decides).
+    const result = evaluateLicenseForActivation(
+      row,
+      { plan: requested.plan ?? row?.plan ?? 'saas', deploymentType: requested.deploymentType },
+      new Date(),
+    );
     if (!result.ok) {
       if (!row) throw new NotFoundException('License key not recognised.');
       throw new ForbiddenException(`License validation failed: ${result.reason}.`);

@@ -17,7 +17,8 @@ export interface IssueLicenseInput {
 
 export function parseIssueLicense(body: unknown): IssueLicenseInput {
   const obj = asObject(body);
-  const plan = obj['plan'];
+  // Optional: one product for everyone, so it defaults; kept as a stored label.
+  const plan = obj['plan'] ?? 'enterprise';
   if (typeof plan !== 'string' || !(PLANS as readonly string[]).includes(plan)) {
     throw new BadRequestException(`plan must be one of: ${PLANS.join(', ')}.`);
   }

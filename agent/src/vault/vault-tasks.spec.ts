@@ -2,7 +2,12 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { VaultSubmissionRecord, VaultTask } from '@dpdp/shared';
-import { writeVaultSubmission } from './vault-store';
+import {
+  customerNameOf,
+  personFolderName,
+  recordFolderSegments,
+  writeVaultSubmission,
+} from './vault-store';
 import { applyVaultTask } from './vault-tasks';
 import { exportSubject, registerRows } from './vault-export';
 
@@ -124,21 +129,31 @@ describe('vault withdrawal & erasure tasks', () => {
       filesRemoved: 1,
     });
 
-    const mkt = read(root, '03_purpose_records', 'marketing_optin', 'CR-AAAA2345', 'record.json');
+    const mkt = read(
+      root,
+      '03_purpose_records',
+      'marketing_optin',
+      'Asha_Verma__CR-AAAA2345',
+      'record.json',
+    );
     expect(mkt.status).toBe('ERASED');
     expect(mkt.values).toEqual([]);
     expect(mkt.files[0].erasedAt).toBeTruthy();
     expect(mkt.files[0].sha256).toMatch(/^[0-9a-f]{64}$/); // the tombstone keeps the hash
     expect(
-      readdirSync(path.join(root, '03_purpose_records', 'marketing_optin', 'CR-AAAA2345')),
+      readdirSync(
+        path.join(root, '03_purpose_records', 'marketing_optin', 'Asha_Verma__CR-AAAA2345'),
+      ),
     ).toEqual(['record.json']);
 
     expect(
-      read(root, '03_purpose_records', 'stay_billing', 'CR-AAAA2345', 'record.json').status,
+      read(root, '03_purpose_records', 'stay_billing', 'Asha_Verma__CR-AAAA2345', 'record.json')
+        .status,
     ).toBe('ACTIVE');
     // Another person's records are never touched.
     expect(
-      read(root, '03_purpose_records', 'marketing_optin', 'CR-BBBB2345', 'record.json').status,
+      read(root, '03_purpose_records', 'marketing_optin', 'Asha_Verma__CR-BBBB2345', 'record.json')
+        .status,
     ).toBe('ACTIVE');
 
     const withdrawn = logLines(root).filter((l) => l.status === 'WITHDRAWN');
@@ -163,7 +178,13 @@ describe('vault withdrawal & erasure tasks', () => {
       purposesHeld: 1,
       filesRemoved: 1,
     });
-    const stay = read(root, '03_purpose_records', 'stay_billing', 'CR-AAAA2345', 'record.json');
+    const stay = read(
+      root,
+      '03_purpose_records',
+      'stay_billing',
+      'Asha_Verma__CR-AAAA2345',
+      'record.json',
+    );
     expect(stay.status).toBe('HELD');
     expect(stay.values).toHaveLength(1); // kept — required by law
     expect(
@@ -172,7 +193,7 @@ describe('vault withdrawal & erasure tasks', () => {
           root,
           '03_purpose_records',
           'stay_billing',
-          'CR-AAAA2345',
+          'Asha_Verma__CR-AAAA2345',
           stay.files[0].storedFilename,
         ),
       ),
@@ -248,5 +269,72 @@ describe('vault withdrawal & erasure tasks', () => {
     expect(mkt.files).toBe(0);
     const pkg = await exportSubject(root, { consentRefId: 'CR-AAAA2345' });
     expect(pkg.files).toBe(1); // the held statutory ID proof only
+  });
+});
+
+describe('readable record folder names', () => {
+  it('<Name>__<consentRefId>, Windows-unsafe characters replaced; <consentRefId> without a name', () => {
+    expect(personFolderName('Asha Verma', 'CR-AAAA2345')).toBe('Asha_Verma__CR-AAAA2345');
+    expect(personFolderName('  R. K. "Sharma" / Sons: <HUF>?  ', 'CR-AAAA2345')).toBe(
+      'R_K_Sharma_Sons_HUF__CR-AAAA2345',
+    );
+    expect(personFolderName('..\\..\\Windows', 'CR-AAAA2345')).toBe('Windows__CR-AAAA2345');
+    expect(personFolderName('राम कुमार', 'CR-AAAA2345')).toBe('राम_कुमार__CR-AAAA2345');
+    expect(personFolderName('', 'CR-AAAA2345')).toBe('CR-AAAA2345');
+    expect(personFolderName(null, 'CR-AAAA2345')).toBe('CR-AAAA2345');
+    expect(personFolderName('???', 'CR-AAAA2345')).toBe('CR-AAAA2345');
+    expect(personFolderName('x'.repeat(200), 'CR-AAAA2345')).toBe(`${'x'.repeat(40)}__CR-AAAA2345`);
+  });
+
+  it('the name comes from a "name" field, never from a company/father/file field', () => {
+    const r = record('CR-AAAA2345');
+    r.purposes[0]!.fields = [
+      { fieldId: 'c', label: 'Company name', textValue: 'Acme Pvt Ltd' },
+      { fieldId: 'g', label: 'Guest name', textValue: 'Meera Iyer' },
+    ];
+    expect(customerNameOf(r)).toBe('Meera Iyer');
+    r.purposes[0]!.fields = [{ fieldId: 'a', label: 'Address', textValue: 'MG Road' }];
+    r.purposes[1]!.fields = [];
+    expect(customerNameOf(r)).toBeNull();
+  });
+
+  it('only a folder under this purpose ending in this consent reference is followed; else the original layout', () => {
+    const p = (recordFolder: string | null) => ({ purposeKey: 'stay_billing', recordFolder });
+    expect(
+      recordFolderSegments(
+        p('03_purpose_records/stay_billing/Asha_Verma__CR-AAAA2345'),
+        'CR-AAAA2345',
+      ),
+    ).toEqual(['03_purpose_records', 'stay_billing', 'Asha_Verma__CR-AAAA2345']);
+    // older records: plain <consentRefId> folders
+    expect(
+      recordFolderSegments(p('03_purpose_records/stay_billing/CR-AAAA2345'), 'CR-AAAA2345'),
+    ).toEqual(['03_purpose_records', 'stay_billing', 'CR-AAAA2345']);
+    // tampered receipts never point anywhere else
+    for (const bad of [
+      '03_purpose_records/stay_billing/Other__CR-BBBB2345',
+      '03_purpose_records/marketing_optin/X__CR-AAAA2345',
+      '03_purpose_records/stay_billing/../../x__CR-AAAA2345',
+      '..\\x',
+    ]) {
+      expect(recordFolderSegments(p(bad), 'CR-AAAA2345')).toEqual([
+        '03_purpose_records',
+        'stay_billing',
+        'CR-AAAA2345',
+      ]);
+    }
+    expect(recordFolderSegments(p(null), 'CR-AAAA2345')).toBeNull();
+  });
+
+  it('a person export folder is <Name>__<consentRefId>_<time>', async () => {
+    const root = path.join(mkdtempSync(path.join(tmpdir(), 'dpdp-vault-name-')), 'DPDP_Vault');
+    try {
+      await writeVaultSubmission(root, record('CR-CCCC2345'));
+      const out = await exportSubject(root, { consentRefId: 'CR-CCCC2345' });
+      expect(path.basename(out.folder)).toMatch(/^Asha_Verma__CR-CCCC2345_\d{8}-\d{6}$/);
+      expect(out.files).toBe(2);
+    } finally {
+      rmSync(path.dirname(root), { recursive: true, force: true });
+    }
   });
 });

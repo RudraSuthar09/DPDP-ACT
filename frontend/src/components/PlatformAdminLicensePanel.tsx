@@ -8,7 +8,6 @@ import {
   DEPLOYMENT_LABEL,
   fmtDate as fmt,
   licenseBucket,
-  PLAN_LABEL,
   type LicenseView,
 } from '../lib/admin-licenses';
 import { LicenseDecisionButtons } from './admin/LicenseDecisionButtons';
@@ -59,7 +58,6 @@ export function PlatformAdminLicensePanel({
   const [issuing, setIssuing] = useState(false);
   // Enterprise + Hosted is the production model (DPDP hosted centrally,
   // customers run their own Gateway agents) — the default here.
-  const [plan, setPlan] = useState<'saas' | 'enterprise'>('enterprise');
   const [deploymentType, setDeploymentType] = useState<'hosted' | 'client_server'>('hosted');
   // Presets are a convenience, not a limit — 'custom' opens a plain months
   // input so this is never locked to exactly these four numbers (backend
@@ -105,7 +103,7 @@ export function PlatformAdminLicensePanel({
         `/platform-admin/organisations/${tenantId}/licenses`,
         {
           method: 'POST',
-          body: { plan, deploymentType, features: {}, expiresAt: expiresAtFromMonths(months) },
+          body: { deploymentType, features: {}, expiresAt: expiresAtFromMonths(months) },
         },
       );
       setNewKey(data.licenseKey);
@@ -153,7 +151,6 @@ export function PlatformAdminLicensePanel({
             <thead>
               <tr>
                 <th>Key</th>
-                <th>Plan</th>
                 <th>Deployment</th>
                 <th>Status</th>
                 <th>Approval</th>
@@ -166,7 +163,6 @@ export function PlatformAdminLicensePanel({
               {licenses.map((l) => (
                 <tr key={l.id}>
                   <td className="mono">{l.licenseKeyPrefix}…</td>
-                  <td>{PLAN_LABEL[l.plan] ?? l.plan}</td>
                   <td>{DEPLOYMENT_LABEL[l.deploymentType] ?? l.deploymentType}</td>
                   <td>
                     <span className={BUCKET_BADGE[licenseBucket(l)]}>
@@ -213,13 +209,6 @@ export function PlatformAdminLicensePanel({
         onSubmit={handleIssue}
         style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
       >
-        <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
-          Plan
-          <select value={plan} onChange={(e) => setPlan(e.target.value as 'saas' | 'enterprise')}>
-            <option value="saas">SaaS</option>
-            <option value="enterprise">Enterprise</option>
-          </select>
-        </label>
         <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.8rem' }}>
           Deployment type
           <select

@@ -3,7 +3,7 @@ import { deriveFeatureDefaults, applyFeatureOverrides } from './capability-polic
 describe('locked architecture §10 — capability derivation (plan defaults)', () => {
   it('1. SaaS license activates SaaS capabilities', () => {
     const features = deriveFeatureDefaults('saas', 'hosted');
-    expect(features).toMatchObject({ saas: true, enterprise: false, enterpriseGateway: false });
+    expect(features).toMatchObject({ saas: true, enterprise: false, enterpriseGateway: true });
   });
 
   it('2. Enterprise + client_server license activates Enterprise capabilities', () => {
@@ -16,16 +16,18 @@ describe('locked architecture §10 — capability derivation (plan defaults)', (
     expect(features).toMatchObject({ saas: false, enterprise: true, enterpriseGateway: true });
   });
 
-  it('enterpriseGateway across all four plan/deployment combinations', () => {
+  it('one unified flow: every plan/deployment combination gets the Gateway (the vault needs it)', () => {
     expect(deriveFeatureDefaults('enterprise', 'hosted').enterpriseGateway).toBe(true);
     expect(deriveFeatureDefaults('enterprise', 'client_server').enterpriseGateway).toBe(true);
-    expect(deriveFeatureDefaults('saas', 'hosted').enterpriseGateway).toBe(false);
-    expect(deriveFeatureDefaults('saas', 'client_server').enterpriseGateway).toBe(false);
+    expect(deriveFeatureDefaults('saas', 'hosted').enterpriseGateway).toBe(true);
+    expect(deriveFeatureDefaults('saas', 'client_server').enterpriseGateway).toBe(true);
   });
 
-  it('3. SaaS cannot access Enterprise-only functionality (enterpriseGateway false)', () => {
-    expect(deriveFeatureDefaults('saas', 'hosted').enterpriseGateway).toBe(false);
-    expect(deriveFeatureDefaults('saas', 'client_server').enterpriseGateway).toBe(false); // saas plan never gets it, even if misconfigured deploymentType
+  it('3. a licence can still switch the Gateway off for one tenant', () => {
+    const out = applyFeatureOverrides(deriveFeatureDefaults('saas', 'hosted'), {
+      enterpriseGateway: false,
+    });
+    expect(out.enterpriseGateway).toBe(false);
   });
 
   it('4. Enterprise does not accidentally expose SaaS-only functionality', () => {

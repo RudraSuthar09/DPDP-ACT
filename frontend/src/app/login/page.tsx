@@ -52,7 +52,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [orgName, setOrgName] = useState('');
   const [ownerName, setOwnerName] = useState('');
-  const [plan, setPlan] = useState<'saas' | 'enterprise'>('saas');
   const [code, setCode] = useState('');
 
   // carried between steps
@@ -99,7 +98,7 @@ export default function LoginPage() {
       const res = await apiFetch<RegisterResult>('/auth/register', {
         method: 'POST',
         auth: false,
-        body: { organisationName: orgName, ownerName, ownerEmail: email, password, plan },
+        body: { organisationName: orgName, ownerName, ownerEmail: email, password },
       });
       setChallengeToken(res.mfaEnrolmentToken);
       setIssuedLicense(res.license);
@@ -201,14 +200,6 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
-              <label>Plan</label>
-              <select
-                value={plan}
-                onChange={(e) => setPlan(e.target.value as 'saas' | 'enterprise')}
-              >
-                <option value="saas">SaaS</option>
-                <option value="enterprise">Enterprise</option>
-              </select>
               <p className="muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
                 A unique license for this organisation is issued automatically — you&apos;ll use it
                 to activate DPDP on this computer.
@@ -244,8 +235,7 @@ export default function LoginPage() {
               installation.
             </p>
             <p className="muted" style={{ marginBottom: 4 }}>
-              Plan: <strong>{issuedLicense.plan === 'enterprise' ? 'Enterprise' : 'SaaS'}</strong>{' '}
-              &middot; Deployment type: <strong>{issuedLicense.deploymentType}</strong>
+              Deployment type: <strong>{issuedLicense.deploymentType}</strong>
             </p>
             <label>License key</label>
             <div className="mono panel" style={{ padding: 12, wordBreak: 'break-all' }}>

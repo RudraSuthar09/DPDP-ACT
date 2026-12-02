@@ -118,8 +118,8 @@ describe('writeVaultSubmission', () => {
     );
     expect(r).toMatchObject({ alreadyWritten: false, eventsAppended: 1, discardedFields: 0 });
     expect(r.purposeFolders.sort()).toEqual([
-      '03_purpose_records/marketing_optin/CR-7K3M9QXA',
-      '03_purpose_records/stay_billing/CR-7K3M9QXA',
+      '03_purpose_records/marketing_optin/Asha_Verma__CR-7K3M9QXA',
+      '03_purpose_records/stay_billing/Asha_Verma__CR-7K3M9QXA',
     ]);
 
     // notice snapshots, write-once
@@ -132,7 +132,14 @@ describe('writeVaultSubmission', () => {
     });
 
     // statutory record: held, retention 72 months, file with sha256
-    const stay = await readPurposeRecord(root, 'stay_billing', 'CR-7K3M9QXA');
+    const stay = await readPurposeRecord(
+      root,
+      {
+        purposeKey: 'stay_billing',
+        recordFolder: '03_purpose_records/stay_billing/Asha_Verma__CR-7K3M9QXA',
+      },
+      'CR-7K3M9QXA',
+    );
     expect(stay).toMatchObject({
       legalBasis: 'STATUTORY_OR_SERVICE',
       statutoryHold: true,
@@ -149,7 +156,13 @@ describe('writeVaultSubmission', () => {
       originalFilename: 'aadhaar front.png',
     });
     const stored = readFileSync(
-      path.join(root, '03_purpose_records', 'stay_billing', 'CR-7K3M9QXA', f.storedFilename),
+      path.join(
+        root,
+        '03_purpose_records',
+        'stay_billing',
+        'Asha_Verma__CR-7K3M9QXA',
+        f.storedFilename,
+      ),
     );
     expect(f.sha256).toBe(createHash('sha256').update(stored).digest('hex'));
 
@@ -185,7 +198,9 @@ describe('writeVaultSubmission', () => {
     expect(r.discardedFields).toBe(1);
     expect(r.eventsAppended).toBe(0);
     expect(
-      existsSync(path.join(root, '03_purpose_records', 'marketing_optin', 'CR-22222222')),
+      existsSync(
+        path.join(root, '03_purpose_records', 'marketing_optin', 'Asha_Verma__CR-22222222'),
+      ),
     ).toBe(false);
     const [receipt] = await listReceipts(root);
     expect(receipt!.purposes.find((p) => p.purposeKey === 'marketing_optin')!.outcome).toBe(
@@ -260,6 +275,7 @@ describe('exports (05_exports)', () => {
     const csv = rowsToCsv([
       {
         consentRefId: '=HYPERLINK("x")',
+        customerName: '',
         submittedAt: '',
         captureChannel: '',
         localReference: '',

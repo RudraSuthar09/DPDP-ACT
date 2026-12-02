@@ -139,15 +139,16 @@
   <section id="screen-welcome" class="screen active">
     <h2>Connect this computer to your DPDP workspace</h2>
     <p class="lead">
-      The Gateway securely connects your computer and its approved data sources
-      (databases, folders) to your DPDP workspace. Your data stays on this
-      machine -- only metadata ever travels to DPDP.
+      The Gateway connects this computer to your DPDP workspace and keeps your
+      customers' consent records in one folder on this computer -- your
+      Compliance vault. Their details stay here; DPDP's servers keep only
+      metadata.
     </p>
     <p class="lead">
       This should take about two minutes. You will need the <strong>server
       address</strong> and the <strong>enrolment code</strong> shown in your
-      DPDP dashboard under <strong>Data Sources &rarr; Connect Enterprise
-      Gateway</strong>.
+      DPDP dashboard under <strong>Settings &rarr; Gateway &amp; storage
+      &rarr; Connect DPDP Gateway</strong>.
     </p>
     <div class="row">
       <button class="primary" id="btn-welcome-start">Get started</button>
@@ -159,8 +160,8 @@
     <h2>Connect to DPDP</h2>
     <p class="lead">
       Enter the <strong>server address</strong> shown in your DPDP dashboard
-      next to the enrolment code (Data Sources &rarr; Connect Enterprise
-      Gateway). It is not always the address you use to open the dashboard.
+      next to the enrolment code (Settings &rarr; Gateway &amp; storage
+      &rarr; Connect DPDP Gateway). It is not always the address you use to open the dashboard.
     </p>
     <div class="error-box" id="connect-error"></div>
     <label for="connect-url">DPDP server address</label>
@@ -214,10 +215,12 @@
     <h2>Gateway connected</h2>
     <p class="lead">
       Your Gateway is installed and running. It will start automatically with
-      Windows, even before you sign in.
+      Windows, even before you sign in. Next, choose the folder for your
+      Compliance vault.
     </p>
     <div class="row">
-      <button class="primary" id="btn-complete-status">Open Gateway status</button>
+      <button class="secondary" id="btn-complete-status">Open Gateway status</button>
+      <button class="primary" id="btn-complete-vault">Set up Compliance vault</button>
     </div>
   </section>
 
@@ -230,13 +233,16 @@
       <div class="status-row"><span class="k">Device ID</span><span class="v mono" id="status-device">-</span></div>
       <div class="status-row"><span class="k">Last heartbeat</span><span class="v" id="status-heartbeat">-</span></div>
       <div class="status-row"><span class="k">Agent version</span><span class="v" id="status-version">-</span></div>
-      <div class="status-row"><span class="k">Sources configured</span><span class="v" id="status-sources">-</span></div>
+      <!-- Hidden for now: hotel/CA setups use only the Compliance vault. -->
+      <div class="status-row" style="display:none"><span class="k">Sources configured</span><span class="v" id="status-sources">-</span></div>
     </div>
     <div class="error-box" id="status-error"></div>
     <div class="row top">
       <button class="secondary" id="btn-status-reconnect">Reconnect</button>
-      <button class="secondary" id="btn-status-sources">Manage sources</button>
-      <button class="secondary" id="btn-status-vault">Vault &amp; exports</button>
+      <!-- "Folders DPDP may use" is hidden for now so owners deal with one
+           folder only (the Compliance vault). The screen stays in this file. -->
+      <button class="secondary" id="btn-status-sources" style="display:none">Manage sources</button>
+      <button class="primary" id="btn-status-vault">Compliance vault &amp; exports</button>
       <button class="danger" id="btn-status-remove">Remove Gateway</button>
     </div>
   </section>
@@ -244,7 +250,7 @@
   <!-- The ONE local compliance vault + on-demand exports -->
   <section id="screen-vault" class="screen">
     <h2>Compliance vault</h2>
-    <p class="lead">One folder on this computer where DPDP keeps your consent records, the notices people saw, and the information and files collected for each purpose. Your data stays here; DPDP's servers keep only metadata.</p>
+    <p class="lead">One folder on this computer for all your consent records: what each guest or client agreed to, the notice they saw, and the details and documents they gave you. It stays on this computer; DPDP's servers keep only metadata.</p>
     <div class="status-card">
       <div class="status-row"><span class="k">Vault folder</span><span class="v mono" id="vault-root">-</span></div>
       <div class="status-row"><span class="k">Submissions stored</span><span class="v" id="vault-count">-</span></div>
@@ -255,7 +261,7 @@
       <button class="secondary" id="btn-vault-pick" type="button">Choose folder...</button>
       <input type="text" id="vault-path" placeholder="C:\DPDP_Vault" />
     </div>
-    <p class="lead">Inside it DPDP creates 01_consent_records, 02_notices, 03_purpose_records, 04_requests_and_breaches and 05_exports. Changing the folder later does not move existing files.</p>
+    <p class="lead">Pick any folder (for example C:\DPDP_Vault or E:\DPDP Storage) and click <strong>Use this folder</strong>. Windows asks for permission once. DPDP then creates five folders inside it: 01_consent_records, 02_notices, 03_purpose_records, 04_requests_and_breaches and 05_exports. Changing the folder later does not move existing files.</p>
     <div class="error-box" id="vault-error"></div>
     <div class="notice-box" id="vault-notice"></div>
     <div class="row">
@@ -264,7 +270,7 @@
     </div>
 
     <h3>Exports</h3>
-    <p class="lead">Saved into the vault's 05_exports folder.</p>
+    <p class="lead">Download your records as Excel, CSV or PDF. Files are saved in the vault's 05_exports folder.</p>
     <div class="row">
       <button class="secondary" data-export-format="xlsx">Consent register (Excel)</button>
       <button class="secondary" data-export-format="csv">CSV</button>

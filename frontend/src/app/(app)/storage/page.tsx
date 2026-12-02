@@ -20,7 +20,7 @@ export default function StoragePage() {
   const canManage = !!user && MANAGE_ROLES.has(user.role);
   // Hidden while loading — see the Data Sources page's EnterpriseGatewayPanel gate.
   const { capabilities } = useCapabilities();
-  const hasEnterpriseStorage = capabilities?.features.enterpriseGateway ?? false;
+  const hasGateway = capabilities?.features.enterpriseGateway ?? false;
 
   return (
     <div>
@@ -54,7 +54,7 @@ export default function StoragePage() {
         <SourceAdministration />
       </div>
 
-      {hasEnterpriseStorage && <GatewayStorageLocations canManage={canManage} />}
+      {hasGateway && <GatewayStorageLocations canManage={canManage} />}
     </div>
   );
 }

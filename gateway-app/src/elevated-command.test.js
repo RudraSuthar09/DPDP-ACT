@@ -35,10 +35,10 @@ check('quotePowerShellSingle doubles embedded quotes', () => {
   assert.strictEqual(quotePowerShellSingle("o'brien"), "'o''brien'");
 });
 
-check('only the four known actions can be elevated', () => {
+check('only the known actions can be elevated', () => {
   assert.deepStrictEqual(
     [...ACTIONS],
-    ['pair', 'add-source', 'authorize-folder', 'remove', 'restart'],
+    ['pair', 'add-source', 'authorize-folder', 'remove', 'restart', 'set-vault'],
   );
   for (const bad of ['shell', 'pair; calc', '', undefined, 'PAIR']) {
     assert.throws(() => buildElevatedCommand(HELPER, bad, REQ), /Unknown elevated action/);

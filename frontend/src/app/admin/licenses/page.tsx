@@ -11,7 +11,6 @@ import {
   fetchOrganisations,
   fmtDate,
   licenseBucket,
-  PLAN_LABEL,
   type AdminLicenseView,
   type LicenseBucket,
   type OrganisationSummary,
@@ -116,7 +115,6 @@ export default function AdminLicensesPage() {
                 <tr>
                   <th>Organisation</th>
                   <th>Owner email</th>
-                  <th>Plan</th>
                   <th>Deployment</th>
                   <th>Key</th>
                   <th>Status</th>
@@ -132,7 +130,6 @@ export default function AdminLicensesPage() {
                     <tr key={l.id} data-testid={`license-row-${l.id}`}>
                       <td>{l.organisationName}</td>
                       <td>{l.ownerEmail ?? '—'}</td>
-                      <td>{PLAN_LABEL[l.plan] ?? l.plan}</td>
                       <td>{DEPLOYMENT_LABEL[l.deploymentType] ?? l.deploymentType}</td>
                       <td className="mono">{l.licenseKeyPrefix}…</td>
                       <td>

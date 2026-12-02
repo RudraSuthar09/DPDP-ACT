@@ -48,7 +48,7 @@ export class InstallationService {
     });
 
     const row = await this.repo.create({
-      plan: input.plan,
+      plan: license.plan,
       deploymentType: input.deploymentType,
       version: input.version,
       environmentMetadata: input.environmentMetadata,

@@ -11,7 +11,9 @@ import PDFDocument from 'pdfkit';
 import * as XLSX from 'xlsx';
 import {
   listReceipts,
+  personFolderName,
   readPurposeRecord,
+  recordFolderSegments,
   safeName,
   vaultPath,
   type VaultReceipt,
@@ -21,6 +23,7 @@ export type RegisterFormat = 'xlsx' | 'csv' | 'pdf';
 
 export interface RegisterRow {
   consentRefId: string;
+  customerName: string;
   submittedAt: string;
   captureChannel: string;
   localReference: string;
@@ -36,6 +39,7 @@ export interface RegisterRow {
 
 const COLUMNS: Array<[keyof RegisterRow, string]> = [
   ['consentRefId', 'Consent ref'],
+  ['customerName', 'Customer'],
   ['submittedAt', 'Submitted at'],
   ['captureChannel', 'Channel'],
   ['localReference', 'Local reference'],
@@ -67,11 +71,10 @@ export async function registerRows(root: string): Promise<RegisterRow[]> {
     for (const p of r.purposes) {
       // Current status comes from the purpose record when one exists (it is
       // updated on withdrawal / erasure); otherwise from the receipt outcome.
-      const rec = p.recordFolder
-        ? await readPurposeRecord(root, p.purposeKey, r.consentRefId)
-        : null;
+      const rec = p.recordFolder ? await readPurposeRecord(root, p, r.consentRefId) : null;
       rows.push({
         consentRefId: r.consentRefId,
+        customerName: r.customerName ?? '',
         submittedAt: r.submittedAt,
         captureChannel: r.captureChannel,
         localReference: r.localReference ?? '',
@@ -209,8 +212,13 @@ export async function exportSubject(
 ): Promise<{ folder: string; receipts: number; files: number }> {
   const receipts = (await listReceipts(root)).filter((r) => matchReceipt(r, q));
   if (receipts.length === 0) throw new Error('NO_MATCHING_RECORDS');
-  const label = safeName(q.consentRefId ?? q.localReference ?? receipts[0]!.consentRefId, 'person');
-  const rel = ['05_exports', `person_${label}_${stamp(now)}`];
+  // `<Customer_Name>__<consentRefId>_<time>`, like the record folders.
+  const first = receipts[0]!;
+  const label = safeName(
+    personFolderName(first.customerName ?? null, first.consentRefId),
+    'person',
+  );
+  const rel = ['05_exports', `${label}_${stamp(now)}`];
   const folder = vaultPath(root, ...rel);
   await mkdir(folder, { recursive: true });
 
@@ -222,7 +230,8 @@ export async function exportSubject(
   for (const r of receipts) {
     for (const p of r.purposes) {
       if (!p.recordFolder) continue;
-      const rec = await readPurposeRecord(root, p.purposeKey, r.consentRefId);
+      const rec = await readPurposeRecord(root, p, r.consentRefId);
+      const folder = recordFolderSegments(p, r.consentRefId);
       if (!rec) continue;
       for (const v of rec.values ?? [])
         details.push(`${r.consentRefId} · ${rec.purposeLabel} · ${v.label}: ${v.value}`);
@@ -237,7 +246,7 @@ export async function exportSubject(
         }
         await mkdir(filesDir, { recursive: true });
         await copyFile(
-          vaultPath(root, '03_purpose_records', p.purposeKey, r.consentRefId, f.storedFilename),
+          vaultPath(root, ...folder!, f.storedFilename),
           vaultPath(root, ...rel, 'files', p.purposeKey, f.storedFilename),
         );
         details.push(

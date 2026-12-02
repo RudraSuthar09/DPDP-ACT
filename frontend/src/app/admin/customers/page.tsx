@@ -8,7 +8,6 @@ import {
   fetchOrganisations,
   fmtDate,
   licenseBucket,
-  PLAN_LABEL,
   type AdminLicenseView,
   type OrganisationSummary,
 } from '../../../lib/admin-licenses';
@@ -91,7 +90,6 @@ export default function AdminCustomersPage() {
                   <tr>
                     <th>Organisation</th>
                     <th>Owner email</th>
-                    <th>Plan</th>
                     <th>Deployment</th>
                     <th>Created</th>
                     <th>Licences</th>
@@ -105,7 +103,6 @@ export default function AdminCustomersPage() {
                       <tr key={o.id}>
                         <td>{o.name}</td>
                         <td>{o.ownerEmail ?? '—'}</td>
-                        <td>{PLAN_LABEL[o.plan] ?? o.plan}</td>
                         <td>{DEPLOYMENT_LABEL[o.deploymentType] ?? o.deploymentType}</td>
                         <td>{fmtDate(o.createdAt)}</td>
                         <td>

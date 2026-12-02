@@ -18,13 +18,14 @@ export const KNOWN_FEATURES: readonly FeatureKey[] = [
 ];
 
 /**
- * Plan-based feature defaults. `enterpriseGateway` follows the PLAN only:
- * every Enterprise tenant gets it, whichever deployment type it runs —
- * Enterprise + hosted (the production model: DPDP hosted centrally, the
- * customer runs their own Gateway agents) and Enterprise + client_server
- * alike. A SaaS plan never gets it, on either deployment type.
- * `deploymentType` is kept in the signature: it still drives everything else
- * that reads it (licence matching, installation records, Gateway profile).
+ * Feature defaults. There is ONE product flow for every customer: each
+ * business connects its own DPDP Gateway (PC or server) and keeps its records
+ * in a local Compliance vault. So `enterpriseGateway` is on for every plan.
+ * `plan` is kept only as a stored, descriptive label (licences and
+ * installations still carry it); nothing branches on it any more. A licence
+ * can still switch a feature off per tenant via applyFeatureOverrides.
+ * `deploymentType` is kept in the signature: it still drives licence
+ * matching, installation records and the Gateway profile.
  */
 export function deriveFeatureDefaults(
   plan: 'saas' | 'enterprise',
@@ -33,7 +34,7 @@ export function deriveFeatureDefaults(
   return {
     saas: plan === 'saas',
     enterprise: plan === 'enterprise',
-    enterpriseGateway: plan === 'enterprise',
+    enterpriseGateway: true,
     databaseConnectors: true,
     localConnectors: true,
   };
