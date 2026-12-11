@@ -104,7 +104,8 @@ export class ConsentVaultController {
     if (raw.scope === 'names') scope = { kind: 'names' };
     else if (typeof raw.consentRefId === 'string' && /^CR-[A-Z0-9]{8}$/.test(raw.consentRefId)) {
       scope = { kind: 'record', consentRefId: raw.consentRefId };
-    } else throw new BadRequestException('consentRefId (CR-XXXXXXXX) or scope "names" is required.');
+    } else
+      throw new BadRequestException('consentRefId (CR-XXXXXXXX) or scope "names" is required.');
     return this.pairing.create({ deviceId: raw.deviceId, scope });
   }
 }

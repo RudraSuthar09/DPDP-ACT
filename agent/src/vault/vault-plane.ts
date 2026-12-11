@@ -35,7 +35,10 @@ export async function handleVaultPlaneRequest(
 ): Promise<VaultPlaneReply> {
   if (req.method !== 'POST') return { status: 405, json: { error: 'METHOD_NOT_ALLOWED' } };
   if (!options.vaultRoot) {
-    return { status: 409, json: { error: 'VAULT_NOT_CONFIGURED', message: 'No vault folder is set on this Gateway.' } };
+    return {
+      status: 409,
+      json: { error: 'VAULT_NOT_CONFIGURED', message: 'No vault folder is set on this Gateway.' },
+    };
   }
   const nonce = (req.body as { nonce?: unknown } | null)?.nonce;
   if (typeof nonce !== 'string' || nonce.length < 20 || nonce.length > 200) {
@@ -48,8 +51,20 @@ export async function handleVaultPlaneRequest(
   } catch (err) {
     const status = (err as { status?: unknown }).status;
     return typeof status === 'number' && status >= 400 && status < 500
-      ? { status: 403, json: { error: 'INVALID_NONCE', message: 'This view link has expired or was already used.' } }
-      : { status: 502, json: { error: 'CONTROL_PLANE_UNREACHABLE', message: 'The Gateway could not reach DPDP to check this request.' } };
+      ? {
+          status: 403,
+          json: {
+            error: 'INVALID_NONCE',
+            message: 'This view link has expired or was already used.',
+          },
+        }
+      : {
+          status: 502,
+          json: {
+            error: 'CONTROL_PLANE_UNREACHABLE',
+            message: 'The Gateway could not reach DPDP to check this request.',
+          },
+        };
   }
 
   if (req.path === '/vault/names') {
@@ -61,7 +76,7 @@ export async function handleVaultPlaneRequest(
   if (!view) {
     return {
       status: 404,
-      json: { error: 'NOT_IN_VAULT', message: 'This record is not in this Gateway\'s vault (yet).' },
+      json: { error: 'NOT_IN_VAULT', message: "This record is not in this Gateway's vault (yet)." },
     };
   }
   return { status: 200, json: { record: view } };

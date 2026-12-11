@@ -65,8 +65,20 @@ describe('registers — register details, processors, vault pairings isolation',
     const repoA = new RegisterDetailsRepository(db(A.id));
     const repoB = new RegisterDetailsRepository(db(B.id));
     const recordId = 'BR-TEST-1';
-    const v1 = await repoA.append({ register: 'breach', recordId, fields: { 'Business Unit': `${A_MARKER} BU` }, reason: null, createdBy: null });
-    const v2 = await repoA.append({ register: 'breach', recordId, fields: { 'Business Unit': 'Ops' }, reason: 'edit', createdBy: null });
+    const v1 = await repoA.append({
+      register: 'breach',
+      recordId,
+      fields: { 'Business Unit': `${A_MARKER} BU` },
+      reason: null,
+      createdBy: null,
+    });
+    const v2 = await repoA.append({
+      register: 'breach',
+      recordId,
+      fields: { 'Business Unit': 'Ops' },
+      reason: 'edit',
+      createdBy: null,
+    });
     expect([v1.version, v2.version]).toEqual([1, 2]);
     expect((await repoA.current('breach', recordId))?.fields).toEqual({ 'Business Unit': 'Ops' });
     expect((await repoA.currentAll('breach')).get(recordId)?.version).toBe(2);
@@ -74,13 +86,25 @@ describe('registers — register details, processors, vault pairings isolation',
     expect(await repoB.current('breach', recordId)).toBeNull();
     expect((await repoB.currentAll('breach')).size).toBe(0);
     // B writing the same record id starts its OWN history at version 1.
-    expect((await repoB.append({ register: 'breach', recordId, fields: {}, reason: null, createdBy: null })).version).toBe(1);
+    expect(
+      (
+        await repoB.append({
+          register: 'breach',
+          recordId,
+          fields: {},
+          reason: null,
+          createdBy: null,
+        })
+      ).version,
+    ).toBe(1);
     expect((await repoA.current('breach', recordId))?.version).toBe(2);
   });
 
   it('register details are append-only: the app role cannot UPDATE a version', async () => {
     await expect(
-      asTenant(pool, A.id, (c) => c.query(`UPDATE register_record_details SET fields = '{}'::jsonb`)),
+      asTenant(pool, A.id, (c) =>
+        c.query(`UPDATE register_record_details SET fields = '{}'::jsonb`),
+      ),
     ).rejects.toThrow(/permission denied/i);
     await expect(
       asTenant(pool, A.id, (c) => c.query(`DELETE FROM register_record_details`)),
@@ -108,14 +132,31 @@ describe('registers — register details, processors, vault pairings isolation',
     const repoA = new VaultPairingRepository(db(A.id));
     const repoB = new VaultPairingRepository(db(B.id));
     const expiresAt = new Date(Date.now() + 60_000);
-    await repoA.create({ userId: userA, deviceId: deviceA, scope: 'record', consentRefId: 'CR-ABCDEFGH', nonceHash: `h-a-1-${A.id}`, expiresAt });
+    await repoA.create({
+      userId: userA,
+      deviceId: deviceA,
+      scope: 'record',
+      consentRefId: 'CR-ABCDEFGH',
+      nonceHash: `h-a-1-${A.id}`,
+      expiresAt,
+    });
 
     expect(await repoB.consume(`h-a-1-${A.id}`, deviceA)).toBeNull(); // other tenant
     expect(await repoA.consume(`h-a-1-${A.id}`, deviceB)).toBeNull(); // other device
-    expect(await repoA.consume(`h-a-1-${A.id}`, deviceA)).toMatchObject({ scope: 'record', consent_ref_id: 'CR-ABCDEFGH' });
+    expect(await repoA.consume(`h-a-1-${A.id}`, deviceA)).toMatchObject({
+      scope: 'record',
+      consent_ref_id: 'CR-ABCDEFGH',
+    });
     expect(await repoA.consume(`h-a-1-${A.id}`, deviceA)).toBeNull(); // single use
 
-    await repoA.create({ userId: userA, deviceId: deviceA, scope: 'names', consentRefId: null, nonceHash: `h-a-2-${A.id}`, expiresAt: new Date(Date.now() - 1000) });
+    await repoA.create({
+      userId: userA,
+      deviceId: deviceA,
+      scope: 'names',
+      consentRefId: null,
+      nonceHash: `h-a-2-${A.id}`,
+      expiresAt: new Date(Date.now() - 1000),
+    });
     expect(await repoA.consume(`h-a-2-${A.id}`, deviceA)).toBeNull(); // expired
   });
 

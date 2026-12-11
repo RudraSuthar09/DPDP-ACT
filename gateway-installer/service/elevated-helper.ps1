@@ -130,6 +130,48 @@ function Invoke-Cli([string]$CliAction, [string]$StdinText) {
     if ($parsed -and $parsed.PSObject.Properties['error']) { throw [string]$parsed.error }
     throw "The Gateway configuration step failed (exit $($proc.ExitCode))."
   }
+  return $parsed
+}
+
+<# The agent's local /health URL (config.json bindPort/bindHost; default
+   127.0.0.1:7071) -- the same rule install-service.ps1 uses. #>
+function Get-AgentHealthUrl([string]$ConfigFile) {
+  $hostName = '127.0.0.1'; $port = 7071
+  if (Test-Path -LiteralPath $ConfigFile -PathType Leaf) {
+    try {
+      $c = Get-Content -Raw -LiteralPath $ConfigFile | ConvertFrom-Json
+      if ($c.PSObject.Properties['bindPort'] -and [int]$c.bindPort -gt 0) { $port = [int]$c.bindPort }
+      if ($c.PSObject.Properties['bindHost'] -and $c.bindHost -and @('0.0.0.0', '::', '[::]') -notcontains [string]$c.bindHost) { $hostName = [string]$c.bindHost }
+    } catch {}
+  }
+  return "http://${hostName}:$port/health"
+}
+
+<# After a vault change and restart: waits until the (new) agent process
+   reports the vault configured, WRITTEN to (a real file write) and its backup
+   key usable. Throws the reason otherwise -- never reports success on a vault
+   the service cannot use. #>
+function Wait-VaultReady([string]$ConfigFile, [int]$TimeoutSeconds) {
+  $url = Get-AgentHealthUrl $ConfigFile
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  $last = $null
+  do {
+    try {
+      $h = Invoke-RestMethod -UseBasicParsing -Uri $url -TimeoutSec 3
+      $v = $h.gateway.vault
+      if ($v) {
+        $last = $v
+        if ($v.PSObject.Properties['ready'] -and $v.ready -eq $true) { return }
+        if ($v.writable -eq $false) { throw "The Gateway service could not write to this folder (Windows refused access for NT SERVICE\$ServiceName)." }
+        if ($v.PSObject.Properties['backupKeyReady'] -and $v.backupKeyReady -eq $false) { throw 'The Gateway could not load its backup encryption key.' }
+      }
+    } catch [System.Net.WebException] {
+      # not listening yet
+    }
+    Start-Sleep -Milliseconds 750
+  } while ((Get-Date) -lt $deadline)
+  if ($null -eq $last) { throw "The Gateway service did not answer at $url after the restart." }
+  throw 'The Gateway did not report the vault as ready in time.'
 }
 
 function Restart-Gateway {
@@ -147,22 +189,42 @@ try {
   $requestText = Read-RequestFile $RequestFile
 
   switch ($Action) {
-    'pair'       { Invoke-Cli 'pair' $requestText; Restart-Gateway }
-    'add-source' { Invoke-Cli 'add-source' $requestText; Restart-Gateway }
-    'authorize-folder' { Invoke-Cli 'authorize-folder' $requestText; Restart-Gateway }
-    'remove'     { Invoke-Cli 'remove' $null; Restart-Gateway }
+    'pair'       { Invoke-Cli 'pair' $requestText | Out-Null; Restart-Gateway }
+    'add-source' { Invoke-Cli 'add-source' $requestText | Out-Null; Restart-Gateway }
+    'authorize-folder' { Invoke-Cli 'authorize-folder' $requestText | Out-Null; Restart-Gateway }
+    'remove'     { Invoke-Cli 'remove' $null | Out-Null; Restart-Gateway }
     'restart'    { Restart-Gateway }
     'set-vault'  {
-      # cli-pair.js validates the path, creates the folders and saves
-      # config.json first; only a path it accepted reaches icacls.
-      Invoke-Cli 'set-vault' $requestText
-      $vaultRoot = [string](($requestText | ConvertFrom-Json).vaultRoot)
-      $vaultRoot = $vaultRoot.TrimEnd('\', '/')
+      # Order matters (0.2.2): the new folder is validated, created and
+      # secured BEFORE config.json names it, and the change only counts once
+      # the restarted service has proved it can write there. Any failure after
+      # saving puts the previous config.json back byte-for-byte and restarts
+      # the service on it. Nothing in either folder is moved or deleted.
+      # 1. Validate the path and create the final-layout folders (no config).
+      $prep = Invoke-Cli 'prepare-vault' $requestText
+      $vaultRoot = ([string]$prep.vaultRoot).TrimEnd('\', '/')
+      $configFile = [string]$prep.configFilePath
+      $previousVault = if ($prep.PSObject.Properties['previousVaultRoot'] -and $prep.previousVaultRoot) { [string]$prep.previousVaultRoot } else { $null }
       if (-not (Test-Path -LiteralPath $vaultRoot -PathType Container)) { throw 'The vault folder could not be created.' }
+      # 2. Permissions: service, owner, SYSTEM, Administrators (repairs files
+      #    an older Gateway left without an Administrators entry).
       $owner = Resolve-VaultOwnerSid $RequestOwnerSid
       if (-not $owner) { $owner = Get-ConsoleUserSid }
       Set-DpdpVaultAcl -VaultRoot $vaultRoot -ServiceName $ServiceName -OwnerSids @($owner | Where-Object { $_ })
-      Restart-Gateway
+      # 3. Save, restart, and require the service to report the vault ready.
+      $previousConfig = if (Test-Path -LiteralPath $configFile -PathType Leaf) { [System.IO.File]::ReadAllBytes($configFile) } else { $null }
+      Invoke-Cli 'set-vault' $requestText | Out-Null
+      try {
+        Restart-Gateway
+        Wait-VaultReady $configFile 90
+      } catch {
+        $reason = [string]$_.Exception.Message
+        if ($null -ne $previousConfig) { [System.IO.File]::WriteAllBytes($configFile, $previousConfig) }
+        else { Remove-Item -LiteralPath $configFile -Force -ErrorAction SilentlyContinue }
+        try { Restart-Gateway } catch {}
+        $kept = if ($previousVault) { "The previous vault folder ($previousVault) is still in use." } else { 'No vault folder is set.' }
+        throw "The Gateway could not use $vaultRoot -- $reason $kept"
+      }
     }
   }
 

@@ -409,12 +409,15 @@ function GatewayVaultPanel({
                 <span className={`badge ${vaultBadge.cls}`}>{vaultBadge.text}</span> {vaultText}
                 {vault?.configured && vault.location && (
                   <div className="mono" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-                    {showLocation ? vault.location : 'Location visible to the owner, DPO and compliance officer'}
+                    {showLocation
+                      ? vault.location
+                      : 'Location visible to the owner, DPO and compliance officer'}
                   </div>
                 )}
                 {vault && !online && (
                   <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>
-                    As last reported {new Date(vault.reportedAt).toLocaleString()} — the Gateway is not connected now.
+                    As last reported {new Date(vault.reportedAt).toLocaleString()} — the Gateway is
+                    not connected now.
                   </div>
                 )}
               </td>

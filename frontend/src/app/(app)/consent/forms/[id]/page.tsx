@@ -628,8 +628,10 @@ export default function ConsentFormBuilderPage() {
           Create the information you want to collect from the customer. Each answer is saved in your
           local vault, in <span className="mono">01_Registers/Consent/Consent_Register.xlsx</span>{' '}
           (sheet Submitted Form Data), and uploaded documents in the customer&apos;s folder (
-          <span className="mono">01_Registers/Consent/Customers/&lt;Name&gt;__&lt;Consent ID&gt;/</span>),
-          named after the purpose. DPDP itself never keeps it.
+          <span className="mono">
+            01_Registers/Consent/Customers/&lt;Name&gt;__&lt;Consent ID&gt;/
+          </span>
+          ), named after the purpose. DPDP itself never keeps it.
         </p>
 
         {form.customerFields.length > 0 && (

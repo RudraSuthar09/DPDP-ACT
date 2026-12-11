@@ -49,7 +49,8 @@ export function vaultRootFromConfig(env: NodeJS.ProcessEnv = process.env): strin
  * just cannot fall back to an encrypted backup).
  */
 function useBackupKey(create: boolean): boolean {
-  const stateDir = process.env.GATEWAY_STATE_DIR?.trim() || defaultStateDir(process.platform, process.env);
+  const stateDir =
+    process.env.GATEWAY_STATE_DIR?.trim() || defaultStateDir(process.platform, process.env);
   try {
     setBackupKey(loadOrCreateBackupKey(stateDir, { create }));
     return true;
@@ -66,7 +67,11 @@ async function main(): Promise<void> {
   if (cmd === 'migrate') {
     if (!useBackupKey(true))
       return out(
-        { ok: false, error: 'The vault backup key cannot be read. Run this from an administrator prompt on the Gateway computer.' },
+        {
+          ok: false,
+          error:
+            'The vault backup key cannot be read. Run this from an administrator prompt on the Gateway computer.',
+        },
         1,
       );
   } else {
@@ -75,13 +80,25 @@ async function main(): Promise<void> {
   if (cmd === 'status') {
     if (!root) return out({ ok: true, configured: false });
     const store = await loadConsentStoreReadOnly(root);
-    return out({ ok: true, configured: true, vaultRoot: root, submissions: store?.submissions.length ?? 0 });
+    return out({
+      ok: true,
+      configured: true,
+      vaultRoot: root,
+      submissions: store?.submissions.length ?? 0,
+    });
   }
   if (cmd === 'migrate') {
-    if (!root) return out({ ok: false, error: 'No vault folder is set yet. Choose one in Gateway Setup.' }, 1);
+    if (!root)
+      return out(
+        { ok: false, error: 'No vault folder is set yet. Choose one in Gateway Setup.' },
+        1,
+      );
     if (all.includes('--rollback')) return out({ ok: true, ...(await rollbackMigration(root)) });
     const report = await migrateLegacyVault(root, { retire: all.includes('--retire') });
-    return out({ ok: report.problems.length === 0, ...report }, report.problems.length === 0 ? 0 : 1);
+    return out(
+      { ok: report.problems.length === 0, ...report },
+      report.problems.length === 0 ? 0 : 1,
+    );
   }
   if (!root)
     return out({ ok: false, error: 'No vault folder is set yet. Choose one in Gateway Setup.' }, 1);

@@ -189,3 +189,34 @@ interceptor + hash chain), `notify` (email/SMS/webhooks).
 Raw SQL migrations via **node-pg-migrate** (justification in the README). RLS
 policies, table partitioning, hash-chain triggers, and bitemporal columns are all
 hand-written SQL — never an ORM's inferred schema.
+
+## Before declaring work done (and before every push)
+
+**Pushing to `main` deploys production** (`.github/workflows/ci.yml` →
+`deploy-production`), and CI blocks the deploy on: `pnpm install
+--frozen-lockfile` → `pnpm format:check` → `pnpm lint` → `pnpm typecheck` →
+`pnpm build` → migrations → `pnpm test` → the isolation suite
+(`pnpm --filter @dpdp/api run test:isolation`) → both Docker image builds.
+
+Run, from the repo root:
+
+```
+pnpm verify
+```
+
+It runs format check, lint, typecheck, build and tests in CI order and must
+exit 0. If the format check fails, `pnpm format` fixes it (Prettier only;
+behaviour is unchanged). Format every file you create or edit — CI checks the
+whole repo.
+
+- **Windows line endings:** with `core.autocrlf=true` the working tree is CRLF
+  while git stores LF, so plain `pnpm format:check` flags every untouched CRLF
+  file locally. `pnpm verify` uses `format:check:local`
+  (`--end-of-line auto`), which reports exactly what CI will see. Never commit
+  `.prettierrc.json`/`.gitattributes` changes to hide this.
+- **Migrations and the isolation suite need Postgres:** a change to
+  `backend/migrations/` or to RLS must also be checked against a disposable
+  database (`pnpm db:local`, or a `postgres:16` container), never the hosted
+  one.
+- Do not weaken CI (`continue-on-error`, skipped steps, widened ignores) to
+  make a push pass.

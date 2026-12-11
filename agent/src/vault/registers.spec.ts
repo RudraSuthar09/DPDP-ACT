@@ -7,11 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
-import {
-  REGISTERS,
-  type RegisterSnapshot,
-  type VaultSubmissionRecord,
-} from '@dpdp/shared';
+import { REGISTERS, type RegisterSnapshot, type VaultSubmissionRecord } from '@dpdp/shared';
 import { workbookPath } from './consent-workbook';
 import { writeVaultSubmission } from './vault-submission';
 import { maskContact, readVaultNames, readVaultRecordView } from './vault-view';
@@ -53,7 +49,11 @@ function submission(ref: string, name: string, subjectKey: string): VaultSubmiss
           {
             fieldId: 'f-id',
             label: 'ID proof',
-            file: { filename: 'id.png', contentBase64: PNG.toString('base64'), contentType: 'image/png' },
+            file: {
+              filename: 'id.png',
+              contentBase64: PNG.toString('base64'),
+              contentType: 'image/png',
+            },
           },
         ],
       },
@@ -63,11 +63,23 @@ function submission(ref: string, name: string, subjectKey: string): VaultSubmiss
 
 function snapshot(extraConsentRows = 0, breachBU = 'Front office'): RegisterSnapshot {
   const consentRows = [
-    { id: 'CR-AAAAAAAA:p-stay', vaultMatch: { consentRefId: 'CR-AAAAAAAA' }, cells: { 'Consent ID': 'CR-AAAAAAAA', 'Purpose of Processing': 'Stay & billing' } },
-    { id: 'CR-BBBBBBBB:p-stay', vaultMatch: { consentRefId: 'CR-BBBBBBBB' }, cells: { 'Consent ID': 'CR-BBBBBBBB', 'Purpose of Processing': 'Stay & billing' } },
+    {
+      id: 'CR-AAAAAAAA:p-stay',
+      vaultMatch: { consentRefId: 'CR-AAAAAAAA' },
+      cells: { 'Consent ID': 'CR-AAAAAAAA', 'Purpose of Processing': 'Stay & billing' },
+    },
+    {
+      id: 'CR-BBBBBBBB:p-stay',
+      vaultMatch: { consentRefId: 'CR-BBBBBBBB' },
+      cells: { 'Consent ID': 'CR-BBBBBBBB', 'Purpose of Processing': 'Stay & billing' },
+    },
   ];
   for (let i = 0; i < extraConsentRows; i += 1) {
-    consentRows.push({ id: `CR-CCCCCCC${i}:p`, vaultMatch: { consentRefId: `CR-CCCCCCC${i}` }, cells: { 'Consent ID': `CR-CCCCCCC${i}`, 'Purpose of Processing': 'x' } });
+    consentRows.push({
+      id: `CR-CCCCCCC${i}:p`,
+      vaultMatch: { consentRefId: `CR-CCCCCCC${i}` },
+      cells: { 'Consent ID': `CR-CCCCCCC${i}`, 'Purpose of Processing': 'x' },
+    });
   }
   return {
     format: 'dpdp-register-snapshot',
@@ -76,14 +88,26 @@ function snapshot(extraConsentRows = 0, breachBU = 'Front office'): RegisterSnap
     organisationName: 'Sea View Hotel',
     registers: [
       { key: 'consent', rows: consentRows },
-      { key: 'breach', rows: [{ id: 'b1', cells: { 'Incident ID': 'BR-001', 'Business Unit': breachBU } }] },
+      {
+        key: 'breach',
+        rows: [{ id: 'b1', cells: { 'Incident ID': 'BR-001', 'Business Unit': breachBU } }],
+      },
       {
         key: 'dpr',
-        rows: [{ id: 't1', vaultMatch: { subjectKey: 'b'.repeat(64) }, cells: { 'Request ID': 'DPR-1' } }],
+        rows: [
+          {
+            id: 't1',
+            vaultMatch: { subjectKey: 'b'.repeat(64) },
+            cells: { 'Request ID': 'DPR-1' },
+          },
+        ],
       },
       { key: 'grievance', rows: [] },
       { key: 'inventory', rows: [] },
-      { key: 'processors', rows: [{ id: 'p1', cells: { 'Vendor ID': 'VND-001', 'Processor Name': 'Cloud Co' } }] },
+      {
+        key: 'processors',
+        rows: [{ id: 'p1', cells: { 'Vendor ID': 'VND-001', 'Processor Name': 'Cloud Co' } }],
+      },
     ],
   };
 }
@@ -108,17 +132,26 @@ afterEach(() => rmSync(path.dirname(root), { recursive: true, force: true }));
 describe('register workbooks', () => {
   it('writes one workbook per register, each in its own register folder, with the reference headers and vault names', async () => {
     mkdirSync(path.join(root, '02_Exports'), { recursive: true });
-    writeFileSync(path.join(root, '02_Exports', 'consent_register_20261201-100000.xlsx'), 'keep me');
+    writeFileSync(
+      path.join(root, '02_Exports', 'consent_register_20261201-100000.xlsx'),
+      'keep me',
+    );
     const last = new Map<string, string>();
     const out = await writeRegisterWorkbooks(root, snapshot(), last);
     expect(out.every((o) => o.status === 'written')).toBe(true);
     for (const def of Object.values(REGISTERS)) {
       expect(readdirSync(path.join(root, '01_Registers', def.folder))).toContain(def.fileName);
-      expect(readdirSync(path.join(root, '01_Registers', def.folder)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+      expect(
+        readdirSync(path.join(root, '01_Registers', def.folder)).filter((f) => f.endsWith('.tmp')),
+      ).toEqual([]);
     }
     // Exports are separate and untouched.
-    expect(readdirSync(path.join(root, '02_Exports'))).toEqual(['consent_register_20261201-100000.xlsx']);
-    expect(readFileSync(path.join(root, '02_Exports', 'consent_register_20261201-100000.xlsx'), 'utf8')).toBe('keep me');
+    expect(readdirSync(path.join(root, '02_Exports'))).toEqual([
+      'consent_register_20261201-100000.xlsx',
+    ]);
+    expect(
+      readFileSync(path.join(root, '02_Exports', 'consent_register_20261201-100000.xlsx'), 'utf8'),
+    ).toBe('keep me');
 
     const consent = consentSheet();
     expect(consent[0]![0]).toBe('Consent Register — Sea View Hotel');
@@ -132,7 +165,9 @@ describe('register workbooks', () => {
     // The register sheet is a register, not a dump of every submitted value…
     expect(JSON.stringify(consent)).not.toContain('street 1');
     // …which stay in the Submitted Form Data sheet of the same workbook.
-    expect(JSON.stringify(readSheet(reg('consent'), 'Submitted Form Data'))).toContain('Asha Verma street 1');
+    expect(JSON.stringify(readSheet(reg('consent'), 'Submitted Form Data'))).toContain(
+      'Asha Verma street 1',
+    );
 
     const dpr = readSheet(reg('dpr'));
     expect(dpr[2]).toHaveLength(30);
@@ -152,13 +187,25 @@ describe('register workbooks', () => {
     const proc = edited.registers.find((r) => r.key === 'processors')!;
     await writeRegisterWorkbooks(root, edited, new Map());
     proc.rows = [
-      { id: 'p1', cells: { 'Vendor ID': 'VND-001', 'Processor Name': 'Cloud Co Pvt Ltd', Status: 'Inactive' } },
-      { id: 'p2', cells: { 'Vendor ID': 'VND-002', 'Processor Name': 'Payroll Co', Status: 'Active' } },
+      {
+        id: 'p1',
+        cells: { 'Vendor ID': 'VND-001', 'Processor Name': 'Cloud Co Pvt Ltd', Status: 'Inactive' },
+      },
+      {
+        id: 'p2',
+        cells: { 'Vendor ID': 'VND-002', 'Processor Name': 'Payroll Co', Status: 'Active' },
+      },
     ];
     await writeRegisterWorkbooks(root, edited, new Map());
     const sheet = readSheet(reg('processors'));
     const header = sheet[2]!;
-    const rows = sheet.slice(3).map((r) => [r[header.indexOf('Vendor ID')], r[header.indexOf('Processor Name')], r[header.indexOf('Status')]]);
+    const rows = sheet
+      .slice(3)
+      .map((r) => [
+        r[header.indexOf('Vendor ID')],
+        r[header.indexOf('Processor Name')],
+        r[header.indexOf('Status')],
+      ]);
     expect(rows).toEqual([
       ['VND-001', 'Cloud Co Pvt Ltd', 'Inactive'],
       ['VND-002', 'Payroll Co', 'Active'],
@@ -183,7 +230,10 @@ describe('register workbooks', () => {
   });
 
   it('the same person submitting twice is not ambiguous', async () => {
-    await writeVaultSubmission(root, { ...submission('CR-DDDDDDDD', 'Ravi Kumar', 'b'.repeat(64)), localReference: 'FOLIO-BBB' });
+    await writeVaultSubmission(root, {
+      ...submission('CR-DDDDDDDD', 'Ravi Kumar', 'b'.repeat(64)),
+      localReference: 'FOLIO-BBB',
+    });
     await writeRegisterWorkbooks(root, snapshot(), new Map());
     const dpr = readSheet(reg('dpr'));
     expect(dpr[3]![dpr[2]!.indexOf('Data Principal Name')]).toBe('Ravi Kumar');
@@ -203,7 +253,11 @@ describe('register workbooks', () => {
     expect(breach[3]![breach[2]!.indexOf('Business Unit')]).toBe('Housekeeping');
 
     await writeRegisterWorkbooks(root, snapshot(2), last);
-    expect(consentSheet().slice(3).map((r) => r[0])).toEqual(['CR-AAAAAAAA', 'CR-BBBBBBBB', 'CR-CCCCCCC0', 'CR-CCCCCCC1']);
+    expect(
+      consentSheet()
+        .slice(3)
+        .map((r) => r[0]),
+    ).toEqual(['CR-AAAAAAAA', 'CR-BBBBBBBB', 'CR-CCCCCCC0', 'CR-CCCCCCC1']);
   });
 
   it('a deleted workbook is regenerated even when nothing changed (the consent one from its backup)', async () => {
@@ -214,7 +268,9 @@ describe('register workbooks', () => {
     const out = await writeRegisterWorkbooks(root, snapshot(), last);
     expect(out.find((o) => o.key === 'processors')?.status).toBe('written');
     expect(out.find((o) => o.key === 'consent')?.status).toBe('written');
-    expect(JSON.stringify(readSheet(reg('consent'), 'Submitted Form Data'))).toContain('Ravi Kumar street 1');
+    expect(JSON.stringify(readSheet(reg('consent'), 'Submitted Form Data'))).toContain(
+      'Ravi Kumar street 1',
+    );
   });
 
   it('rejects a malformed snapshot without touching any file', async () => {
@@ -235,29 +291,46 @@ describe('vault views', () => {
       { label: 'Full name', value: 'Asha Verma' },
       { label: 'Home address', value: 'Asha Verma street 1' },
     ]);
-    expect(view?.purposes[0]?.files[0]).toMatchObject({ originalFilename: 'id.png', contentBase64: PNG.toString('base64') });
+    expect(view?.purposes[0]?.files[0]).toMatchObject({
+      originalFilename: 'id.png',
+      contentBase64: PNG.toString('base64'),
+    });
     expect(JSON.stringify(view)).not.toContain('Ravi');
     expect(await readVaultRecordView(root, 'CR-ZZZZZZZZ')).toBeNull();
     expect(await readVaultRecordView(root, '../../etc')).toBeNull();
   });
 
   it('lists names per consent reference', async () => {
-    expect((await readVaultNames(root)).names.map((n) => n.customerName).sort()).toEqual(['Asha Verma', 'Ravi Kumar']);
+    expect((await readVaultNames(root)).names.map((n) => n.customerName).sort()).toEqual([
+      'Asha Verma',
+      'Ravi Kumar',
+    ]);
   });
 
   it('lists contacts only MASKED — a full mobile or email never leaves in the names view', async () => {
     const view = await readVaultNames(root);
-    expect(view.names.every((n) => n.contactKind === 'mobile' && n.contactMasked?.endsWith('3210'))).toBe(true);
+    expect(
+      view.names.every((n) => n.contactKind === 'mobile' && n.contactMasked?.endsWith('3210')),
+    ).toBe(true);
     const text = JSON.stringify(view);
     expect(text).not.toContain('9876543210');
     expect(text).not.toContain('98765');
   });
 
   it('masks emails, mobiles and anything else', () => {
-    expect(maskContact('asha.verma@example.com')).toEqual({ contactMasked: 'as\u2022\u2022\u2022@example.com', contactKind: 'email' });
-    expect(maskContact('+91 98765 43210')).toEqual({ contactMasked: '\u2022'.repeat(6) + '3210', contactKind: 'mobile' });
+    expect(maskContact('asha.verma@example.com')).toEqual({
+      contactMasked: 'as\u2022\u2022\u2022@example.com',
+      contactKind: 'email',
+    });
+    expect(maskContact('+91 98765 43210')).toEqual({
+      contactMasked: '\u2022'.repeat(6) + '3210',
+      contactKind: 'mobile',
+    });
     expect(maskContact('ab@x.in').contactMasked).toBe('a\u2022\u2022\u2022@x.in');
-    expect(maskContact('front desk')).toEqual({ contactMasked: '\u2022'.repeat(6), contactKind: 'other' });
+    expect(maskContact('front desk')).toEqual({
+      contactMasked: '\u2022'.repeat(6),
+      contactKind: 'other',
+    });
     expect(maskContact('')).toEqual({ contactMasked: null, contactKind: null });
     expect(maskContact(null)).toEqual({ contactMasked: null, contactKind: null });
   });
@@ -274,24 +347,55 @@ describe('vault plane', () => {
   });
 
   it('serves only the record the nonce was issued for', async () => {
-    const ok = await handleVaultPlaneRequest(plane({ kind: 'record', consentRefId: 'CR-BBBBBBBB' }), {
-      method: 'POST',
-      path: '/vault/record',
-      body: { nonce },
-    });
+    const ok = await handleVaultPlaneRequest(
+      plane({ kind: 'record', consentRefId: 'CR-BBBBBBBB' }),
+      {
+        method: 'POST',
+        path: '/vault/record',
+        body: { nonce },
+      },
+    );
     expect(ok.status).toBe(200);
-    expect((ok.json as { record: { consentRefId: string } }).record.consentRefId).toBe('CR-BBBBBBBB');
-    const wrongPath = await handleVaultPlaneRequest(plane({ kind: 'record', consentRefId: 'CR-BBBBBBBB' }), {
-      method: 'POST',
-      path: '/vault/names',
-      body: { nonce },
-    });
+    expect((ok.json as { record: { consentRefId: string } }).record.consentRefId).toBe(
+      'CR-BBBBBBBB',
+    );
+    const wrongPath = await handleVaultPlaneRequest(
+      plane({ kind: 'record', consentRefId: 'CR-BBBBBBBB' }),
+      {
+        method: 'POST',
+        path: '/vault/names',
+        body: { nonce },
+      },
+    );
     expect(wrongPath.status).toBe(403);
   });
 
   it('refuses a used/expired nonce, a missing nonce and a missing vault', async () => {
-    expect((await handleVaultPlaneRequest(plane(null, { status: 401 }), { method: 'POST', path: '/vault/record', body: { nonce } })).status).toBe(403);
-    expect((await handleVaultPlaneRequest(plane(null), { method: 'POST', path: '/vault/record', body: {} })).status).toBe(400);
-    expect((await handleVaultPlaneRequest({ vaultRoot: null, redeem: async () => ({ scope: { kind: 'names' } }) }, { method: 'POST', path: '/vault/names', body: { nonce } })).status).toBe(409);
+    expect(
+      (
+        await handleVaultPlaneRequest(plane(null, { status: 401 }), {
+          method: 'POST',
+          path: '/vault/record',
+          body: { nonce },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await handleVaultPlaneRequest(plane(null), {
+          method: 'POST',
+          path: '/vault/record',
+          body: {},
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await handleVaultPlaneRequest(
+          { vaultRoot: null, redeem: async () => ({ scope: { kind: 'names' } }) },
+          { method: 'POST', path: '/vault/names', body: { nonce } },
+        )
+      ).status,
+    ).toBe(409);
   });
 });

@@ -46,4 +46,23 @@ function buildExportArgs(request) {
   return { ok: false, reason: 'Unknown export.' };
 }
 
-module.exports = { DEFAULT_VAULT_ROOT, validateVaultRoot, buildExportArgs };
+/**
+ * The vault's state as the RUNNING service reports it (GET /health), in plain
+ * words for the Vault screen. `probe` is main.js probeHealth()'s result.
+ * Only "Ready" means the service has written a file there and can encrypt
+ * backups; nothing here is guessed from the folder path alone.
+ */
+function describeVaultState(probe) {
+  if (!probe || !probe.reachable) return 'Unknown (the Gateway service is not running)';
+  const v = probe.health && probe.health.gateway && probe.health.gateway.vault;
+  if (!v || !v.configured) return 'Not set';
+  if (v.ready === true) return 'Ready';
+  if (v.writable === false)
+    return 'Needs attention: the Gateway service cannot write to this folder';
+  if (v.backupKeyReady === false)
+    return 'Needs attention: the backup encryption key is unavailable';
+  if (v.writable === null || v.backupKeyReady === null) return 'Checking...';
+  return 'Not confirmed (update DPDP Gateway)';
+}
+
+module.exports = { DEFAULT_VAULT_ROOT, validateVaultRoot, buildExportArgs, describeVaultState };

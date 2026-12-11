@@ -31,7 +31,14 @@ export class VaultPairingRepository {
       const { rows } = await client.query<VaultPairingRow>(
         `INSERT INTO gateway_vault_pairings (user_id, device_id, scope, consent_ref_id, nonce_hash, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLS}`,
-        [input.userId, input.deviceId, input.scope, input.consentRefId, input.nonceHash, input.expiresAt],
+        [
+          input.userId,
+          input.deviceId,
+          input.scope,
+          input.consentRefId,
+          input.nonceHash,
+          input.expiresAt,
+        ],
       );
       return rows[0]!;
     });

@@ -228,7 +228,9 @@ async function writeUnlocked(
       captureChannel: record.captureChannel,
       language: record.language,
       contacts: {
-        dpo: record.contacts.dpo ? `${record.contacts.dpo.fullName} <${record.contacts.dpo.email}>` : null,
+        dpo: record.contacts.dpo
+          ? `${record.contacts.dpo.fullName} <${record.contacts.dpo.email}>`
+          : null,
         grievanceOfficer: record.contacts.grievanceOfficer
           ? `${record.contacts.grievanceOfficer.fullName} <${record.contacts.grievanceOfficer.email}>`
           : null,
@@ -299,7 +301,9 @@ async function writeUnlocked(
     'Submitted At': record.submittedAt,
     'Stored At': writtenAt,
     'Business Name': record.businessName ?? '',
-    DPO: record.contacts.dpo ? `${record.contacts.dpo.fullName} <${record.contacts.dpo.email}>` : '',
+    DPO: record.contacts.dpo
+      ? `${record.contacts.dpo.fullName} <${record.contacts.dpo.email}>`
+      : '',
     'Grievance Officer': record.contacts.grievanceOfficer
       ? `${record.contacts.grievanceOfficer.fullName} <${record.contacts.grievanceOfficer.email}>`
       : '',

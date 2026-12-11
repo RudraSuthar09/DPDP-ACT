@@ -100,7 +100,9 @@ export function RegisterFieldsPanel({
   function cellValue(c: RegisterColumn): string {
     if (c.source === 'vault') return vaultValues?.[c.name] ?? '';
     if (perPurpose && c.source === 'record') {
-      const values = [...new Set((data?.rows ?? []).map((r) => r.cells[c.name] ?? '').filter(Boolean))];
+      const values = [
+        ...new Set((data?.rows ?? []).map((r) => r.cells[c.name] ?? '').filter(Boolean)),
+      ];
       return values.join(' | ');
     }
     return firstRow[c.name] ?? '';
@@ -108,7 +110,14 @@ export function RegisterFieldsPanel({
 
   return (
     <div className="panel" data-testid={`register-fields-${register}`} style={{ marginTop: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          gap: 12,
+        }}
+      >
         <div>
           <h2 style={{ margin: 0 }}>{def.title} — register fields</h2>
           <p className="muted" style={{ fontSize: '0.85rem', margin: '4px 0 0' }}>
@@ -123,7 +132,11 @@ export function RegisterFieldsPanel({
         )}
       </div>
 
-      {error && <div className="error" style={{ marginTop: 8 }}>{error}</div>}
+      {error && (
+        <div className="error" style={{ marginTop: 8 }}>
+          {error}
+        </div>
+      )}
       {!data && !error && <p className="muted">Loading…</p>}
 
       {data && (
@@ -173,7 +186,10 @@ export function RegisterFieldsPanel({
       {data && data.details.version > 0 && !editing && (
         <p className="muted" style={{ fontSize: '0.8rem', marginTop: 8 }}>
           Register fields version {data.details.version}
-          {data.details.updatedAt ? `, saved ${new Date(data.details.updatedAt).toLocaleString()}` : ''}.
+          {data.details.updatedAt
+            ? `, saved ${new Date(data.details.updatedAt).toLocaleString()}`
+            : ''}
+          .
         </p>
       )}
 
@@ -216,10 +232,26 @@ export function FieldInput({
 }) {
   const label = `register-field-${column.name}`;
   if (column.input === 'textarea') {
-    return <textarea aria-label={column.name} data-testid={label} rows={3} value={value} onChange={(e) => onChange(e.target.value)} />;
+    return (
+      <textarea
+        aria-label={column.name}
+        data-testid={label}
+        rows={3}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
   }
   if (column.input === 'date') {
-    return <input aria-label={column.name} data-testid={label} type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
+    return (
+      <input
+        aria-label={column.name}
+        data-testid={label}
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
   }
   if (column.input === 'multiselect') {
     const chosen = splitMultiValue(value);
@@ -229,10 +261,23 @@ export function FieldInput({
     const toggle = (o: string, on: boolean) =>
       onChange(joinMultiValue(on ? [...chosen, o] : chosen.filter((c) => c !== o)));
     return (
-      <div role="group" aria-label={column.name} data-testid={label} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 14px' }}>
+      <div
+        role="group"
+        aria-label={column.name}
+        data-testid={label}
+        style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 14px' }}
+      >
         {[...(column.options ?? []), ...extra].map((o) => (
-          <label key={o} style={{ display: 'flex', alignItems: 'center', gap: 4, margin: 0, fontWeight: 400 }}>
-            <input type="checkbox" style={{ width: 'auto' }} checked={chosen.includes(o)} onChange={(e) => toggle(o, e.target.checked)} />
+          <label
+            key={o}
+            style={{ display: 'flex', alignItems: 'center', gap: 4, margin: 0, fontWeight: 400 }}
+          >
+            <input
+              type="checkbox"
+              style={{ width: 'auto' }}
+              checked={chosen.includes(o)}
+              onChange={(e) => toggle(o, e.target.checked)}
+            />
             {o}
           </label>
         ))}
@@ -241,11 +286,20 @@ export function FieldInput({
   }
   if (column.input === 'yesno' || column.input === 'yesnounknown' || column.input === 'select') {
     const options: readonly string[] =
-      column.input === 'yesno' ? YES_NO : column.input === 'yesnounknown' ? YES_NO_UNKNOWN : (column.options ?? []);
+      column.input === 'yesno'
+        ? YES_NO
+        : column.input === 'yesnounknown'
+          ? YES_NO_UNKNOWN
+          : (column.options ?? []);
     // A stored value that is no longer offered stays selectable as itself.
     const legacy = value && !options.includes(value) ? value : null;
     return (
-      <select aria-label={column.name} data-testid={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select
+        aria-label={column.name}
+        data-testid={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
         <option value="">—</option>
         {options.map((o) => (
           <option key={o} value={o}>

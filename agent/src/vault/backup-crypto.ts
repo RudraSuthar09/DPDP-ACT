@@ -126,7 +126,12 @@ const B64 = /^[A-Za-z0-9+/]+=*$/;
  */
 export function loadOrCreateBackupKey(
   stateDir: string,
-  options: { platform?: NodeJS.Platform; run?: PowerShellRunner; now?: Date; create?: boolean } = {},
+  options: {
+    platform?: NodeJS.Platform;
+    run?: PowerShellRunner;
+    now?: Date;
+    create?: boolean;
+  } = {},
 ): BackupKey {
   const platform = options.platform ?? process.platform;
   const run = options.run ?? runPowerShellReal;

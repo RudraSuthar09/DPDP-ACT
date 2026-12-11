@@ -152,7 +152,6 @@ async function startService(install: Install, extraEnv: NodeJS.ProcessEnv = {}):
   };
 }
 
-
 function sheetRows(file: string, sheet: string): Array<Record<string, string>> {
   const wb = XLSX.read(readFileSync(file));
   return XLSX.utils.sheet_to_json<Record<string, string>>(wb.Sheets[sheet]!, { defval: '' });
@@ -282,11 +281,14 @@ describeBuilt(
         rmSync(install.root, { recursive: true, force: true });
       });
 
-      it("the heartbeat reports this Gateway's own loopback listener", () => {
+      it("the heartbeat reports this Gateway's own loopback listener (and, 0.2.1+, its vault status)", () => {
         const hb = backend.requests.find((r) => r.path === '/gateway/heartbeat');
         expect(JSON.parse(hb!.body)).toEqual({
           agentVersion: expect.any(String),
           localEndpoint: `http://127.0.0.1:${service!.port}`,
+          // No vault folder is configured in this journey: reported as such,
+          // never as ready, and with no location.
+          vault: { configured: false, ready: false, location: null, problem: null },
         });
       });
 
@@ -425,14 +427,23 @@ describeBuilt(
           purposesHeld: 1,
           filesRemoved: 0,
         });
-        const decisions = sheetRows(path.join(vault, '01_Registers', 'Consent', 'Consent_Register.xlsx'), 'Purpose Decisions');
-        expect(decisions.find((d) => d['Consent ID'] === 'CR-ABCD2345' && d['Purpose Key'] === 'stay_billing')?.Status).toBe('HELD');
-        expect(
-          existsSync(path.join(vault, '04_System', 'tasks', '9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b.json')),
-        ).toBe(true);
-        expect(readFileSync(path.join(vault, '04_System', 'consent_events.jsonl'), 'utf8')).toContain(
-          '"type":"ERASURE_REQUESTED"',
+        const decisions = sheetRows(
+          path.join(vault, '01_Registers', 'Consent', 'Consent_Register.xlsx'),
+          'Purpose Decisions',
         );
+        expect(
+          decisions.find(
+            (d) => d['Consent ID'] === 'CR-ABCD2345' && d['Purpose Key'] === 'stay_billing',
+          )?.Status,
+        ).toBe('HELD');
+        expect(
+          existsSync(
+            path.join(vault, '04_System', 'tasks', '9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b.json'),
+          ),
+        ).toBe(true);
+        expect(
+          readFileSync(path.join(vault, '04_System', 'consent_events.jsonl'), 'utf8'),
+        ).toContain('"type":"ERASURE_REQUESTED"');
       });
 
       it('claims advertising the vault', () => {
@@ -441,15 +452,34 @@ describeBuilt(
       });
 
       it('writes the answers into Consent_Register.xlsx, the receipt PDF and the notice snapshot, then acknowledges', () => {
-        const subs = sheetRows(path.join(vault, '01_Registers', 'Consent', 'Consent_Register.xlsx'), 'Submissions');
+        const subs = sheetRows(
+          path.join(vault, '01_Registers', 'Consent', 'Consent_Register.xlsx'),
+          'Submissions',
+        );
         expect(subs.map((r) => r['Consent ID'])).toEqual(['CR-ABCD2345']);
-        expect(existsSync(path.join(vault, '01_Registers', 'Consent', 'Customers', subs[0]!['Customer Folder']!, 'Consent_Receipt.pdf'))).toBe(true);
+        expect(
+          existsSync(
+            path.join(
+              vault,
+              '01_Registers',
+              'Consent',
+              'Customers',
+              subs[0]!['Customer Folder']!,
+              'Consent_Receipt.pdf',
+            ),
+          ),
+        ).toBe(true);
         expect(existsSync(path.join(vault, '04_System', 'notices', `${NOTICE}.json`))).toBe(true);
         expect(existsSync(path.join(vault, '01_consent_records'))).toBe(false); // no old-layout files
       });
 
-      it('status reports the vault configured and writable', async () => {
-        expect((await status(service!.port)).vault).toEqual({ configured: true, writable: true });
+      it('status reports the vault configured, written to and ready', async () => {
+        expect((await status(service!.port)).vault).toEqual({
+          configured: true,
+          writable: true, // a real file write in 04_System succeeded
+          backupKeyReady: true,
+          ready: true,
+        });
       });
 
       it('logs carry no value and no path', () => {

@@ -101,6 +101,23 @@ export async function ensureVaultLayout(root: string): Promise<void> {
   await mkdir(vaultPath(root, SYSTEM_DIR, 'tasks'), { recursive: true });
 }
 
+/**
+ * Proves the vault can actually be WRITTEN (not just that its folders exist):
+ * creates, reads back and deletes a small file in 04_System. Creating folders
+ * succeeds on folders that already exist even when no file inside can be
+ * written, so the folder check alone could report a vault "ready" that
+ * refuses every submission. Throws the underlying error (e.g. EPERM).
+ */
+export async function probeVaultWritable(root: string): Promise<void> {
+  const probe = vaultPath(root, SYSTEM_DIR, `.write-probe-${process.pid}`);
+  try {
+    await writeFile(probe, 'probe', { flag: 'w' });
+    if ((await readFile(probe, 'utf8')) !== 'probe') throw new Error('VAULT_PROBE_MISMATCH');
+  } finally {
+    await rm(probe, { force: true }).catch(() => undefined);
+  }
+}
+
 export async function exists(p: string): Promise<boolean> {
   try {
     await stat(p);
@@ -225,12 +242,13 @@ export function documentFileName(
 ): string {
   const ext = path.extname(originalFilename).toLowerCase();
   const safeExt = /^\.[a-z0-9]{1,8}$/.test(ext) ? ext : '';
-  const label = safeName(fieldLabel, 'Document')
-    .replace(/[\s.]+/g, '_')
-    .replace(/[()[\]{}'",;]+/g, '')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 50) || 'Document';
+  const label =
+    safeName(fieldLabel, 'Document')
+      .replace(/[\s.]+/g, '_')
+      .replace(/[()[\]{}'",;]+/g, '')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 50) || 'Document';
   const base = `${purposeKey}__${label}`;
   let name = `${base}${safeExt}`;
   for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${base}_${n}${safeExt}`;
@@ -331,8 +349,15 @@ export function fileSha256(bytes: Buffer): string {
 }
 
 /** A stable id for a stored document (same inputs -> same id on a retry). */
-export function documentId(consentRefId: string, purposeId: string, fieldId: string, n: number): string {
-  const h = createHash('sha256').update(`${consentRefId}|${purposeId}|${fieldId}|${n}`).digest('hex');
+export function documentId(
+  consentRefId: string,
+  purposeId: string,
+  fieldId: string,
+  n: number,
+): string {
+  const h = createHash('sha256')
+    .update(`${consentRefId}|${purposeId}|${fieldId}|${n}`)
+    .digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 

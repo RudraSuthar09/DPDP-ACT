@@ -654,6 +654,7 @@ document.getElementById('btn-sources-add').addEventListener('click', async () =>
 async function refreshVault() {
   const v = await window.gateway.getVault();
   document.getElementById('vault-root').textContent = v.vaultRoot || 'Not set yet';
+  document.getElementById('vault-state').textContent = v.state || '-';
   document.getElementById('vault-count').textContent =
     v.vaultRoot && typeof v.submissions === 'number' ? String(v.submissions) : '-';
   const input = document.getElementById('vault-path');
@@ -694,7 +695,12 @@ document.getElementById('btn-vault-save').addEventListener('click', async () => 
       );
       return;
     }
-    setNotice('vault-notice', 'Vault folder ready. New consent records will be saved here.');
+    // The helper only reports success after the restarted service wrote to the
+    // folder and loaded its backup key, so "ready" here is verified.
+    setNotice(
+      'vault-notice',
+      'Vault folder ready and verified. New consent records will be saved here.',
+    );
     await refreshVault();
   } finally {
     setBusy(btn, false, '', 'Use this folder');

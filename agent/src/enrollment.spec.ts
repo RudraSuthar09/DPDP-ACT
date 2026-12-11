@@ -234,7 +234,12 @@ describe('Phase 3C — heartbeat lifecycle', () => {
       },
     );
     await jest.advanceTimersByTimeAsync(0);
-    expect(heartbeat).toHaveBeenCalledWith(CRED.deviceToken, '1.0.0', 'http://loopback.test:7071', null);
+    expect(heartbeat).toHaveBeenCalledWith(
+      CRED.deviceToken,
+      '1.0.0',
+      'http://loopback.test:7071',
+      null,
+    );
     expect(onDashboardOrigins).toHaveBeenCalledWith(['https://app.dpdp.example']);
     await jest.advanceTimersByTimeAsync(10_000);
     expect(heartbeat).toHaveBeenCalledTimes(2);
@@ -244,9 +249,22 @@ describe('Phase 3C — heartbeat lifecycle', () => {
   it('(0.2.1) reports the vault status on every heartbeat, read fresh each tick', async () => {
     const heartbeat = jest.fn().mockResolvedValue(undefined);
     let ready: boolean | null = null;
-    const handle = startHeartbeat(fakeClient({ heartbeat }), CRED, '1.0.0', 10, () => {}, () => {}, {
-      getVault: () => ({ configured: true, ready, location: 'E:\\Vault', problem: ready === false ? 'NOT_WRITABLE' : null }),
-    });
+    const handle = startHeartbeat(
+      fakeClient({ heartbeat }),
+      CRED,
+      '1.0.0',
+      10,
+      () => {},
+      () => {},
+      {
+        getVault: () => ({
+          configured: true,
+          ready,
+          location: 'E:\\Vault',
+          problem: ready === false ? 'NOT_WRITABLE' : null,
+        }),
+      },
+    );
     await jest.advanceTimersByTimeAsync(0);
     expect(heartbeat).toHaveBeenLastCalledWith(CRED.deviceToken, '1.0.0', null, {
       configured: true,

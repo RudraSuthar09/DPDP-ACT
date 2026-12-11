@@ -126,7 +126,10 @@ async function gatewayCall<T>(
         'This Gateway version cannot show vault details yet. Update the DPDP Gateway on the vault computer.',
       );
     }
-    throw new VaultReadError('FAILED', json.message ?? `The Gateway refused the request (${json.error ?? res.status}).`);
+    throw new VaultReadError(
+      'FAILED',
+      json.message ?? `The Gateway refused the request (${json.error ?? res.status}).`,
+    );
   }
   return json as T;
 }

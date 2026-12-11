@@ -203,6 +203,25 @@ export function parseSetVaultInput(input: unknown): { vaultRoot: string } {
 }
 
 /**
+ * Step 1 of choosing a vault (run by the elevated helper BEFORE anything is
+ * saved): validates the path and creates the final-layout folders only
+ * (01_Registers, 02_Exports, 03_Backups, 04_System -- never the old layout).
+ * config.json is NOT touched, so a failure here or in the permission step
+ * leaves the current vault configured. Returns where config.json lives and
+ * the vault it currently names, so the helper can restore it exactly.
+ */
+export async function runPrepareVaultAction(
+  input: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<{ vaultRoot: string; configFilePath: string; previousVaultRoot: string | null }> {
+  const { vaultRoot } = parseSetVaultInput(input);
+  const { configFilePath, fileConfig } = resolveAgentConfig(env, platform);
+  await ensureVaultLayout(vaultRoot);
+  return { vaultRoot, configFilePath, previousVaultRoot: fileConfig?.vaultRoot ?? null };
+}
+
+/**
  * Sets the ONE vault folder in config.json (merged, never replacing other
  * settings) and creates its fixed sub-folders. Run by the elevated helper,
  * which also grants the service account write access before restarting the
@@ -283,6 +302,7 @@ async function main(): Promise<void> {
       case 'pair':
       case 'add-source':
       case 'authorize-folder':
+      case 'prepare-vault':
       case 'set-vault': {
         if (!flags.includes('--stdin'))
           return fail(`"${action}" reads its input from stdin only; pass --stdin.`);
@@ -292,6 +312,7 @@ async function main(): Promise<void> {
           return succeed();
         }
         if (action === 'set-vault') return succeed(await runSetVaultAction(input));
+        if (action === 'prepare-vault') return succeed(await runPrepareVaultAction(input));
         if (action === 'authorize-folder') return succeed(runAuthorizeFolderAction(input));
         return succeed(runAddSourceAction(input as GatewaySourceConfig));
       }
@@ -300,7 +321,7 @@ async function main(): Promise<void> {
         return succeed();
       default:
         return fail(
-          `Unknown action. Expected one of: pair, add-source, authorize-folder, set-vault, remove.`,
+          `Unknown action. Expected one of: pair, add-source, authorize-folder, prepare-vault, set-vault, remove.`,
         );
     }
   } catch (err) {

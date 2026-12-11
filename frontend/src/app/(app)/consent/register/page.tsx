@@ -58,7 +58,9 @@ export default function ConsentRegisterPage() {
       );
     } catch (err) {
       setNamesNote(
-        err instanceof VaultReadError ? err.message : 'Customer names could not be read from the vault.',
+        err instanceof VaultReadError
+          ? err.message
+          : 'Customer names could not be read from the vault.',
       );
     }
   }, []);
@@ -165,7 +167,10 @@ export default function ConsentRegisterPage() {
                     <span className={`badge ${statusBadge(i.status)}`}>{i.status}</span>
                   </td>
                   <td>
-                    <Link href={`/consent/register/${i.consentRefId}`} data-testid={`view-${i.consentRefId}`}>
+                    <Link
+                      href={`/consent/register/${i.consentRefId}`}
+                      data-testid={`view-${i.consentRefId}`}
+                    >
                       View details
                     </Link>
                   </td>

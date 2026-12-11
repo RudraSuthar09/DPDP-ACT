@@ -32,7 +32,12 @@ const {
 } = require('./request-file');
 const { defaultConfigFilePath, resolveInstallLayout } = require('./paths');
 const { interpretStatus, parseServiceState } = require('./status-check');
-const { DEFAULT_VAULT_ROOT, buildExportArgs, validateVaultRoot } = require('./vault');
+const {
+  DEFAULT_VAULT_ROOT,
+  buildExportArgs,
+  describeVaultState,
+  validateVaultRoot,
+} = require('./vault');
 const { runVaultCli: runVaultCliIn } = require('./vault-runner');
 // The shared DPDP update manager ({app}\gateway-app\client-updates; the same
 // relative location, ../../client-updates, in a development checkout).
@@ -300,11 +305,13 @@ function runVaultCli(args) {
 
 ipcMain.handle('gateway:get-vault', async () => {
   const vaultRoot = readVaultRoot();
-  if (!vaultRoot) return { vaultRoot: null, defaultRoot: DEFAULT_VAULT_ROOT };
+  const state = describeVaultState(await probeHealth());
+  if (!vaultRoot) return { vaultRoot: null, defaultRoot: DEFAULT_VAULT_ROOT, state };
   const status = await runVaultCli(['status']);
   return {
     vaultRoot,
     defaultRoot: DEFAULT_VAULT_ROOT,
+    state,
     submissions: status && status.ok ? status.submissions : null,
   };
 });

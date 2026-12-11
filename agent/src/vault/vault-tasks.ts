@@ -137,8 +137,16 @@ async function applyUnlocked(
         if (d.Status !== 'HELD') {
           d.Status = 'HELD';
           d['Status Date'] = at;
-          pushHistory(store, ref, d['Purpose ID'], d.Purpose, at, 'HELD', task.id,
-            `${task.kind === 'ERASURE' ? 'Erasure' : 'Withdrawal'} requested — kept: ${reason}`);
+          pushHistory(
+            store,
+            ref,
+            d['Purpose ID'],
+            d.Purpose,
+            at,
+            'HELD',
+            task.id,
+            `${task.kind === 'ERASURE' ? 'Erasure' : 'Withdrawal'} requested — kept: ${reason}`,
+          );
           changed = true;
         }
         continue;
@@ -146,7 +154,9 @@ async function applyUnlocked(
 
       // CONSENT purpose: erase the answers and documents, keep a tombstone.
       if (d.Status !== 'ERASED') {
-        for (const a of store.answers.filter((x) => x['Consent ID'] === ref && x['Purpose ID'] === d['Purpose ID'])) {
+        for (const a of store.answers.filter(
+          (x) => x['Consent ID'] === ref && x['Purpose ID'] === d['Purpose ID'],
+        )) {
           if (a['Document File'] && folder && !a['Erased At']) {
             if (/^[^\\/:*?"<>|]{1,200}$/.test(a['Document File'])) {
               const file = vaultPath(root, ...folder, a['Document File']);
@@ -155,7 +165,13 @@ async function applyUnlocked(
                   await rm(file, { force: true });
                 } catch (err) {
                   if (!isLockedError(err)) throw err;
-                  await pend(root, task, filesRemoved, at, 'A customer document is open in another program.');
+                  await pend(
+                    root,
+                    task,
+                    filesRemoved,
+                    at,
+                    'A customer document is open in another program.',
+                  );
                   throw pendedError();
                 }
                 filesRemoved += 1;
@@ -169,8 +185,18 @@ async function applyUnlocked(
         }
         d.Status = 'ERASED';
         d['Status Date'] = at;
-        pushHistory(store, ref, d['Purpose ID'], d.Purpose, at, 'ERASED', task.id,
-          task.kind === 'WITHDRAWAL' ? 'Consent withdrawn — data erased.' : 'Erasure requested — data erased.');
+        pushHistory(
+          store,
+          ref,
+          d['Purpose ID'],
+          d.Purpose,
+          at,
+          'ERASED',
+          task.id,
+          task.kind === 'WITHDRAWAL'
+            ? 'Consent withdrawn — data erased.'
+            : 'Erasure requested — data erased.',
+        );
         changed = true;
         newlyErased += 1;
         erasedRefs.add(ref);
@@ -231,14 +257,26 @@ async function applyUnlocked(
     // Saved on a retry too (erasedRefs non-empty), so an older backup a
     // previous attempt could not remove is purged now.
     if (changed || erasedRefs.size > 0)
-      await saveConsentStore(root, store, { purgeBackups: newlyErased > 0 || renames.length > 0 || erasedRefs.size > 0, now });
+      await saveConsentStore(root, store, {
+        purgeBackups: newlyErased > 0 || renames.length > 0 || erasedRefs.size > 0,
+        now,
+      });
   } catch (err) {
     // Put folders back so the workbook on disk still points at them.
     for (const r of done.reverse()) {
-      await rename(vaultPath(root, ...CUSTOMERS_DIR, r.to), vaultPath(root, ...CUSTOMERS_DIR, r.from)).catch(() => undefined);
+      await rename(
+        vaultPath(root, ...CUSTOMERS_DIR, r.to),
+        vaultPath(root, ...CUSTOMERS_DIR, r.from),
+      ).catch(() => undefined);
     }
     if (isLockedError(err)) {
-      await pend(root, task, filesRemoved, at, 'A customer folder or backup is open in another program.');
+      await pend(
+        root,
+        task,
+        filesRemoved,
+        at,
+        'A customer folder or backup is open in another program.',
+      );
       throw pendedError();
     }
     throw err;
@@ -251,9 +289,12 @@ async function applyUnlocked(
   }
   if (erasedRefs.size > 0) {
     const { removed, locked } = await purgeExports(root, erasedRefs);
-    if (removed > 0) log(`[Vault] Removed ${removed} on-demand export(s) that contained erased data.`);
+    if (removed > 0)
+      log(`[Vault] Removed ${removed} on-demand export(s) that contained erased data.`);
     if (locked > 0) {
-      log(`[Vault] ${locked} export(s) containing erased data are open in another program — the erasure stays PENDING and is retried automatically once they are closed.`);
+      log(
+        `[Vault] ${locked} export(s) containing erased data are open in another program — the erasure stays PENDING and is retried automatically once they are closed.`,
+      );
       await pend(root, task, filesRemoved, at, `${locked} export(s) open in another program.`);
       throw pendedError();
     }
@@ -261,7 +302,8 @@ async function applyUnlocked(
   const earlier = await readPending(root, task.id);
   filesRemoved += earlier?.filesRemoved ?? 0;
 
-  const status: VaultTaskResult['status'] = purposesHeld > 0 ? 'HELD_BY_STATUTORY_LAW' : 'COMPLETED';
+  const status: VaultTaskResult['status'] =
+    purposesHeld > 0 ? 'HELD_BY_STATUTORY_LAW' : 'COMPLETED';
   const outcome: VaultTaskResult = {
     status,
     holdReason: purposesHeld > 0 ? [...holdReasons].join(' ').slice(0, 500) : null,
@@ -342,7 +384,13 @@ async function readPending(root: string, taskId: string): Promise<PendingErasure
   }
 }
 
-async function pend(root: string, task: VaultTask, filesRemoved: number, at: string, reason: string): Promise<void> {
+async function pend(
+  root: string,
+  task: VaultTask,
+  filesRemoved: number,
+  at: string,
+  reason: string,
+): Promise<void> {
   const prev = await readPending(root, task.id);
   const next: PendingErasure = {
     taskId: task.id,
@@ -384,7 +432,9 @@ function pushHistory(
 
 export async function rollbackArchives(root: string): Promise<string[]> {
   try {
-    return (await readdir(vaultPath(root, BACKUPS_DIR))).filter((n) => /^Pre_Migration_\d{8}-\d{6,9}$/.test(n));
+    return (await readdir(vaultPath(root, BACKUPS_DIR))).filter((n) =>
+      /^Pre_Migration_\d{8}-\d{6,9}$/.test(n),
+    );
   } catch {
     return [];
   }
@@ -396,7 +446,10 @@ export async function rollbackArchives(root: string): Promise<string[]> {
  * register exports (regenerable at any time), in 02_Exports and the legacy
  * 05_exports — plus the obsolete pre-migration copy of the consent workbook.
  */
-async function purgeExports(root: string, refs: Set<string>): Promise<{ removed: number; locked: number }> {
+async function purgeExports(
+  root: string,
+  refs: Set<string>,
+): Promise<{ removed: number; locked: number }> {
   let removed = 0;
   let locked = 0;
   for (const dir of [EXPORTS_DIR, LEGACY_EXPORTS_FOLDER]) {
@@ -407,7 +460,9 @@ async function purgeExports(root: string, refs: Set<string>): Promise<{ removed:
       continue;
     }
     for (const n of names) {
-      const personPackage = [...refs].some((ref) => new RegExp(`(^|__)${ref}_\\d{8}-\\d{6}$`).test(n));
+      const personPackage = [...refs].some((ref) =>
+        new RegExp(`(^|__)${ref}_\\d{8}-\\d{6}$`).test(n),
+      );
       const registerExport = /^consent_register_\d{8}-\d{6}\.(xlsx|csv|pdf)$/.test(n);
       const staleWorkbook = dir === LEGACY_EXPORTS_FOLDER && n === 'Consent_Register.xlsx';
       if (!personPackage && !registerExport && !staleWorkbook) continue;

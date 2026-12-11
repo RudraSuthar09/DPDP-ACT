@@ -57,7 +57,9 @@ export class ProcessorsRepository {
 
   touch(id: string): Promise<void> {
     return this.db.withTenant(async (client) => {
-      await client.query(`UPDATE third_party_processors SET updated_at = now() WHERE id = $1`, [id]);
+      await client.query(`UPDATE third_party_processors SET updated_at = now() WHERE id = $1`, [
+        id,
+      ]);
     });
   }
 

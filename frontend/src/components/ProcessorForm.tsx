@@ -53,19 +53,33 @@ export function ProcessorForm({
       {PROCESSOR_SECTIONS.map((section) => (
         <fieldset key={section} style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
           <h3 style={{ margin: '8px 0 6px' }}>{section}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '4px 16px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+              gap: '4px 16px',
+            }}
+          >
             {columns
               .filter((c) => c.section === section)
               .map((c) => (
                 <div
                   key={c.name}
-                  style={c.input === 'textarea' || c.input === 'multiselect' ? { gridColumn: '1 / -1' } : undefined}
+                  style={
+                    c.input === 'textarea' || c.input === 'multiselect'
+                      ? { gridColumn: '1 / -1' }
+                      : undefined
+                  }
                 >
                   <label>
                     {c.name}
                     {c.required && ' *'}
                   </label>
-                  <FieldInput column={c} value={form[c.name] ?? ''} onChange={(v) => setForm((f) => ({ ...f, [c.name]: v }))} />
+                  <FieldInput
+                    column={c}
+                    value={form[c.name] ?? ''}
+                    onChange={(v) => setForm((f) => ({ ...f, [c.name]: v }))}
+                  />
                 </div>
               ))}
           </div>

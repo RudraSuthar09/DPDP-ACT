@@ -16,6 +16,8 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "format:check:local": "prettier --check --end-of-line auto \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "verify": "pnpm format:check:local && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
     "doctor": "node scripts/doctor.mjs",
     "db:local": "node scripts/local-db.mjs",
     "db:local:reset": "node scripts/local-db.mjs --reset",

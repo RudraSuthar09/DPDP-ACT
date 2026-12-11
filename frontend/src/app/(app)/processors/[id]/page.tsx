@@ -83,7 +83,8 @@ export default function ProcessorPage() {
   async function onRemove() {
     const reason = await promptText({
       title: 'Remove this processor (recorded by mistake)',
-      label: 'Why is it being removed? Kept in the audit log. To stop using a processor, deactivate it instead.',
+      label:
+        'Why is it being removed? Kept in the audit log. To stop using a processor, deactivate it instead.',
       required: true,
       confirmLabel: 'Remove',
     });
@@ -116,7 +117,10 @@ export default function ProcessorPage() {
             {p.status === 'removed' ? (
               <span className="badge error">Removed</span>
             ) : (
-              <span className={`badge ${opStatus === 'Active' ? 'success' : opStatus ? 'neutral' : 'warning'}`} data-testid="processor-status">
+              <span
+                className={`badge ${opStatus === 'Active' ? 'success' : opStatus ? 'neutral' : 'warning'}`}
+                data-testid="processor-status"
+              >
                 {opStatus || 'Status not set'}
               </span>
             )}{' '}
@@ -131,11 +135,21 @@ export default function ProcessorPage() {
                 Edit
               </button>
               {opStatus === 'Active' ? (
-                <button type="button" disabled={busy} onClick={() => void onSetStatus('Inactive')} data-testid="deactivate-processor">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onSetStatus('Inactive')}
+                  data-testid="deactivate-processor"
+                >
                   Deactivate
                 </button>
               ) : (
-                <button type="button" disabled={busy} onClick={() => void onSetStatus('Active')} data-testid="activate-processor">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onSetStatus('Active')}
+                  data-testid="activate-processor"
+                >
                   Activate
                 </button>
               )}
@@ -148,7 +162,13 @@ export default function ProcessorPage() {
       />
       {error && <div className="error">{error}</div>}
       {editing ? (
-        <ProcessorForm initial={p.values} submitLabel="Save changes" busy={busy} onSubmit={(v) => void onSave(v)} onCancel={() => setEditing(false)} />
+        <ProcessorForm
+          initial={p.values}
+          submitLabel="Save changes"
+          busy={busy}
+          onSubmit={(v) => void onSave(v)}
+          onCancel={() => setEditing(false)}
+        />
       ) : (
         <div data-testid="processor-details">
           {PROCESSOR_SECTIONS.map((section) => (
@@ -168,7 +188,9 @@ export default function ProcessorPage() {
                       .map((c) => (
                         <tr key={c.name}>
                           <td style={{ width: '32%' }}>{c.name}</td>
-                          <td style={{ whiteSpace: 'pre-wrap' }}>{p.values[c.name] || <span className="muted">—</span>}</td>
+                          <td style={{ whiteSpace: 'pre-wrap' }}>
+                            {p.values[c.name] || <span className="muted">—</span>}
+                          </td>
                         </tr>
                       ))}
                   </tbody>

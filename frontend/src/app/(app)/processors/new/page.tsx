@@ -36,7 +36,10 @@ export default function NewProcessorPage() {
       <p>
         <Link href="/processors">← Third Party Processors</Link>
       </p>
-      <PageHeader title="Add processor" subtitle="A Vendor ID (VND-001, VND-002…) is generated when you save." />
+      <PageHeader
+        title="Add processor"
+        subtitle="A Vendor ID (VND-001, VND-002…) is generated when you save."
+      />
       {error && <div className="error">{error}</div>}
       <ProcessorForm
         initial={{ Status: 'Active' }}

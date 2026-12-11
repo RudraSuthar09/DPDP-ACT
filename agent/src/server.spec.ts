@@ -92,7 +92,7 @@ describe('Phase 3B — the Local Agent HTTP boundary', () => {
       sourcesConfigured: 0,
       storageRootsConfigured: 0,
 
-      vault: { configured: false, writable: null },
+      vault: { configured: false, writable: null, backupKeyReady: null, ready: false },
       pendingFolderAuthorizations: 0,
       sourceKinds: {},
       enrollmentError: null,
@@ -250,7 +250,7 @@ describe('(Phase 2) GET /health — live gateway status provider wiring', () => 
           sourcesConfigured: 2,
           storageRootsConfigured: 1,
 
-          vault: { configured: false, writable: null },
+          vault: { configured: false, writable: null, backupKeyReady: null, ready: false },
           pendingFolderAuthorizations: 0,
           sourceKinds: { postgresql: 1, csv: 1 },
           enrollmentError: null,
@@ -294,7 +294,7 @@ describe('(Phase 3) adversarial requests against the local listener', () => {
     sourcesConfigured: 1,
     storageRootsConfigured: 0,
 
-    vault: { configured: false, writable: null },
+    vault: { configured: false, writable: null, backupKeyReady: null, ready: false },
     pendingFolderAuthorizations: 0,
     sourceKinds: { postgresql: 1 },
     enrollmentError: null,

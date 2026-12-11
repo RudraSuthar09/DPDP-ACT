@@ -11,7 +11,13 @@ import { writeVaultSubmission } from './vault-submission';
 import { applyVaultTask } from './vault-tasks';
 import { archiveIo } from './vault-legacy';
 import { readVaultRecordView } from './vault-view';
-import { hotelRecord, P_MKT, P_STAY, readSheet, writeLegacyVaultSubmission } from './vault-test-support';
+import {
+  hotelRecord,
+  P_MKT,
+  P_STAY,
+  readSheet,
+  writeLegacyVaultSubmission,
+} from './vault-test-support';
 
 const SUBJECT = 'a'.repeat(64);
 const T1 = '0f1e2d3c-4b5a-4968-8776-655443322110';
@@ -33,7 +39,18 @@ function task(kind: VaultTask['kind'], overrides: Partial<VaultTask> = {}): Vaul
 /** A submission that holds only a CONSENT purpose (nothing is legally held). */
 function consentOnly(ref: string): VaultSubmissionRecord {
   const r = hotelRecord(ref);
-  return { ...r, purposes: [{ ...r.purposes[1]!, fields: [{ fieldId: 'f-n', label: 'Full name', textValue: 'Asha Verma' }, ...r.purposes[1]!.fields] }] };
+  return {
+    ...r,
+    purposes: [
+      {
+        ...r.purposes[1]!,
+        fields: [
+          { fieldId: 'f-n', label: 'Full name', textValue: 'Asha Verma' },
+          ...r.purposes[1]!.fields,
+        ],
+      },
+    ],
+  };
 }
 
 let root: string;
@@ -50,31 +67,70 @@ describe('vault withdrawal & erasure tasks (Consent_Register.xlsx)', () => {
   it('WITHDRAWAL erases only that CONSENT purpose (answers + document) and logs WITHDRAWN; the statutory record is untouched', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
     const r = await applyVaultTask(root, task('WITHDRAWAL'), new Date('2026-12-05T08:00:01Z'));
-    expect(r).toMatchObject({ status: 'COMPLETED', recordsMatched: 1, purposesErased: 1, purposesHeld: 0, filesRemoved: 1, alreadyDone: false });
+    expect(r).toMatchObject({
+      status: 'COMPLETED',
+      recordsMatched: 1,
+      purposesErased: 1,
+      purposesHeld: 0,
+      filesRemoved: 1,
+      alreadyDone: false,
+    });
 
     const a = await answers();
     const mkt = a.filter((x) => x['Purpose Key'] === 'marketing_optin');
-    expect(mkt.every((x) => x.Status === 'ERASED' && x['Submitted Value'] === '' && x['Original File Name'] === '')).toBe(true);
-    expect(mkt.find((x) => x['Field Type'] === 'document')).toMatchObject({ 'SHA-256': expect.stringMatching(/^[0-9a-f]{64}$/), 'Erased At': '2026-12-05T08:00:01.000Z' });
-    expect(a.filter((x) => x['Purpose Key'] === 'stay_billing').every((x) => x.Status === 'ACTIVE')).toBe(true);
-    expect(readdirSync(path.join(customers(), 'Asha_Verma__CR-7K3M9QXA')).sort()).toEqual(['Consent_Receipt.pdf', 'stay_billing__ID_proof.png']);
+    expect(
+      mkt.every(
+        (x) =>
+          x.Status === 'ERASED' && x['Submitted Value'] === '' && x['Original File Name'] === '',
+      ),
+    ).toBe(true);
+    expect(mkt.find((x) => x['Field Type'] === 'document')).toMatchObject({
+      'SHA-256': expect.stringMatching(/^[0-9a-f]{64}$/),
+      'Erased At': '2026-12-05T08:00:01.000Z',
+    });
+    expect(
+      a.filter((x) => x['Purpose Key'] === 'stay_billing').every((x) => x.Status === 'ACTIVE'),
+    ).toBe(true);
+    expect(readdirSync(path.join(customers(), 'Asha_Verma__CR-7K3M9QXA')).sort()).toEqual([
+      'Consent_Receipt.pdf',
+      'stay_billing__ID_proof.png',
+    ]);
 
     const decisions = await readSheet(workbookPath(root), 'Purpose Decisions');
-    expect(decisions.map((d) => [d['Purpose Key'], d.Status])).toEqual([['stay_billing', 'ACTIVE'], ['marketing_optin', 'ERASED']]);
-    expect((await readSheet(workbookPath(root), 'Status History')).pop()).toMatchObject({ Status: 'ERASED', 'Task ID': T1 });
+    expect(decisions.map((d) => [d['Purpose Key'], d.Status])).toEqual([
+      ['stay_billing', 'ACTIVE'],
+      ['marketing_optin', 'ERASED'],
+    ]);
+    expect((await readSheet(workbookPath(root), 'Status History')).pop()).toMatchObject({
+      Status: 'ERASED',
+      'Task ID': T1,
+    });
     expect((await readEventLines(root)).map((e) => e.status)).toEqual(['GRANTED', 'WITHDRAWN']);
     // The name stays: the guest register (statutory) is still kept.
-    expect((await readSheet(workbookPath(root), 'Submissions'))[0]!['Data Principal Name']).toBe('Asha Verma');
+    expect((await readSheet(workbookPath(root), 'Submissions'))[0]!['Data Principal Name']).toBe(
+      'Asha Verma',
+    );
   });
 
   it('erased values do not survive in a backup: older backups are purged and a fresh one written', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'), new Date('2026-12-01T10:00:00Z'));
-    await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar', subjectKey: 'b'.repeat(64) }), new Date('2026-12-01T10:00:01Z'));
+    await writeVaultSubmission(
+      root,
+      hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar', subjectKey: 'b'.repeat(64) }),
+      new Date('2026-12-01T10:00:01Z'),
+    );
     expect(backups()).toHaveLength(2);
     await applyVaultTask(root, task('WITHDRAWAL'), new Date('2026-12-05T08:00:01Z'));
     expect(backups()).toHaveLength(1);
-    const backupAnswers = await readSheet(path.join(root, '03_Backups', 'Consent', backups()[0]!), 'Submitted Form Data');
-    expect(backupAnswers.filter((x) => x['Consent ID'] === 'CR-7K3M9QXA' && x['Purpose Key'] === 'marketing_optin').every((x) => x['Submitted Value'] === '')).toBe(true);
+    const backupAnswers = await readSheet(
+      path.join(root, '03_Backups', 'Consent', backups()[0]!),
+      'Submitted Form Data',
+    );
+    expect(
+      backupAnswers
+        .filter((x) => x['Consent ID'] === 'CR-7K3M9QXA' && x['Purpose Key'] === 'marketing_optin')
+        .every((x) => x['Submitted Value'] === ''),
+    ).toBe(true);
   });
 
   it('ERASURE erases CONSENT data, HOLDS statutory records with reason and date, and logs ERASURE_REQUESTED', async () => {
@@ -89,8 +145,13 @@ describe('vault withdrawal & erasure tasks (Consent_Register.xlsx)', () => {
       purposesHeld: 1,
     });
     const decisions = await readSheet(workbookPath(root), 'Purpose Decisions');
-    expect(decisions.map((d) => [d['Purpose Key'], d.Status])).toEqual([['stay_billing', 'HELD'], ['marketing_optin', 'ERASED']]);
-    expect(existsSync(path.join(customers(), 'Asha_Verma__CR-7K3M9QXA', 'stay_billing__ID_proof.png'))).toBe(true);
+    expect(decisions.map((d) => [d['Purpose Key'], d.Status])).toEqual([
+      ['stay_billing', 'HELD'],
+      ['marketing_optin', 'ERASED'],
+    ]);
+    expect(
+      existsSync(path.join(customers(), 'Asha_Verma__CR-7K3M9QXA', 'stay_billing__ID_proof.png')),
+    ).toBe(true);
     const log = readFileSync(path.join(root, '04_System', 'consent_events.jsonl'), 'utf8');
     expect(log).toContain('"type":"ERASURE_REQUESTED"');
     expect(existsSync(path.join(root, '04_System', 'tasks', `${T1}.json`))).toBe(true);
@@ -126,23 +187,52 @@ describe('vault withdrawal & erasure tasks (Consent_Register.xlsx)', () => {
       generatedAt: '2026-12-05T09:00:00.000Z',
       organisationName: 'Sea View Hotel',
       registers: [
-        { key: 'consent', rows: [{ id: 'CR-7K3M9QXA:x', vaultMatch: { consentRefId: 'CR-7K3M9QXA' }, cells: { 'Consent ID': 'CR-7K3M9QXA' } }] },
-        { key: 'grievance', rows: [{ id: 'g1', vaultMatch: { subjectKey: SUBJECT }, cells: { 'Grievance ID': 'GRV-1' } }] },
+        {
+          key: 'consent',
+          rows: [
+            {
+              id: 'CR-7K3M9QXA:x',
+              vaultMatch: { consentRefId: 'CR-7K3M9QXA' },
+              cells: { 'Consent ID': 'CR-7K3M9QXA' },
+            },
+          ],
+        },
+        {
+          key: 'grievance',
+          rows: [
+            { id: 'g1', vaultMatch: { subjectKey: SUBJECT }, cells: { 'Grievance ID': 'GRV-1' } },
+          ],
+        },
       ],
     };
     await writeRegisterWorkbooks(root, snapshot, new Map());
     const reg = await readSheet(workbookPath(root), 'Consent Register', 2);
     expect(reg[0]).toMatchObject({ 'Consent ID': 'CR-7K3M9QXA', 'Data Principal Name': '' });
-    const g = await readSheet(path.join(root, '01_Registers', 'Grievances', 'Grievance_Register.xlsx'), 'Register', 2);
+    const g = await readSheet(
+      path.join(root, '01_Registers', 'Grievances', 'Grievance_Register.xlsx'),
+      'Register',
+      2,
+    );
     expect(g[0]!['Data Principal Name']).toBe('');
   });
 
   it('on-demand exports that contain the erased person are removed (they can be regenerated)', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
-    await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar', subjectKey: 'b'.repeat(64) }));
+    await writeVaultSubmission(
+      root,
+      hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar', subjectKey: 'b'.repeat(64) }),
+    );
     await exportRegister(root, 'csv', new Date('2026-12-02T09:00:00'));
-    const pkg = await exportSubject(root, { consentRefId: 'CR-7K3M9QXA' }, new Date('2026-12-02T09:00:00'));
-    const other = await exportSubject(root, { consentRefId: 'CR-7K3M9QXB' }, new Date('2026-12-02T09:00:00'));
+    const pkg = await exportSubject(
+      root,
+      { consentRefId: 'CR-7K3M9QXA' },
+      new Date('2026-12-02T09:00:00'),
+    );
+    const other = await exportSubject(
+      root,
+      { consentRefId: 'CR-7K3M9QXB' },
+      new Date('2026-12-02T09:00:00'),
+    );
     await applyVaultTask(root, task('WITHDRAWAL'));
     const left = readdirSync(path.join(root, '02_Exports'));
     expect(left).toEqual([path.basename(other.folder)]);
@@ -156,24 +246,39 @@ describe('vault withdrawal & erasure tasks (Consent_Register.xlsx)', () => {
     const again = await applyVaultTask(root, task('ERASURE'));
     expect(again).toEqual({ ...first, alreadyDone: true });
     expect(readFileSync(workbookPath(root)).equals(before)).toBe(true);
-    expect(readFileSync(path.join(root, '04_System', 'consent_events.jsonl'), 'utf8').match(/ERASURE_REQUESTED/g)).toHaveLength(1);
+    expect(
+      readFileSync(path.join(root, '04_System', 'consent_events.jsonl'), 'utf8').match(
+        /ERASURE_REQUESTED/g,
+      ),
+    ).toHaveLength(1);
   });
 
   it('a person with nothing in the vault completes with zero matches', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
     const r = await applyVaultTask(root, task('ERASURE', { subjectKey: 'c'.repeat(64), id: T2 }));
-    expect(r).toMatchObject({ status: 'COMPLETED', recordsMatched: 0, purposesErased: 0, purposesHeld: 0 });
+    expect(r).toMatchObject({
+      status: 'COMPLETED',
+      recordsMatched: 0,
+      purposesErased: 0,
+      purposesHeld: 0,
+    });
   });
 
   it('refuses a malformed task with a fixed code', async () => {
-    await expect(applyVaultTask(root, { ...task('ERASURE'), id: '../../x' })).rejects.toThrow('VAULT_TASK_INVALID');
-    await expect(applyVaultTask(root, task('WITHDRAWAL', { purposeId: null }))).rejects.toThrow('VAULT_TASK_INVALID');
+    await expect(applyVaultTask(root, { ...task('ERASURE'), id: '../../x' })).rejects.toThrow(
+      'VAULT_TASK_INVALID',
+    );
+    await expect(applyVaultTask(root, task('WITHDRAWAL', { purposeId: null }))).rejects.toThrow(
+      'VAULT_TASK_INVALID',
+    );
   });
 
   it('exports still work after an erasure and never include an erased document', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
     await applyVaultTask(root, task('WITHDRAWAL'));
-    expect((await registerRows(root)).find((r) => r.purposeKey === 'marketing_optin')).toMatchObject({ status: 'Erased', files: 0 });
+    expect(
+      (await registerRows(root)).find((r) => r.purposeKey === 'marketing_optin'),
+    ).toMatchObject({ status: 'Erased', files: 0 });
     const pkg = await exportSubject(root, { consentRefId: 'CR-7K3M9QXA' });
     expect(readdirSync(path.join(pkg.folder, 'files'))).toEqual(['stay_billing']);
   });
@@ -192,9 +297,13 @@ describe('vault withdrawal & erasure tasks (Consent_Register.xlsx)', () => {
     const receipt = JSON.parse((await archiveIo.read(receiptFile)).toString('utf8'));
     expect(receipt).toMatchObject({ customerName: null, contact: null, localReference: null });
     // No name in any folder name of the (encrypted) archive either.
-    expect(readdirSync(path.join(archive, '03_purpose_records', 'marketing_optin'))).toEqual(['CR-7K3M9QXA']);
+    expect(readdirSync(path.join(archive, '03_purpose_records', 'marketing_optin'))).toEqual([
+      'CR-7K3M9QXA',
+    ]);
     const folder = path.join(archive, '03_purpose_records', 'marketing_optin', 'CR-7K3M9QXA');
-    const record = JSON.parse((await archiveIo.read(path.join(folder, 'record.json'))).toString('utf8'));
+    const record = JSON.parse(
+      (await archiveIo.read(path.join(folder, 'record.json'))).toString('utf8'),
+    );
     expect(record).toMatchObject({ status: 'ERASED', values: [] });
     expect(readdirSync(folder)).toEqual(['record.json.enc']);
   });
@@ -224,7 +333,11 @@ describe('readable customer folder names', () => {
 
   it('a person export folder is <Name>__<consentRefId>_<time>', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
-    const pkg = await exportSubject(root, { consentRefId: 'CR-7K3M9QXA' }, new Date('2026-12-02T09:00:00'));
+    const pkg = await exportSubject(
+      root,
+      { consentRefId: 'CR-7K3M9QXA' },
+      new Date('2026-12-02T09:00:00'),
+    );
     expect(path.basename(pkg.folder)).toBe('Asha_Verma__CR-7K3M9QXA_20261202-090000');
   });
 });

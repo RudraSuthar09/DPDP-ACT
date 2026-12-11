@@ -12,7 +12,13 @@ import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { VaultTask } from '@dpdp/shared';
 import { decryptBackup, encryptBackup, ENCRYPTED_SUFFIX } from './backup-crypto';
-import { CONSENT_REF_RE, PURPOSE_KEY_RE, exists, isLockedError, writeFileAtomically } from './vault-store';
+import {
+  CONSENT_REF_RE,
+  PURPOSE_KEY_RE,
+  exists,
+  isLockedError,
+  writeFileAtomically,
+} from './vault-store';
 
 /** File access for a legacy-format copy: plain (folders still in the vault
  *  root, before retirement) or the encrypted pre-migration archive. */
@@ -35,7 +41,8 @@ export const plainIo: LegacyIo = {
  *  replaced by its encrypted form on the next write. */
 export const archiveIo: LegacyIo = {
   async read(f) {
-    if (await exists(f + ENCRYPTED_SUFFIX)) return decryptBackup(await readFile(f + ENCRYPTED_SUFFIX));
+    if (await exists(f + ENCRYPTED_SUFFIX))
+      return decryptBackup(await readFile(f + ENCRYPTED_SUFFIX));
     return readFile(f);
   },
   async write(f, d) {
@@ -47,7 +54,13 @@ export const archiveIo: LegacyIo = {
     await rm(f, { force: true });
   },
   async list(d) {
-    return [...new Set((await readdir(d)).map((n) => (n.endsWith(ENCRYPTED_SUFFIX) ? n.slice(0, -ENCRYPTED_SUFFIX.length) : n)))];
+    return [
+      ...new Set(
+        (await readdir(d)).map((n) =>
+          n.endsWith(ENCRYPTED_SUFFIX) ? n.slice(0, -ENCRYPTED_SUFFIX.length) : n,
+        ),
+      ),
+    ];
   },
 };
 
@@ -143,7 +156,8 @@ export interface LegacyPurposeRecord {
 function within(base: string, ...segments: string[]): string {
   const root = path.resolve(base);
   const target = path.resolve(root, ...segments);
-  if (target !== root && !target.startsWith(root + path.sep)) throw new Error('VAULT_PATH_NOT_ALLOWED');
+  if (target !== root && !target.startsWith(root + path.sep))
+    throw new Error('VAULT_PATH_NOT_ALLOWED');
   return target;
 }
 
@@ -159,13 +173,22 @@ export function legacyRecordFolder(
 ): string[] | null {
   if (!purpose.recordFolder || !CONSENT_REF_RE.test(consentRefId)) return null;
   const m = RECORD_FOLDER_RE.exec(purpose.recordFolder);
-  if (m && m[1] === purpose.purposeKey && (m[2] === consentRefId || m[2]!.endsWith(`__${consentRefId}`))) {
+  if (
+    m &&
+    m[1] === purpose.purposeKey &&
+    (m[2] === consentRefId || m[2]!.endsWith(`__${consentRefId}`))
+  ) {
     return ['03_purpose_records', m[1], m[2]!];
   }
-  return PURPOSE_KEY_RE.test(purpose.purposeKey) ? ['03_purpose_records', purpose.purposeKey, consentRefId] : null;
+  return PURPOSE_KEY_RE.test(purpose.purposeKey)
+    ? ['03_purpose_records', purpose.purposeKey, consentRefId]
+    : null;
 }
 
-export async function listLegacyReceipts(base: string, io: LegacyIo = plainIo): Promise<LegacyReceipt[]> {
+export async function listLegacyReceipts(
+  base: string,
+  io: LegacyIo = plainIo,
+): Promise<LegacyReceipt[]> {
   let names: string[] = [];
   try {
     names = await io.list(within(base, ...LEGACY_RECEIPTS));
@@ -175,7 +198,9 @@ export async function listLegacyReceipts(base: string, io: LegacyIo = plainIo): 
   const out: LegacyReceipt[] = [];
   for (const n of names.filter((x) => /^CR-[A-Z0-9]{8}\.json$/.test(x)).sort()) {
     try {
-      const r = JSON.parse((await io.read(within(base, ...LEGACY_RECEIPTS, n))).toString('utf8')) as LegacyReceipt;
+      const r = JSON.parse(
+        (await io.read(within(base, ...LEGACY_RECEIPTS, n))).toString('utf8'),
+      ) as LegacyReceipt;
       if (CONSENT_REF_RE.test(r.consentRefId) && `${r.consentRefId}.json` === n) out.push(r);
     } catch {
       // a damaged receipt is reported by the migration, never fatal
@@ -186,7 +211,9 @@ export async function listLegacyReceipts(base: string, io: LegacyIo = plainIo): 
 
 export async function countLegacyReceiptFiles(base: string): Promise<number> {
   try {
-    return (await readdir(within(base, ...LEGACY_RECEIPTS))).filter((x) => /^CR-[A-Z0-9]{8}\.json$/.test(x)).length;
+    return (await readdir(within(base, ...LEGACY_RECEIPTS))).filter((x) =>
+      /^CR-[A-Z0-9]{8}\.json$/.test(x),
+    ).length;
   } catch {
     return 0;
   }
@@ -201,7 +228,9 @@ export async function readLegacyPurposeRecord(
   const folder = legacyRecordFolder(purpose, consentRefId);
   if (!folder) return null;
   try {
-    const record = JSON.parse((await io.read(within(base, ...folder, 'record.json'))).toString('utf8')) as LegacyPurposeRecord;
+    const record = JSON.parse(
+      (await io.read(within(base, ...folder, 'record.json'))).toString('utf8'),
+    ) as LegacyPurposeRecord;
     return { record, folder };
   } catch {
     return null;
@@ -224,7 +253,10 @@ export function legacyFilePath(base: string, folder: string[], storedFilename: s
  * returns the receipt pointing at the new names (the caller writes it). Folder
  * names are not encrypted, so this is also done to the whole rollback archive.
  */
-export async function unnameRecordFolders(base: string, receipt: LegacyReceipt): Promise<LegacyReceipt> {
+export async function unnameRecordFolders(
+  base: string,
+  receipt: LegacyReceipt,
+): Promise<LegacyReceipt> {
   const purposes = [];
   for (const p of receipt.purposes) {
     const folder = legacyRecordFolder(p, receipt.consentRefId);
@@ -246,7 +278,10 @@ export async function unnameArchive(base: string): Promise<void> {
   for (const receipt of await listLegacyReceipts(base)) {
     const renamed = await unnameRecordFolders(base, receipt);
     if (JSON.stringify(renamed) !== JSON.stringify(receipt)) {
-      await writeFile(within(base, ...LEGACY_RECEIPTS, `${receipt.consentRefId}.json`), JSON.stringify(renamed, null, 2));
+      await writeFile(
+        within(base, ...LEGACY_RECEIPTS, `${receipt.consentRefId}.json`),
+        JSON.stringify(renamed, null, 2),
+      );
     }
   }
 }
@@ -257,7 +292,9 @@ export async function applyLegacyErasure(
   at: string,
   io: LegacyIo = plainIo,
 ): Promise<number> {
-  const receipts = (await listLegacyReceipts(base, io)).filter((r) => r.subjectKey === task.subjectKey);
+  const receipts = (await listLegacyReceipts(base, io)).filter(
+    (r) => r.subjectKey === task.subjectKey,
+  );
   let erased = 0;
   for (const receipt of receipts) {
     let stillKept = false;
@@ -271,7 +308,10 @@ export async function applyLegacyErasure(
         if (targeted && record.status !== 'HELD') {
           record.status = 'HELD';
           record.history = [...(record.history ?? []), { at, status: 'HELD', taskId: task.id }];
-          await io.write(within(base, ...folder, 'record.json'), Buffer.from(JSON.stringify(record, null, 2)));
+          await io.write(
+            within(base, ...folder, 'record.json'),
+            Buffer.from(JSON.stringify(record, null, 2)),
+          );
         }
         continue;
       }
@@ -284,18 +324,35 @@ export async function applyLegacyErasure(
           }
         }
         record.values = [];
-        record.files = (record.files ?? []).map((f) => ({ ...f, originalFilename: '', erasedAt: f.erasedAt ?? at }));
+        record.files = (record.files ?? []).map((f) => ({
+          ...f,
+          originalFilename: '',
+          erasedAt: f.erasedAt ?? at,
+        }));
         record.status = 'ERASED';
         record.history = [...(record.history ?? []), { at, status: 'ERASED', taskId: task.id }];
-        await io.write(within(base, ...folder, 'record.json'), Buffer.from(JSON.stringify(record, null, 2)));
+        await io.write(
+          within(base, ...folder, 'record.json'),
+          Buffer.from(JSON.stringify(record, null, 2)),
+        );
         erased += 1;
       }
     }
-    const named = receipt.purposes.some((p) => p.recordFolder && !p.recordFolder.endsWith(`/${receipt.consentRefId}`));
-    if (!stillKept && (receipt.customerName || receipt.contact || receipt.localReference || named)) {
+    const named = receipt.purposes.some(
+      (p) => p.recordFolder && !p.recordFolder.endsWith(`/${receipt.consentRefId}`),
+    );
+    if (
+      !stillKept &&
+      (receipt.customerName || receipt.contact || receipt.localReference || named)
+    ) {
       // The person's name is also in the record folder names: renamed to the
       // bare Consent ID, like the customer folder in the new layout.
-      const scrubbed = { ...(await unnameRecordFolders(base, receipt)), customerName: null, contact: null, localReference: null };
+      const scrubbed = {
+        ...(await unnameRecordFolders(base, receipt)),
+        customerName: null,
+        contact: null,
+        localReference: null,
+      };
       await io.write(
         within(base, ...LEGACY_RECEIPTS, `${receipt.consentRefId}.json`),
         Buffer.from(JSON.stringify(scrubbed, null, 2)),

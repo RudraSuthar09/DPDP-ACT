@@ -31,7 +31,10 @@ export class ProcessorsService {
   ) {}
 
   async list(includeRemoved = false): Promise<ThirdPartyProcessor[]> {
-    const [rows, values] = [await this.repo.list(includeRemoved), await this.details.all('processors')];
+    const [rows, values] = [
+      await this.repo.list(includeRemoved),
+      await this.details.all('processors'),
+    ];
     return rows.map((r) => toProcessor(r, values.get(r.id) ?? {}, 0));
   }
 

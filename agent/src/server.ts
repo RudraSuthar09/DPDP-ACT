@@ -81,7 +81,7 @@ const DISABLED_GATEWAY_STATUS: GatewayStatusSummary = {
   sourcesConfigured: 0,
   storageRootsConfigured: 0,
 
-  vault: { configured: false, writable: null },
+  vault: { configured: false, writable: null, backupKeyReady: null, ready: false },
   pendingFolderAuthorizations: 0,
   sourceKinds: {},
   enrollmentError: null,

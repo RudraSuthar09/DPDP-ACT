@@ -15,7 +15,11 @@ import type {
   VaultRecordPurposeView,
   VaultRecordView,
 } from '@dpdp/shared';
-import { loadConsentStoreReadOnly, type ConsentStore, type SubmissionRow } from './consent-workbook';
+import {
+  loadConsentStoreReadOnly,
+  type ConsentStore,
+  type SubmissionRow,
+} from './consent-workbook';
 import { CONSENT_REF_RE, customerFolderSegments, readEventLines, vaultPath } from './vault-store';
 
 /** Files up to this size are sent inline so the browser can open them. */
@@ -43,7 +47,9 @@ export async function readVaultRecordView(
       (a) => a['Consent ID'] === consentRefId && a['Purpose ID'] === d['Purpose ID'],
     );
     const files: VaultRecordFileView[] = [];
-    for (const a of answers.filter((x) => x['Field Type'] === 'document' && x.Status !== 'ERASED')) {
+    for (const a of answers.filter(
+      (x) => x['Field Type'] === 'document' && x.Status !== 'ERASED',
+    )) {
       const bytes = Number(a['Size (bytes)']) || 0;
       let contentBase64: string | null = null;
       if (
@@ -136,7 +142,10 @@ export function maskContact(raw: string | null | undefined): {
   if (at > 0 && at < value.length - 1) {
     const local = value.slice(0, at);
     const keep = local.length > 2 ? local.slice(0, 2) : local.slice(0, 1);
-    return { contactMasked: `${keep}${MASK.repeat(3)}@${value.slice(at + 1)}`, contactKind: 'email' };
+    return {
+      contactMasked: `${keep}${MASK.repeat(3)}@${value.slice(at + 1)}`,
+      contactKind: 'email',
+    };
   }
   const digits = value.replace(/\D/g, '');
   if (digits.length >= 7 && /^[+\d\s().-]+$/.test(value)) {

@@ -66,7 +66,11 @@ export function hotelRecord(
           {
             fieldId: 'f-id',
             label: 'ID proof',
-            file: { filename: 'aadhaar front.png', contentBase64: PNG.toString('base64'), contentType: 'image/png' },
+            file: {
+              filename: 'aadhaar front.png',
+              contentBase64: PNG.toString('base64'),
+              contentType: 'image/png',
+            },
           },
         ],
       },
@@ -86,7 +90,11 @@ export function hotelRecord(
           {
             fieldId: 'f-doc',
             label: 'Membership card',
-            file: { filename: 'card.pdf', contentBase64: PDF.toString('base64'), contentType: 'application/pdf' },
+            file: {
+              filename: 'card.pdf',
+              contentBase64: PDF.toString('base64'),
+              contentType: 'application/pdf',
+            },
           },
         ],
       },
@@ -95,9 +103,17 @@ export function hotelRecord(
 }
 
 /** Reads a sheet of a workbook as objects keyed by its header row. */
-export async function readSheet(file: string, sheet: string, headerRow = 0): Promise<Array<Record<string, string>>> {
+export async function readSheet(
+  file: string,
+  sheet: string,
+  headerRow = 0,
+): Promise<Array<Record<string, string>>> {
   const wb = XLSX.read(await readFile(file));
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheet]!, { header: 1, raw: true, defval: '' }) as string[][];
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheet]!, {
+    header: 1,
+    raw: true,
+    defval: '',
+  }) as string[][];
   const header = rows[headerRow] ?? [];
   return rows
     .slice(headerRow + 1)
@@ -114,7 +130,13 @@ export async function writeLegacyVaultSubmission(
   record: VaultSubmissionRecord,
   now = new Date('2026-12-01T10:00:05Z'),
 ): Promise<void> {
-  for (const f of ['01_consent_records', '02_notices', '03_purpose_records', '04_requests_and_breaches', '05_exports']) {
+  for (const f of [
+    '01_consent_records',
+    '02_notices',
+    '03_purpose_records',
+    '04_requests_and_breaches',
+    '05_exports',
+  ]) {
     await mkdir(join(root, f), { recursive: true });
   }
   await mkdir(join(root, '01_consent_records', 'receipts'), { recursive: true });
@@ -123,7 +145,11 @@ export async function writeLegacyVaultSubmission(
   for (const p of record.purposes) {
     await writeFile(
       join(root, '02_notices', `${p.noticeVersionId}.json`),
-      JSON.stringify({ noticeVersionId: p.noticeVersionId, purposeKey: p.purposeKey, text: p.noticeText }, null, 2),
+      JSON.stringify(
+        { noticeVersionId: p.noticeVersionId, purposeKey: p.purposeKey, text: p.noticeText },
+        null,
+        2,
+      ),
     );
   }
   const outcomes: Array<Record<string, unknown>> = [];
@@ -141,8 +167,15 @@ export async function writeLegacyVaultSubmission(
       continue;
     }
     const statutory = p.legalBasis === 'STATUTORY_OR_SERVICE';
-    const retentionUntil = statutory && p.retentionMonths ? new Date(Date.parse(record.submittedAt) + p.retentionMonths * 30 * 864e5).toISOString() : null;
-    const rel = ['03_purpose_records', p.purposeKey, personFolderName(customerName, record.consentRefId)];
+    const retentionUntil =
+      statutory && p.retentionMonths
+        ? new Date(Date.parse(record.submittedAt) + p.retentionMonths * 30 * 864e5).toISOString()
+        : null;
+    const rel = [
+      '03_purpose_records',
+      p.purposeKey,
+      personFolderName(customerName, record.consentRefId),
+    ];
     await mkdir(join(root, ...rel), { recursive: true });
     const values: Array<{ fieldId: string; label: string; value: string }> = [];
     const files: Array<Record<string, unknown>> = [];
@@ -191,7 +224,15 @@ export async function writeLegacyVaultSubmission(
           createdAt: writtenAt,
           values,
           files,
-          history: [{ at: writtenAt, status: 'ACTIVE', note: statutory ? 'Recorded (required for service / by law).' : 'Recorded with consent.' }],
+          history: [
+            {
+              at: writtenAt,
+              status: 'ACTIVE',
+              note: statutory
+                ? 'Recorded (required for service / by law).'
+                : 'Recorded with consent.',
+            },
+          ],
         },
         null,
         2,
@@ -226,7 +267,10 @@ export async function writeLegacyVaultSubmission(
       writtenAt,
     }));
   if (lines.length > 0) {
-    await appendFile(join(root, '01_consent_records', 'consent_events.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    await appendFile(
+      join(root, '01_consent_records', 'consent_events.jsonl'),
+      lines.map((l) => JSON.stringify(l)).join('\n') + '\n',
+    );
   }
   await writeFile(
     join(root, '01_consent_records', 'receipts', `${record.consentRefId}.json`),
@@ -245,7 +289,9 @@ export async function writeLegacyVaultSubmission(
         businessName: record.businessName,
         publishedContacts: record.contacts,
         purposes: outcomes,
-        discardedFields: record.purposes.filter((p) => !purposeIsKept(p)).reduce((n, p) => n + p.fields.length, 0),
+        discardedFields: record.purposes
+          .filter((p) => !purposeIsKept(p))
+          .reduce((n, p) => n + p.fields.length, 0),
       },
       null,
       2,
@@ -274,7 +320,8 @@ export function pdfText(pdf: Buffer): string {
   // Each [<hex> kern <hex> ...] TJ / <hex> Tj operation -> one line of text.
   const lines: string[] = [];
   for (const op of out.matchAll(/\[([^\]]*)\]\s*TJ|<([0-9a-fA-F]+)>\s*Tj/g)) {
-    const chunks = op[1] !== undefined ? [...op[1].matchAll(/<([0-9a-fA-F]+)>/g)].map((c) => c[1]!) : [op[2]!];
+    const chunks =
+      op[1] !== undefined ? [...op[1].matchAll(/<([0-9a-fA-F]+)>/g)].map((c) => c[1]!) : [op[2]!];
     lines.push(chunks.map((h) => Buffer.from(h, 'hex').toString('latin1')).join(''));
   }
   return lines.join('\n');

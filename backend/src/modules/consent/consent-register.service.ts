@@ -39,7 +39,8 @@ export class ConsentRegisterService {
   }
 
   async get(consentRefId: string): Promise<ConsentRegisterItem> {
-    if (!CONSENT_REF_RE.test(consentRefId)) throw new NotFoundException('Consent record not found.');
+    if (!CONSENT_REF_RE.test(consentRefId))
+      throw new NotFoundException('Consent record not found.');
     const [item] = await this.build(consentRefId);
     if (!item) throw new NotFoundException('Consent record not found.');
     return item;
@@ -58,13 +59,16 @@ export class ConsentRegisterService {
 
     const answersBySubmission = group(answers, (a) => a.submission_id);
     const filesBySubmission = group(files, (f) => f.submission_id);
-    const withdrawalByKey = new Map(withdrawals.map((w) => [`${w.subject_ref}|${w.purpose_id}`, w]));
+    const withdrawalByKey = new Map(
+      withdrawals.map((w) => [`${w.subject_ref}|${w.purpose_id}`, w]),
+    );
 
     return submissions.map((s): ConsentRegisterItem => {
       const purposes = (answersBySubmission.get(s.id) ?? []).map((a): ConsentRegisterPurpose => {
         const statutory = a.legal_basis === 'STATUTORY_OR_SERVICE';
         const w = withdrawalByKey.get(`${s.subject_ref}|${a.consent_purpose_id}`);
-        const withdrawn = !statutory && a.granted && w && w.occurred_at >= s.submitted_at ? w : null;
+        const withdrawn =
+          !statutory && a.granted && w && w.occurred_at >= s.submitted_at ? w : null;
         // A task covers this purpose when it names it (withdrawal) or covers
         // every purpose of the person (erasure), and finished after this submission.
         const task = tasks
@@ -140,7 +144,8 @@ export function summaryStatus(purposes: ConsentRegisterPurpose[]): string {
   const consent = purposes.filter((p) => p.legalBasis === 'CONSENT' && p.granted);
   if (purposes.some((p) => p.status === 'Erased') && !purposes.some((p) => p.status === 'Active'))
     return 'Erased';
-  if (consent.length === 0) return purposes.length ? 'No consent given (service only)' : 'No purposes';
+  if (consent.length === 0)
+    return purposes.length ? 'No consent given (service only)' : 'No purposes';
   const active = consent.filter((p) => p.status === 'Active').length;
   if (active === consent.length) return 'Active';
   if (active === 0) return 'Withdrawn';

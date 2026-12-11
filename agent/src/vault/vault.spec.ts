@@ -1,6 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
@@ -34,7 +43,9 @@ const customers = () => path.join(root, '01_Registers', 'Consent', 'Customers');
 function walk(dir: string, base = dir): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name))],
+    e.isDirectory()
+      ? walk(path.join(dir, e.name), base)
+      : [path.relative(base, path.join(dir, e.name))],
   );
 }
 
@@ -42,7 +53,12 @@ describe('vault layout', () => {
   it('creates 01_Registers (six register folders + Customers), 02_Exports, 03_Backups, 04_System — idempotently', async () => {
     await ensureVaultLayout(root);
     await ensureVaultLayout(root);
-    expect(readdirSync(root).sort()).toEqual(['01_Registers', '02_Exports', '03_Backups', '04_System']);
+    expect(readdirSync(root).sort()).toEqual([
+      '01_Registers',
+      '02_Exports',
+      '03_Backups',
+      '04_System',
+    ]);
     expect(readdirSync(path.join(root, '01_Registers')).sort()).toEqual([
       'Consent',
       'Data_Breach',
@@ -64,8 +80,18 @@ describe('vault layout', () => {
 
 describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () => {
   it('stores every answer in the workbook and the documents, in their original format, in the customer folder', async () => {
-    const r = await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'), new Date('2026-12-01T10:00:05Z'));
-    expect(r).toMatchObject({ alreadyWritten: false, customerFolder: 'Asha_Verma__CR-7K3M9QXA', purposesKept: 2, eventsAppended: 2, discardedFields: 0 });
+    const r = await writeVaultSubmission(
+      root,
+      hotelRecord('CR-7K3M9QXA'),
+      new Date('2026-12-01T10:00:05Z'),
+    );
+    expect(r).toMatchObject({
+      alreadyWritten: false,
+      customerFolder: 'Asha_Verma__CR-7K3M9QXA',
+      purposesKept: 2,
+      eventsAppended: 2,
+      discardedFields: 0,
+    });
 
     // Customer folder: the receipt + both documents, byte-identical, named by purpose and field.
     const folder = path.join(customers(), 'Asha_Verma__CR-7K3M9QXA');
@@ -75,7 +101,9 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
       'stay_billing__ID_proof.png',
     ]);
     expect(readFileSync(path.join(folder, 'stay_billing__ID_proof.png')).equals(PNG)).toBe(true);
-    expect(readFileSync(path.join(folder, 'marketing_optin__Membership_card.pdf')).equals(PDF)).toBe(true);
+    expect(
+      readFileSync(path.join(folder, 'marketing_optin__Membership_card.pdf')).equals(PDF),
+    ).toBe(true);
 
     // Submitted Form Data: one row per answer, documents linked by file + SHA-256.
     const answers = await readSheet(wbFile(), 'Submitted Form Data');
@@ -123,7 +151,9 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
     expect(await readSheet(wbFile(), 'Status History')).toHaveLength(2);
 
     // Pseudonymous log + notice snapshots in 04_System.
-    expect((await readEventLines(root)).map((e) => [e.status, e.purposeKey])).toEqual([['GRANTED', 'marketing_optin']]);
+    expect((await readEventLines(root)).map((e) => [e.status, e.purposeKey])).toEqual([
+      ['GRANTED', 'marketing_optin'],
+    ]);
     expect(existsSync(path.join(root, '04_System', 'notices', `${N1}.json`))).toBe(true);
   });
 
@@ -133,7 +163,14 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
     expect(json.length).toBeGreaterThan(0); // notices + event log only
     for (const f of json) {
       const text = readFileSync(path.join(root, f), 'utf8');
-      for (const secret of ['Asha', 'Beach Road', '9876543210', 'FOLIO-1042', 'WhatsApp', 'aadhaar']) {
+      for (const secret of [
+        'Asha',
+        'Beach Road',
+        '9876543210',
+        'FOLIO-1042',
+        'WhatsApp',
+        'aadhaar',
+      ]) {
         expect(`${f}: ${text.includes(secret)}`).toBe(`${f}: false`);
       }
     }
@@ -142,13 +179,22 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
 
   it('the consent receipt PDF holds the evidence but no submitted value, name or contact', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
-    const pdf = readFileSync(path.join(customers(), 'Asha_Verma__CR-7K3M9QXA', 'Consent_Receipt.pdf'));
+    const pdf = readFileSync(
+      path.join(customers(), 'Asha_Verma__CR-7K3M9QXA', 'Consent_Receipt.pdf'),
+    );
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     const text = pdfText(pdf);
     expect(text).toContain('CR-7K3M9QXA');
     expect(text).toContain('Offers & updates');
     expect(text).toContain(sha(PNG));
-    for (const secret of ['Asha', 'Beach Road', '9876543210', 'FOLIO-1042', 'aadhaar', 'WhatsApp']) {
+    for (const secret of [
+      'Asha',
+      'Beach Road',
+      '9876543210',
+      'FOLIO-1042',
+      'aadhaar',
+      'WhatsApp',
+    ]) {
       expect(text.includes(secret)).toBe(false);
     }
   });
@@ -175,7 +221,9 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
       'Consent_Receipt.pdf',
       'stay_billing__ID_proof.png',
     ]);
-    const mkt = (await readSheet(wbFile(), 'Purpose Decisions')).find((d) => d['Purpose Key'] === 'marketing_optin');
+    const mkt = (await readSheet(wbFile(), 'Purpose Decisions')).find(
+      (d) => d['Purpose Key'] === 'marketing_optin',
+    );
     expect(mkt).toMatchObject({ Outcome: 'NOT_GRANTED', Status: '' });
     expect(await readEventLines(root)).toHaveLength(0);
   });
@@ -183,7 +231,11 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
   it('holds different forms with different questions in the same workbook — no per-form workbook', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
     const ca: VaultSubmissionRecord = {
-      ...hotelRecord('CR-7K3M9QXC', { name: 'Ravi Kumar', contact: 'ravi@example.com', subjectKey: 'b'.repeat(64) }),
+      ...hotelRecord('CR-7K3M9QXC', {
+        name: 'Ravi Kumar',
+        contact: 'ravi@example.com',
+        subjectKey: 'b'.repeat(64),
+      }),
       form: { id: 'form-ca', name: 'Client Onboarding (CA)' },
       purposes: [
         {
@@ -206,46 +258,72 @@ describe('writeVaultSubmission → Consent_Register.xlsx + customer folder', () 
       ],
     };
     await writeVaultSubmission(root, ca);
-    expect(readdirSync(path.join(root, '01_Registers', 'Consent')).filter((f) => f.endsWith('.xlsx'))).toEqual([
-      'Consent_Register.xlsx',
-    ]);
+    expect(
+      readdirSync(path.join(root, '01_Registers', 'Consent')).filter((f) => f.endsWith('.xlsx')),
+    ).toEqual(['Consent_Register.xlsx']);
     const answers = await readSheet(wbFile(), 'Submitted Form Data');
     expect(new Set(answers.map((a) => a['Form ID']))).toEqual(new Set(['form-1', 'form-ca']));
-    expect(answers.find((a) => a['Field Name'] === 'PAN')).toMatchObject({ 'Consent ID': 'CR-7K3M9QXC', 'Submitted Value': 'ABCDE1234F' });
-    expect(readdirSync(customers()).sort()).toEqual(['Asha_Verma__CR-7K3M9QXA', 'Ravi_Kumar__CR-7K3M9QXC']);
+    expect(answers.find((a) => a['Field Name'] === 'PAN')).toMatchObject({
+      'Consent ID': 'CR-7K3M9QXC',
+      'Submitted Value': 'ABCDE1234F',
+    });
+    expect(readdirSync(customers()).sort()).toEqual([
+      'Asha_Verma__CR-7K3M9QXA',
+      'Ravi_Kumar__CR-7K3M9QXC',
+    ]);
   });
 
   it('a submitted value that looks like a formula is stored as text and never becomes a formula', async () => {
     const formula = '=HYPERLINK("https://evil.example","click")';
-    await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA', { address: formula, name: '+Asha' }));
+    await writeVaultSubmission(
+      root,
+      hotelRecord('CR-7K3M9QXA', { address: formula, name: '+Asha' }),
+    );
     const wb = XLSX.read(readFileSync(wbFile()), { cellFormula: true });
     const ws = wb.Sheets['Submitted Form Data']!;
-    const cells = Object.entries(ws).filter(([k]) => !k.startsWith('!')).map(([, c]) => c as XLSX.CellObject);
+    const cells = Object.entries(ws)
+      .filter(([k]) => !k.startsWith('!'))
+      .map(([, c]) => c as XLSX.CellObject);
     expect(cells.some((c) => c.f)).toBe(false);
     const cell = cells.find((c) => c.v === formula)!;
     expect(cell.t).toBe('s');
     for (const name of wb.SheetNames) {
-      expect(Object.values(wb.Sheets[name]!).some((c) => typeof c === 'object' && c !== null && 'f' in (c as object))).toBe(false);
+      expect(
+        Object.values(wb.Sheets[name]!).some(
+          (c) => typeof c === 'object' && c !== null && 'f' in (c as object),
+        ),
+      ).toBe(false);
     }
   });
 
   it('concurrent submissions are serialised by the single writer: every one stored, workbook intact', async () => {
     const refs = Array.from({ length: 12 }, (_, i) => `CR-7K3M9Q${'ABCDEFGHJKMN'[i]}${'Z'}`);
     await Promise.all(
-      refs.map((ref, i) => writeVaultSubmission(root, hotelRecord(ref, { name: `Guest ${i}`, subjectKey: String(i % 10).repeat(64) }))),
+      refs.map((ref, i) =>
+        writeVaultSubmission(
+          root,
+          hotelRecord(ref, { name: `Guest ${i}`, subjectKey: String(i % 10).repeat(64) }),
+        ),
+      ),
     );
     const subs = await readSheet(wbFile(), 'Submissions');
     expect(subs.map((s) => s['Consent ID']).sort()).toEqual([...refs].sort());
     expect(await readSheet(wbFile(), 'Submitted Form Data')).toHaveLength(12 * 5);
     expect(readdirSync(customers())).toHaveLength(12);
-    expect(readdirSync(path.join(root, '01_Registers', 'Consent')).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    expect(
+      readdirSync(path.join(root, '01_Registers', 'Consent')).filter((f) => f.endsWith('.tmp')),
+    ).toEqual([]);
   });
 });
 
 describe('workbook reliability', () => {
   it(`keeps the newest ${BACKUP_GENERATIONS} backups, each a complete copy`, async () => {
     for (let i = 0; i < BACKUP_GENERATIONS + 3; i += 1) {
-      await writeVaultSubmission(root, hotelRecord(`CR-7K3M9Q${'ABCDEFGHJKMNP'[i]}Z`, { name: `Guest ${i}` }), new Date(Date.UTC(2026, 11, 1, 10, 0, i)));
+      await writeVaultSubmission(
+        root,
+        hotelRecord(`CR-7K3M9Q${'ABCDEFGHJKMNP'[i]}Z`, { name: `Guest ${i}` }),
+        new Date(Date.UTC(2026, 11, 1, 10, 0, i)),
+      );
     }
     const backups = readdirSync(path.join(root, '03_Backups', 'Consent')).sort();
     expect(backups).toHaveLength(BACKUP_GENERATIONS);
@@ -262,7 +340,11 @@ describe('workbook reliability', () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar' }));
     const subs = await readSheet(wbFile(), 'Submissions');
     expect(subs.map((s) => s['Consent ID'])).toEqual(['CR-7K3M9QXA', 'CR-7K3M9QXB']);
-    expect((await readSheet(wbFile(), 'Submitted Form Data')).some((a) => a['Submitted Value'] === '12 Beach Road, Goa')).toBe(true);
+    expect(
+      (await readSheet(wbFile(), 'Submitted Form Data')).some(
+        (a) => a['Submitted Value'] === '12 Beach Road, Goa',
+      ),
+    ).toBe(true);
   });
 
   it('a damaged workbook is restored from backup and the damaged copy is kept aside, never overwritten blindly', async () => {
@@ -270,15 +352,24 @@ describe('workbook reliability', () => {
     writeFileSync(wbFile(), 'not a workbook');
     expect((await loadConsentStoreReadOnly(root))?.submissions).toHaveLength(1); // readers fall back to the backup
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar' }));
-    expect((await readSheet(wbFile(), 'Submissions')).map((s) => s['Consent ID'])).toEqual(['CR-7K3M9QXA', 'CR-7K3M9QXB']);
-    expect(readdirSync(path.join(root, '03_Backups', 'Consent')).some((n) => n.startsWith('Consent_Register_damaged_'))).toBe(true);
+    expect((await readSheet(wbFile(), 'Submissions')).map((s) => s['Consent ID'])).toEqual([
+      'CR-7K3M9QXA',
+      'CR-7K3M9QXB',
+    ]);
+    expect(
+      readdirSync(path.join(root, '03_Backups', 'Consent')).some((n) =>
+        n.startsWith('Consent_Register_damaged_'),
+      ),
+    ).toBe(true);
   });
 
   it('with no usable backup but earlier records present, writing STOPS (nothing silently starts empty)', async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
     rmSync(wbFile());
     rmSync(path.join(root, '03_Backups', 'Consent'), { recursive: true });
-    await expect(writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB'))).rejects.toThrow('CONSENT_WORKBOOK_UNRECOVERABLE');
+    await expect(writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB'))).rejects.toThrow(
+      'CONSENT_WORKBOOK_UNRECOVERABLE',
+    );
     expect(existsSync(wbFile())).toBe(false);
   });
 
@@ -287,7 +378,11 @@ describe('workbook reliability', () => {
       // Opens the file with NO sharing — exactly what Excel does to an open workbook.
       const ps = spawn(
         'powershell.exe',
-        ['-NoProfile', '-Command', `$f=[System.IO.File]::Open('${file.replace(/'/g, "''")}','Open','ReadWrite','None'); Write-Output locked; Start-Sleep -Seconds 30; $f.Close()`],
+        [
+          '-NoProfile',
+          '-Command',
+          `$f=[System.IO.File]::Open('${file.replace(/'/g, "''")}','Open','ReadWrite','None'); Write-Output locked; Start-Sleep -Seconds 30; $f.Close()`,
+        ],
         { stdio: ['ignore', 'pipe', 'inherit'] },
       );
       ps.stdout!.on('data', (b: Buffer) => b.toString().includes('locked') && resolve(ps));
@@ -302,7 +397,9 @@ describe('workbook reliability', () => {
       const ps = await holdOpen(wbFile());
       try {
         expect(await consentWorkbookReplaceable(root)).toBe(false);
-        await expect(writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar' }))).rejects.toMatchObject({
+        await expect(
+          writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar' })),
+        ).rejects.toMatchObject({
           code: expect.stringMatching(/EBUSY|EPERM|EACCES/),
         });
       } finally {
@@ -313,7 +410,11 @@ describe('workbook reliability', () => {
       expect(await consentWorkbookReplaceable(root)).toBe(true);
       await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { name: 'Ravi Kumar' }));
       expect(await readSheet(wbFile(), 'Submissions')).toHaveLength(2);
-      expect(readdirSync(path.join(root, '01_Registers', 'Consent')).filter((f) => /tmp|lockprobe/.test(f))).toEqual([]);
+      expect(
+        readdirSync(path.join(root, '01_Registers', 'Consent')).filter((f) =>
+          /tmp|lockprobe/.test(f),
+        ),
+      ).toEqual([]);
     },
     60_000,
   );
@@ -322,17 +423,29 @@ describe('workbook reliability', () => {
 describe('on-demand exports (02_Exports)', () => {
   beforeEach(async () => {
     await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
-    await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXB', { marketing: false, contact: 'ravi@example.com', name: 'Ravi Kumar', subjectKey: 'b'.repeat(64) }));
+    await writeVaultSubmission(
+      root,
+      hotelRecord('CR-7K3M9QXB', {
+        marketing: false,
+        contact: 'ravi@example.com',
+        name: 'Ravi Kumar',
+        subjectKey: 'b'.repeat(64),
+      }),
+    );
   });
 
   it('register rows: one per submission x purpose, with status and retention', async () => {
     const rows = await registerRows(root);
     expect(rows).toHaveLength(4);
-    expect(rows.find((r) => r.consentRefId === 'CR-7K3M9QXB' && r.purposeKey === 'marketing_optin')).toMatchObject({
+    expect(
+      rows.find((r) => r.consentRefId === 'CR-7K3M9QXB' && r.purposeKey === 'marketing_optin'),
+    ).toMatchObject({
       status: 'Consent not given',
       files: 0,
     });
-    expect(rows.find((r) => r.consentRefId === 'CR-7K3M9QXA' && r.purposeKey === 'stay_billing')).toMatchObject({
+    expect(
+      rows.find((r) => r.consentRefId === 'CR-7K3M9QXA' && r.purposeKey === 'stay_billing'),
+    ).toMatchObject({
       customerName: 'Asha Verma',
       status: 'Required for service / by law',
       files: 1,
@@ -341,27 +454,52 @@ describe('on-demand exports (02_Exports)', () => {
 
   it('register exports go to 02_Exports, never into the registers', async () => {
     const file = await exportRegister(root, 'xlsx', new Date('2026-12-02T09:00:00'));
-    expect(path.relative(root, file)).toBe(path.join('02_Exports', 'consent_register_20261202-090000.xlsx'));
-    expect(readdirSync(path.join(root, '01_Registers', 'Consent')).sort()).toEqual(['Consent_Register.xlsx', 'Customers']);
+    expect(path.relative(root, file)).toBe(
+      path.join('02_Exports', 'consent_register_20261202-090000.xlsx'),
+    );
+    expect(readdirSync(path.join(root, '01_Registers', 'Consent')).sort()).toEqual([
+      'Consent_Register.xlsx',
+      'Customers',
+    ]);
   });
 
   it('falls back to the old 05_exports folder when 02_Exports cannot be written (older installer)', async () => {
     rmSync(path.join(root, '02_Exports'), { recursive: true });
     writeFileSync(path.join(root, '02_Exports'), 'blocked'); // not a writable folder
     const file = await exportRegister(root, 'csv', new Date('2026-12-02T09:00:00'));
-    expect(path.relative(root, file)).toBe(path.join('05_exports', 'consent_register_20261202-090000.csv'));
+    expect(path.relative(root, file)).toBe(
+      path.join('05_exports', 'consent_register_20261202-090000.csv'),
+    );
   });
 
   it('CSV neutralises spreadsheet formulas', () => {
     const csv = rowsToCsv([
-      { consentRefId: 'CR-1', customerName: '=cmd()', submittedAt: '', captureChannel: '', localReference: '', contact: '+1', form: '', purpose: '', purposeKey: '', legalBasis: '', status: '', retentionUntil: '', files: 0 },
+      {
+        consentRefId: 'CR-1',
+        customerName: '=cmd()',
+        submittedAt: '',
+        captureChannel: '',
+        localReference: '',
+        contact: '+1',
+        form: '',
+        purpose: '',
+        purposeKey: '',
+        legalBasis: '',
+        status: '',
+        retentionUntil: '',
+        files: 0,
+      },
     ]);
     expect(csv).toContain(`"'=cmd()"`);
     expect(csv).toContain(`"'+1"`);
   });
 
   it('a person package by contact holds summary.pdf, summary.xlsx and their documents only', async () => {
-    const r = await exportSubject(root, { contact: 'ravi@example.com' }, new Date('2026-12-02T09:00:00'));
+    const r = await exportSubject(
+      root,
+      { contact: 'ravi@example.com' },
+      new Date('2026-12-02T09:00:00'),
+    );
     expect(path.basename(r.folder)).toBe('Ravi_Kumar__CR-7K3M9QXB_20261202-090000');
     expect(r).toMatchObject({ receipts: 1, files: 1 });
     expect(readdirSync(r.folder).sort()).toEqual(['files', 'summary.pdf', 'summary.xlsx']);
@@ -371,12 +509,17 @@ describe('on-demand exports (02_Exports)', () => {
   });
 
   it('no match is a clear error', async () => {
-    await expect(exportSubject(root, { contact: 'nobody@example.com' })).rejects.toThrow('NO_MATCHING_RECORDS');
+    await expect(exportSubject(root, { contact: 'nobody@example.com' })).rejects.toThrow(
+      'NO_MATCHING_RECORDS',
+    );
   });
 });
 
 it('the registers folder never contains anything but the register workbook + Customers (sanity)', async () => {
   await writeVaultSubmission(root, hotelRecord('CR-7K3M9QXA'));
   mkdirSync(path.join(root, '02_Exports'), { recursive: true });
-  expect(readdirSync(path.join(root, '01_Registers', 'Consent')).sort()).toEqual(['Consent_Register.xlsx', 'Customers']);
+  expect(readdirSync(path.join(root, '01_Registers', 'Consent')).sort()).toEqual([
+    'Consent_Register.xlsx',
+    'Customers',
+  ]);
 });

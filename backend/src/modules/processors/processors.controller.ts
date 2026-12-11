@@ -76,7 +76,9 @@ export class ProcessorsController {
   async remove(@Param('id') id: string, @Body() body: unknown) {
     const reason = reasonOf(body);
     if (!reason || reason.length < 3) {
-      throw new BadRequestException('A reason (at least 3 characters) is required to remove a processor.');
+      throw new BadRequestException(
+        'A reason (at least 3 characters) is required to remove a processor.',
+      );
     }
     return { processor: await this.processors.remove(id, reason) };
   }
@@ -90,6 +92,7 @@ function fieldsOf(body: unknown): unknown {
 function reasonOf(body: unknown): string | null {
   const r = (body as { reason?: unknown } | null)?.reason;
   if (r === undefined || r === null) return null;
-  if (typeof r !== 'string' || r.length > 500) throw new BadRequestException('reason must be text (max 500).');
+  if (typeof r !== 'string' || r.length > 500)
+    throw new BadRequestException('reason must be text (max 500).');
   return r.trim() || null;
 }

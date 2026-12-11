@@ -44,7 +44,9 @@ export default function ProcessorsPage() {
     setError(null);
     try {
       const q = includeRemoved ? '?includeRemoved=true' : '';
-      setProcessors((await apiFetch<{ processors: ThirdPartyProcessor[] }>(`/processors${q}`)).processors);
+      setProcessors(
+        (await apiFetch<{ processors: ThirdPartyProcessor[] }>(`/processors${q}`)).processors,
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the processor register.');
     } finally {
@@ -87,7 +89,12 @@ export default function ProcessorsPage() {
         }
         actions={
           canManage ? (
-            <button className="primary" type="button" onClick={() => router.push('/processors/new')} data-testid="add-processor">
+            <button
+              className="primary"
+              type="button"
+              onClick={() => router.push('/processors/new')}
+              data-testid="add-processor"
+            >
               + Add processor
             </button>
           ) : undefined
@@ -95,20 +102,32 @@ export default function ProcessorsPage() {
       />
       {error && <div className="error">{error}</div>}
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }} data-testid="processor-counts">
+      <div
+        style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}
+        data-testid="processor-counts"
+      >
         {[
           ['Total processors', counts.total],
           ['Active', counts.active],
           ['Inactive', counts.inactive],
         ].map(([label, n]) => (
-          <div key={label} className="panel" style={{ margin: 0, minWidth: 150, padding: '10px 14px' }}>
-            <div className="muted" style={{ fontSize: '0.8rem' }}>{label}</div>
+          <div
+            key={label}
+            className="panel"
+            style={{ margin: 0, minWidth: 150, padding: '10px 14px' }}
+          >
+            <div className="muted" style={{ fontSize: '0.8rem' }}>
+              {label}
+            </div>
             <div style={{ fontSize: '1.5rem', fontWeight: 600 }}>{loading ? '…' : n}</div>
           </div>
         ))}
       </div>
 
-      <div className="toolbar" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div
+        className="toolbar"
+        style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}
+      >
         <input
           placeholder="Search by name, Vendor ID or service…"
           value={query}
@@ -116,13 +135,24 @@ export default function ProcessorsPage() {
           style={{ maxWidth: 340 }}
           data-testid="processor-search"
         />
-        <select value={filter} onChange={(e) => setFilter(e.target.value as StatusFilter)} style={{ width: 'auto' }} data-testid="processor-status-filter" aria-label="Operational status">
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as StatusFilter)}
+          style={{ width: 'auto' }}
+          data-testid="processor-status-filter"
+          aria-label="Operational status"
+        >
           <option value="all">All statuses</option>
           <option value="Active">Active</option>
           <option value="Inactive">Inactive</option>
         </select>
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}>
-          <input type="checkbox" style={{ width: 'auto' }} checked={includeRemoved} onChange={(e) => setIncludeRemoved(e.target.checked)} />
+          <input
+            type="checkbox"
+            style={{ width: 'auto' }}
+            checked={includeRemoved}
+            onChange={(e) => setIncludeRemoved(e.target.checked)}
+          />
           Show removed
         </label>
         <span className="muted" style={{ marginLeft: 'auto' }}>
@@ -133,8 +163,9 @@ export default function ProcessorsPage() {
       {loading && <p className="muted">Loading…</p>}
       {!loading && processors.length === 0 && (
         <p className="muted" data-testid="no-processors">
-          No processors recorded yet. Add the external service providers that handle personal data for you — for
-          example a booking engine, payroll provider, cloud host or accounting software.
+          No processors recorded yet. Add the external service providers that handle personal data
+          for you — for example a booking engine, payroll provider, cloud host or accounting
+          software.
         </p>
       )}
       {!loading && processors.length > 0 && (
@@ -155,11 +186,21 @@ export default function ProcessorsPage() {
               {visible.map((p) => {
                 const st = operationalStatus(p);
                 return (
-                  <tr key={p.id} className={p.status === 'removed' ? 'muted' : undefined} data-testid={`processor-row-${p.vendorId}`}>
+                  <tr
+                    key={p.id}
+                    className={p.status === 'removed' ? 'muted' : undefined}
+                    data-testid={`processor-row-${p.vendorId}`}
+                  >
                     <td className="mono">{p.vendorId}</td>
                     <td>{p.values['Processor Name'] || <span className="muted">—</span>}</td>
                     <td>{p.values['Service Provided'] || <span className="muted">—</span>}</td>
-                    <td>{p.values['DPA Signed'] ? `Signed: ${p.values['DPA Signed']}` : <span className="muted">—</span>}</td>
+                    <td>
+                      {p.values['DPA Signed'] ? (
+                        `Signed: ${p.values['DPA Signed']}`
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                     <td>{p.values['Next Review Date'] || <span className="muted">—</span>}</td>
                     <td>
                       <span className={`badge ${statusBadge(st)}`}>{st}</span>
@@ -169,7 +210,10 @@ export default function ProcessorsPage() {
                       {canManage && p.status === 'active' && (
                         <>
                           {' · '}
-                          <Link href={`/processors/${p.id}?edit=1`} data-testid={`edit-${p.vendorId}`}>
+                          <Link
+                            href={`/processors/${p.id}?edit=1`}
+                            data-testid={`edit-${p.vendorId}`}
+                          >
                             Edit
                           </Link>
                         </>

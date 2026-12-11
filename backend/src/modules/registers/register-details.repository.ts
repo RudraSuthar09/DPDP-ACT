@@ -65,7 +65,13 @@ export class RegisterDetailsRepository {
          SELECT $1, $2, COALESCE(MAX(version), 0) + 1, $3::jsonb, $4, $5
            FROM register_record_details WHERE register = $1 AND record_id = $2
          RETURNING ${COLS}`,
-        [input.register, input.recordId, JSON.stringify(input.fields), input.reason, input.createdBy],
+        [
+          input.register,
+          input.recordId,
+          JSON.stringify(input.fields),
+          input.reason,
+          input.createdBy,
+        ],
       );
       return rows[0]!;
     });

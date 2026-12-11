@@ -8,7 +8,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { GATEWAY_PAIRING_NONCE_TTL_SECONDS, GATEWAY_SESSION_TTL_SECONDS } from '@dpdp/shared';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
-import { GATEWAY_LOOPBACK_HOST, type GatewayVaultReport, type GatewayVaultStatus } from '@dpdp/shared';
+import {
+  GATEWAY_LOOPBACK_HOST,
+  type GatewayVaultReport,
+  type GatewayVaultStatus,
+} from '@dpdp/shared';
 import { webOrigins } from '../../web-origins';
 import { AuditContextService } from '../audit/audit-context.service';
 import { TokenService } from '../identity/token.service';

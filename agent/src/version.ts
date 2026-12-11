@@ -7,5 +7,5 @@
  *                      (Phase 3A contract in shared/src/gateway.ts). The browser
  *                      can compare this to refuse a mismatched agent later.
  */
-export const AGENT_VERSION = '0.2.1' as const;
+export const AGENT_VERSION = '0.2.2' as const;
 export const PROTOCOL_VERSION = 'gateway-3a.1' as const;

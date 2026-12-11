@@ -181,6 +181,12 @@ export function parseHeartbeat(body: unknown): {
  * The optional compliance-vault report (agent 0.2.1+). Absent -> null (older
  * agents). Present but malformed -> 400, never silently half-stored.
  */
+/** Any C0 control character (U+0000-U+001F): never part of a folder path. */
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i++) if (value.charCodeAt(i) < 0x20) return true;
+  return false;
+}
+
 export function parseVaultReport(raw: unknown): GatewayVaultReport | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object' || Array.isArray(raw))
@@ -195,7 +201,7 @@ export function parseVaultReport(raw: unknown): GatewayVaultReport | null {
   if (
     location !== null &&
     location !== undefined &&
-    (typeof location !== 'string' || location.length > 400 || /[\u0000-\u001f]/.test(location))
+    (typeof location !== 'string' || location.length > 400 || hasControlCharacter(location))
   )
     throw new BadRequestException('vault.location must be a folder path (max 400 characters).');
   const problem = v['problem'];

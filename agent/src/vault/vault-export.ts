@@ -15,7 +15,11 @@ import { access, constants, copyFile, mkdir, rm, writeFile } from 'node:fs/promi
 import PDFDocument from 'pdfkit';
 import * as XLSX from 'xlsx';
 import { LEGACY_EXPORTS_FOLDER } from '@dpdp/shared';
-import { loadConsentStoreReadOnly, type ConsentStore, type SubmissionRow } from './consent-workbook';
+import {
+  loadConsentStoreReadOnly,
+  type ConsentStore,
+  type SubmissionRow,
+} from './consent-workbook';
 import {
   customerFolderSegments,
   EXPORTS_DIR,
@@ -76,7 +80,9 @@ const DECISION_STATUS: Record<string, string> = {
 
 export function registerRowsFrom(store: ConsentStore | null): RegisterRow[] {
   const rows: RegisterRow[] = [];
-  const subs = [...(store?.submissions ?? [])].sort((a, b) => a['Submitted At'].localeCompare(b['Submitted At']));
+  const subs = [...(store?.submissions ?? [])].sort((a, b) =>
+    a['Submitted At'].localeCompare(b['Submitted At']),
+  );
   for (const s of subs) {
     for (const d of store!.decisions.filter((x) => x['Consent ID'] === s['Consent ID'])) {
       rows.push({
@@ -226,7 +232,10 @@ export function matchSubmission(s: SubmissionRow, q: SubjectQuery): boolean {
   if (q.subjectKey) return s['Subject Key'] === q.subjectKey.trim();
   if (q.contact) return s.Contact !== '' && s.Contact === q.contact.trim().toLowerCase();
   if (q.localReference)
-    return s['Local Reference'] !== '' && s['Local Reference'].toLowerCase() === q.localReference.trim().toLowerCase();
+    return (
+      s['Local Reference'] !== '' &&
+      s['Local Reference'].toLowerCase() === q.localReference.trim().toLowerCase()
+    );
   return false;
 }
 
@@ -246,7 +255,10 @@ export async function exportSubject(
   if (!store || subs.length === 0) throw new Error('NO_MATCHING_RECORDS');
   // `<Customer_Name>__<consentRefId>_<time>`, like the customer folders.
   const first = subs[0]!;
-  const label = safeName(personFolderName(first['Data Principal Name'] || null, first['Consent ID']), 'person');
+  const label = safeName(
+    personFolderName(first['Data Principal Name'] || null, first['Consent ID']),
+    'person',
+  );
   const rel = [await exportsFolder(root), `${label}_${stamp(now)}`];
   const folder = vaultPath(root, ...rel);
   await mkdir(folder, { recursive: true });
@@ -259,7 +271,10 @@ export async function exportSubject(
     const source = customerFolderSegments(s['Customer Folder'], s['Consent ID']);
     for (const a of store.answers.filter((x) => x['Consent ID'] === s['Consent ID'])) {
       if (a['Field Type'] === 'text') {
-        if (a.Status !== 'ERASED') details.push(`${a['Consent ID']} · ${a.Purpose} · ${a['Field Name']}: ${a['Submitted Value']}`);
+        if (a.Status !== 'ERASED')
+          details.push(
+            `${a['Consent ID']} · ${a.Purpose} · ${a['Field Name']}: ${a['Submitted Value']}`,
+          );
         continue;
       }
       if (a.Status === 'ERASED' || !a['Document File'] || !source) {

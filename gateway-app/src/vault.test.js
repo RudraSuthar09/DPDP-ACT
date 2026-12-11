@@ -49,4 +49,46 @@ ok('person export args: fixed flags only, no option injection', () => {
   assert.equal(buildExportArgs({ kind: 'other' }).ok, false);
 });
 
+ok(
+  'vault state comes only from the running service: Ready needs a real write AND the backup key',
+  () => {
+    const { describeVaultState } = require('./vault');
+    const h = (vault) => ({ reachable: true, health: { gateway: { vault } } });
+    assert.equal(
+      describeVaultState({ reachable: false }),
+      'Unknown (the Gateway service is not running)',
+    );
+    assert.equal(describeVaultState(h({ configured: false })), 'Not set');
+    assert.equal(
+      describeVaultState(
+        h({ configured: true, writable: true, backupKeyReady: true, ready: true }),
+      ),
+      'Ready',
+    );
+    assert.match(
+      describeVaultState(
+        h({ configured: true, writable: false, backupKeyReady: true, ready: false }),
+      ),
+      /cannot write/,
+    );
+    assert.match(
+      describeVaultState(
+        h({ configured: true, writable: true, backupKeyReady: false, ready: false }),
+      ),
+      /backup encryption key/,
+    );
+    assert.equal(
+      describeVaultState(
+        h({ configured: true, writable: null, backupKeyReady: null, ready: false }),
+      ),
+      'Checking...',
+    );
+    // an older agent (no `ready`) is never shown as Ready
+    assert.equal(
+      describeVaultState(h({ configured: true, writable: true })),
+      'Not confirmed (update DPDP Gateway)',
+    );
+  },
+);
+
 console.log(`\n${n} vault checks passed.`);

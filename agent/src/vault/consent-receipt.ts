@@ -42,7 +42,10 @@ export function receiptPdf(input: ReceiptInput): Promise<Buffer> {
     const doc = new PDFDocument({
       size: 'A4',
       margin: 48,
-      info: { Title: `Consent receipt ${input.consentRefId}`, CreationDate: new Date(input.storedAt) },
+      info: {
+        Title: `Consent receipt ${input.consentRefId}`,
+        CreationDate: new Date(input.storedAt),
+      },
     });
     const chunks: Buffer[] = [];
     doc.on('data', (c: Buffer) => chunks.push(c));
@@ -50,10 +53,15 @@ export function receiptPdf(input: ReceiptInput): Promise<Buffer> {
     doc.on('error', reject);
 
     doc.fontSize(18).text('Consent receipt');
-    doc.moveDown(0.3).fontSize(11).fillColor('#333').text(input.businessName ?? '');
+    doc
+      .moveDown(0.3)
+      .fontSize(11)
+      .fillColor('#333')
+      .text(input.businessName ?? '');
     doc.moveDown();
     doc.fillColor('#000').fontSize(10);
-    const line = (k: string, v: string) => doc.font('Helvetica-Bold').text(`${k}: `, { continued: true }).font('Helvetica').text(v);
+    const line = (k: string, v: string) =>
+      doc.font('Helvetica-Bold').text(`${k}: `, { continued: true }).font('Helvetica').text(v);
     line('Consent ID', input.consentRefId);
     line('Form', input.formName);
     if (input.formLastEditedAt) line('Form last edited', input.formLastEditedAt);
@@ -79,12 +87,18 @@ export function receiptPdf(input: ReceiptInput): Promise<Buffer> {
       doc.moveDown().fontSize(13).text('Documents received');
       doc.fontSize(9);
       for (const d of input.documents) {
-        doc.moveDown(0.2).text(`${d.purpose} · ${d.fieldLabel} · ${d.bytes} bytes · SHA-256 ${d.sha256}`);
+        doc
+          .moveDown(0.2)
+          .text(`${d.purpose} · ${d.fieldLabel} · ${d.bytes} bytes · SHA-256 ${d.sha256}`);
       }
     }
-    doc.moveDown(1.5).fontSize(8).fillColor('#666').text(
-      'This receipt records the consent decisions and the documents received. The submitted details themselves are kept in the business\'s own records (Consent_Register.xlsx).',
-    );
+    doc
+      .moveDown(1.5)
+      .fontSize(8)
+      .fillColor('#666')
+      .text(
+        "This receipt records the consent decisions and the documents received. The submitted details themselves are kept in the business's own records (Consent_Register.xlsx).",
+      );
     doc.end();
   });
 }

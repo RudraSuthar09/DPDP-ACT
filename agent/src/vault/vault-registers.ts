@@ -43,7 +43,13 @@ import {
   workbookPath,
   type ConsentStore,
 } from './consent-workbook';
-import { exists, isLockedError, vaultPath, withVaultLock, writeFileAtomically } from './vault-store';
+import {
+  exists,
+  isLockedError,
+  vaultPath,
+  withVaultLock,
+  writeFileAtomically,
+} from './vault-store';
 import { identityIndex } from './vault-view';
 
 export interface RegisterWriteOutcome {
@@ -70,7 +76,8 @@ export function fillVaultColumns(
     for (const c of REGISTERS[key].columns) {
       if (c.source !== 'vault') continue;
       cells[c.name] =
-        (c.name === 'Data Principal Name' ? identity?.customerName : identity?.localReference) ?? '';
+        (c.name === 'Data Principal Name' ? identity?.customerName : identity?.localReference) ??
+        '';
     }
     return cells;
   });
@@ -103,13 +110,18 @@ export function buildWorkbook(matrix: string[][], generatedAt: string): Buffer {
   });
   if (header.length > 0) {
     ws['!autofilter'] = {
-      ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: Math.max(2, matrix.length - 1), c: header.length - 1 } }),
+      ref: XLSX.utils.encode_range({
+        s: { r: 2, c: 0 },
+        e: { r: Math.max(2, matrix.length - 1), c: header.length - 1 },
+      }),
     };
   }
   const about = XLSX.utils.aoa_to_sheet([
     ['About this file'],
     [],
-    ['Kept up to date automatically by the DPDP Gateway from your DPDP workspace and your local vault.'],
+    [
+      'Kept up to date automatically by the DPDP Gateway from your DPDP workspace and your local vault.',
+    ],
     ['Edit records in DPDP — changes made directly in this file are replaced at the next update.'],
     ['Last updated', generatedAt],
   ]);
@@ -166,15 +178,25 @@ export function writeRegisterWorkbooks(
       status: 'unchanged',
     };
     try {
-      const mtime = await stat(workbookPath(root)).then((s) => String(s.mtimeMs), () => 'missing');
+      const mtime = await stat(workbookPath(root)).then(
+        (s) => String(s.mtimeMs),
+        () => 'missing',
+      );
       const fingerprint = createHash('sha256')
         .update(JSON.stringify(rowsOf('consent')) + org + mtime)
         .digest('hex');
       const loaded = await loadConsentStoreForWrite(root, log, now);
       store = loaded.store;
       if (lastWritten.get(consent.fileName) !== fingerprint || loaded.source !== 'file') {
-        const matrix = registerMatrix('consent', org, fillVaultColumns('consent', rowsOf('consent'), identityIndex(store)));
-        if (JSON.stringify(trimRows(store.register)) !== JSON.stringify(trimRows(matrix)) || loaded.source !== 'file') {
+        const matrix = registerMatrix(
+          'consent',
+          org,
+          fillVaultColumns('consent', rowsOf('consent'), identityIndex(store)),
+        );
+        if (
+          JSON.stringify(trimRows(store.register)) !== JSON.stringify(trimRows(matrix)) ||
+          loaded.source !== 'file'
+        ) {
           if (!(await consentWorkbookReplaceable(root))) {
             consent.status = 'locked';
           } else {
@@ -184,10 +206,15 @@ export function writeRegisterWorkbooks(
           }
         }
         if (consent.status !== 'locked') {
-          const after = await stat(workbookPath(root)).then((s) => String(s.mtimeMs), () => 'missing');
+          const after = await stat(workbookPath(root)).then(
+            (s) => String(s.mtimeMs),
+            () => 'missing',
+          );
           lastWritten.set(
             consent.fileName,
-            createHash('sha256').update(JSON.stringify(rowsOf('consent')) + org + after).digest('hex'),
+            createHash('sha256')
+              .update(JSON.stringify(rowsOf('consent')) + org + after)
+              .digest('hex'),
           );
         }
       }
@@ -205,7 +232,12 @@ export function writeRegisterWorkbooks(
       const rows = rowsOf(key);
       const matrix = registerMatrix(key, org, fillVaultColumns(key, rows, index));
       const hash = createHash('sha256').update(JSON.stringify(matrix)).digest('hex');
-      const outcome: RegisterWriteOutcome = { key, fileName: def.fileName, rows: rows.length, status: 'unchanged' };
+      const outcome: RegisterWriteOutcome = {
+        key,
+        fileName: def.fileName,
+        rows: rows.length,
+        status: 'unchanged',
+      };
       const target = vaultPath(root, '01_Registers', def.folder, def.fileName);
       if (lastWritten.get(def.fileName) !== hash || !(await exists(target))) {
         try {

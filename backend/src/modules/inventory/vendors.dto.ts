@@ -21,7 +21,10 @@ function optionalProcessorId(obj: Record<string, unknown>): string | null | unde
   if (!('processorId' in obj) || obj['processorId'] === undefined) return undefined;
   const v = obj['processorId'];
   if (v === null || v === '') return null;
-  if (typeof v !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) {
+  if (
+    typeof v !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+  ) {
     throw new BadRequestException('processorId must be a processor id or null.');
   }
   return v.toLowerCase();

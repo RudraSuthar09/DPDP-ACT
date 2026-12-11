@@ -1,4 +1,10 @@
-import { parseCreatePairing, parseEnrollDevice, parseRedeemPairing } from './gateway.dto';
+import {
+  parseCreatePairing,
+  parseEnrollDevice,
+  parseHeartbeat,
+  parseRedeemPairing,
+  parseVaultReport,
+} from './gateway.dto';
 
 const A_PUBLIC_KEY =
   '-----BEGIN PUBLIC KEY-----\n' + 'A'.repeat(120) + '\n-----END PUBLIC KEY-----';
@@ -57,10 +63,6 @@ describe('Phase 3C — enrolment DTO refuses private keys / credentials (I1 + pr
 });
 
 describe('0.2.1 — heartbeat vault report', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { parseHeartbeat, parseVaultReport } =
-    require('./gateway.dto') as typeof import('./gateway.dto');
-
   it('is optional: an older agent sends none', () => {
     expect(parseHeartbeat({ agentVersion: '0.1.0' }).vault).toBeNull();
   });

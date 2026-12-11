@@ -38,7 +38,14 @@ export interface GatewayStatusSummary {
   storageRootsConfigured: number;
   /** The local compliance vault: whether one is configured, and whether the
    *  service could create/write its folders at startup (null = not tried). */
-  vault: { configured: boolean; writable: boolean | null };
+  vault: {
+    configured: boolean;
+    /** null = not checked yet; true only after a real write succeeded. */
+    writable: boolean | null;
+    backupKeyReady: boolean | null;
+    /** configured, writable and backup key usable (0.2.2+). */
+    ready: boolean;
+  };
   /** Folders an administrator approved that are still waiting to be
    *  registered with DPDP (it was unreachable, or not paired yet). */
   pendingFolderAuthorizations: number;

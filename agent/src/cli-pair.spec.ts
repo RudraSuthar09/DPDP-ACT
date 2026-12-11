@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,9 +17,12 @@ import {
   parseStdinJson,
   runAddSourceAction,
   runPairAction,
+  runPrepareVaultAction,
   runRemoveAction,
+  runSetVaultAction,
   __test,
 } from './cli-pair';
+import { probeVaultWritable } from './vault/vault-store';
 import { loadConfigFile } from './config-file';
 import { hasDeenrollRequest, readPendingEnrollment } from './pending-enrollment';
 import { readPendingSources } from './sources-file';
@@ -275,5 +287,98 @@ describe('cli-pair as a real process (compiled dist/cli-pair.js)', () => {
     });
     expect(r.status).not.toBe(0);
     expect(r.stdout + r.stderr).not.toContain('LEAKCHECK');
+  });
+});
+
+describe('choosing a vault (0.2.2): prepare first, save only after it is secured', () => {
+  it('prepare-vault creates ONLY the final layout and leaves config.json exactly as it was', async () => {
+    const t = freshEnv();
+    const vault = mkdtempSync(path.join(tmpdir(), 'dpdp vault with spaces '));
+    try {
+      writeFileSync(t.env.GATEWAY_CONFIG_PATH!, JSON.stringify({ vaultRoot: 'E:\\Old Vault' }));
+      const before = readFileSync(t.env.GATEWAY_CONFIG_PATH!);
+      const r = await runPrepareVaultAction({ vaultRoot: vault }, t.env);
+      expect(r).toEqual({
+        vaultRoot: vault,
+        configFilePath: t.env.GATEWAY_CONFIG_PATH,
+        previousVaultRoot: 'E:\\Old Vault',
+      });
+      expect(readFileSync(t.env.GATEWAY_CONFIG_PATH!).equals(before)).toBe(true); // untouched
+      expect(readdirSync(vault).sort()).toEqual([
+        '01_Registers',
+        '02_Exports',
+        '03_Backups',
+        '04_System',
+      ]);
+    } finally {
+      t.cleanup();
+      rmSync(vault, { recursive: true, force: true });
+    }
+  });
+
+  it('prepare-vault never recreates the old layout, and keeps old-layout data where it is', async () => {
+    const t = freshEnv();
+    const vault = mkdtempSync(path.join(tmpdir(), 'dpdp-legacy-vault-'));
+    try {
+      const legacy = path.join(vault, '01_consent_records');
+      mkdirSync(legacy);
+      writeFileSync(path.join(legacy, 'consent_events.jsonl'), '{"x":1}\n');
+      await runPrepareVaultAction({ vaultRoot: vault }, t.env);
+      expect(readFileSync(path.join(legacy, 'consent_events.jsonl'), 'utf8')).toBe('{"x":1}\n');
+      expect(existsSync(path.join(vault, '02_notices'))).toBe(false);
+      expect(existsSync(path.join(vault, '04_System'))).toBe(true);
+    } finally {
+      t.cleanup();
+      rmSync(vault, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a drive root or relative path before touching anything', async () => {
+    const t = freshEnv();
+    try {
+      await expect(runPrepareVaultAction({ vaultRoot: 'E:\\' }, t.env)).rejects.toThrow(
+        CliInputError,
+      );
+      await expect(runPrepareVaultAction({ vaultRoot: 'vault' }, t.env)).rejects.toThrow(
+        CliInputError,
+      );
+      expect(existsSync(t.env.GATEWAY_CONFIG_PATH!)).toBe(false);
+    } finally {
+      t.cleanup();
+    }
+  });
+
+  it('set-vault (the commit step) still merges into config.json', async () => {
+    const t = freshEnv();
+    const vault = mkdtempSync(path.join(tmpdir(), 'dpdp-vault-'));
+    try {
+      writeFileSync(
+        t.env.GATEWAY_CONFIG_PATH!,
+        JSON.stringify({ controlPlaneUrl: 'https://x.example', bindPort: 7123 }),
+      );
+      await runSetVaultAction({ vaultRoot: vault }, t.env);
+      expect(loadConfigFile(t.env.GATEWAY_CONFIG_PATH!)).toMatchObject({
+        controlPlaneUrl: 'https://x.example',
+        bindPort: 7123,
+        vaultRoot: vault,
+      });
+    } finally {
+      t.cleanup();
+      rmSync(vault, { recursive: true, force: true });
+    }
+  });
+
+  it('the write probe really writes, and leaves nothing behind', async () => {
+    const vault = mkdtempSync(path.join(tmpdir(), 'dpdp-probe-'));
+    try {
+      mkdirSync(path.join(vault, '04_System'));
+      await probeVaultWritable(vault);
+      expect(readdirSync(path.join(vault, '04_System'))).toEqual([]);
+      // no 04_System -> the write fails and the error propagates
+      rmSync(path.join(vault, '04_System'), { recursive: true });
+      await expect(probeVaultWritable(vault)).rejects.toThrow();
+    } finally {
+      rmSync(vault, { recursive: true, force: true });
+    }
   });
 });

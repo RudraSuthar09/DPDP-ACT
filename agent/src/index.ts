@@ -43,7 +43,7 @@ import type { VaultPlaneOptions } from './vault/vault-plane';
 import type { GatewayVaultReport } from '@dpdp/shared';
 import { BACKUP_KEY_FILE, loadOrCreateBackupKey, setBackupKey } from './vault/backup-crypto';
 import { migrateLegacyVault } from './vault/vault-migrate';
-import { ensureVaultLayout } from './vault/vault-store';
+import { ensureVaultLayout, probeVaultWritable } from './vault/vault-store';
 import { loadDeliveryConfig, type DeliveryConfig } from './delivery/delivery-config';
 import {
   acquireSingleInstanceLock,
@@ -388,7 +388,12 @@ async function main(): Promise<void> {
   let backupKeyReady: boolean | null = null;
   const vaultReport = (): GatewayVaultReport => ({
     configured: vaultRoot !== null,
-    ready: vaultRoot === null ? false : vaultWritable === null ? null : vaultWritable && backupKeyReady === true,
+    ready:
+      vaultRoot === null
+        ? false
+        : vaultWritable === null
+          ? null
+          : vaultWritable && backupKeyReady === true,
     location: vaultRoot,
     problem:
       vaultRoot === null
@@ -607,8 +612,9 @@ async function main(): Promise<void> {
     }
     try {
       await ensureVaultLayout(vaultRoot);
+      await probeVaultWritable(vaultRoot);
       vaultWritable = true;
-      log('[Vault] Vault folder ready.');
+      log('[Vault] Vault folder ready (write check passed).');
     } catch (err) {
       vaultWritable = false;
       log(
@@ -674,7 +680,14 @@ async function main(): Promise<void> {
     lastHeartbeatAt: heartbeatHandle?.getLastSuccessAt() ?? null,
     sourcesConfigured,
     storageRootsConfigured: storageRootsConfiguredCount,
-    vault: { configured: vaultRoot !== null, writable: vaultWritable },
+    // `ready` = what Gateway Setup and its elevated helper wait for after a
+    // vault change: folder written AND backup key usable.
+    vault: {
+      configured: vaultRoot !== null,
+      writable: vaultWritable,
+      backupKeyReady,
+      ready: vaultRoot !== null && vaultWritable === true && backupKeyReady === true,
+    },
     pendingFolderAuthorizations,
     sourceKinds,
     enrollmentError,

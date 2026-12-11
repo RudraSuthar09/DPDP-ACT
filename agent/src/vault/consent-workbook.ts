@@ -38,7 +38,12 @@
 import { appendFile, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import * as XLSX from 'xlsx';
 import { REGISTERS } from '@dpdp/shared';
-import { backupKeyAvailable, decryptBackup, encryptBackup, ENCRYPTED_SUFFIX } from './backup-crypto';
+import {
+  backupKeyAvailable,
+  decryptBackup,
+  encryptBackup,
+  ENCRYPTED_SUFFIX,
+} from './backup-crypto';
 import {
   BACKUPS_DIR,
   CONSENT_DIR,
@@ -414,9 +419,16 @@ async function hasEarlierRecords(root: string): Promise<boolean> {
 
 /** Blanks one purpose's answers of a submission (rows stay as tombstones).
  *  Returns the document files to delete. */
-export function eraseAnswers(store: ConsentStore, ref: string, purposeId: string, at: string): string[] {
+export function eraseAnswers(
+  store: ConsentStore,
+  ref: string,
+  purposeId: string,
+  at: string,
+): string[] {
   const files: string[] = [];
-  for (const a of store.answers.filter((x) => x['Consent ID'] === ref && x['Purpose ID'] === purposeId)) {
+  for (const a of store.answers.filter(
+    (x) => x['Consent ID'] === ref && x['Purpose ID'] === purposeId,
+  )) {
     if (a['Document File'] && !a['Erased At']) files.push(a['Document File']);
     a['Submitted Value'] = '';
     a['Original File Name'] = '';
@@ -434,7 +446,12 @@ export function removeIdentityIfNothingKept(store: ConsentStore, sub: Submission
   const mine = store.decisions.filter((d) => d['Consent ID'] === ref);
   if (mine.some((d) => d.Status === 'ACTIVE' || d.Status === 'HELD')) return false;
   if (!mine.some((d) => d.Status === 'ERASED')) return false;
-  if (sub['Record Status'] === 'ERASED' && !sub['Data Principal Name'] && !sub.Contact && !sub['Local Reference'])
+  if (
+    sub['Record Status'] === 'ERASED' &&
+    !sub['Data Principal Name'] &&
+    !sub.Contact &&
+    !sub['Local Reference']
+  )
     return false;
   sub['Data Principal Name'] = '';
   sub.Contact = '';
@@ -461,8 +478,11 @@ async function completedTasks(root: string): Promise<CompletedTask[]> {
   }
   for (const n of names.filter((x) => /^[0-9a-f-]{36}\.json$/i.test(x))) {
     try {
-      const t = JSON.parse(await readFile(vaultPath(root, SYSTEM_DIR, 'tasks', n), 'utf8')) as CompletedTask;
-      if ((t.kind === 'WITHDRAWAL' || t.kind === 'ERASURE') && /^[0-9a-f]{64}$/.test(t.subjectKey)) out.push(t);
+      const t = JSON.parse(
+        await readFile(vaultPath(root, SYSTEM_DIR, 'tasks', n), 'utf8'),
+      ) as CompletedTask;
+      if ((t.kind === 'WITHDRAWAL' || t.kind === 'ERASURE') && /^[0-9a-f]{64}$/.test(t.subjectKey))
+        out.push(t);
     } catch {
       // unreadable task file: skipped (it is evidence, never rewritten)
     }
@@ -494,7 +514,8 @@ export async function reapplyCompletedErasures(root: string, store: ConsentStore
         const files = eraseAnswers(store, ref, d['Purpose ID'], task.completedAt);
         const folder = customerFolderSegments(sub['Customer Folder'], ref);
         for (const f of files) {
-          if (folder && /^[^\\/:*?"<>|]{1,200}$/.test(f)) await rm(vaultPath(root, ...folder, f), { force: true });
+          if (folder && /^[^\\/:*?"<>|]{1,200}$/.test(f))
+            await rm(vaultPath(root, ...folder, f), { force: true });
         }
         if (d.Status !== 'ERASED') {
           d.Status = 'ERASED';
@@ -504,8 +525,11 @@ export async function reapplyCompletedErasures(root: string, store: ConsentStore
       }
       if (removeIdentityIfNothingKept(store, sub)) changed += 1;
       // The erasure renamed the folder to the bare Consent ID: follow it.
-      if (sub['Record Status'] === 'ERASED' && sub['Customer Folder'] !== ref &&
-          (await exists(vaultPath(root, ...CUSTOMERS_DIR, ref)))) {
+      if (
+        sub['Record Status'] === 'ERASED' &&
+        sub['Customer Folder'] !== ref &&
+        (await exists(vaultPath(root, ...CUSTOMERS_DIR, ref)))
+      ) {
         sub['Customer Folder'] = ref;
         changed += 1;
       }
@@ -588,7 +612,12 @@ export async function loadConsentStoreForWrite(
   if (backup) {
     await mkdir(vaultPath(root, ...CONSENT_DIR), { recursive: true });
     if (present) {
-      const damaged = vaultPath(root, BACKUPS_DIR, 'Consent', `Consent_Register_damaged_${stampOf(now)}.xlsx${ENCRYPTED_SUFFIX}`);
+      const damaged = vaultPath(
+        root,
+        BACKUPS_DIR,
+        'Consent',
+        `Consent_Register_damaged_${stampOf(now)}.xlsx${ENCRYPTED_SUFFIX}`,
+      );
       await writeFileAtomically(damaged, encryptBackup(await readFile(main)));
       await rm(main, { force: true });
     }
@@ -635,7 +664,10 @@ async function reapplyCompletedErasuresInMemory(root: string, store: ConsentStor
         d.Status = 'ERASED';
       }
       removeIdentityIfNothingKept(store, sub);
-      if (sub['Record Status'] === 'ERASED' && (await exists(vaultPath(root, ...CUSTOMERS_DIR, ref))))
+      if (
+        sub['Record Status'] === 'ERASED' &&
+        (await exists(vaultPath(root, ...CUSTOMERS_DIR, ref)))
+      )
         sub['Customer Folder'] = ref;
     }
   }

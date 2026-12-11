@@ -110,7 +110,12 @@ class FakeDeliveryRepo {
   async purgeExpiredFailedPayloads() {
     let n = 0;
     for (const r of this.rows) {
-      if (r.status === 'failed' && r.payload_ciphertext && r.failed_at && r.failed_at.getTime() < Date.now() - 30 * 86_400_000) {
+      if (
+        r.status === 'failed' &&
+        r.payload_ciphertext &&
+        r.failed_at &&
+        r.failed_at.getTime() < Date.now() - 30 * 86_400_000
+      ) {
         Object.assign(r, { payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
         n += 1;
       }
@@ -256,7 +261,12 @@ describe('vault delivery', () => {
     Object.assign(old!, { status: 'failed', failed_at: new Date(Date.now() - 31 * 86_400_000) });
     Object.assign(recent!, { status: 'failed', failed_at: new Date(Date.now() - 2 * 86_400_000) });
     await svc.claim(DEVICE, { vault: true });
-    expect(old).toMatchObject({ status: 'failed', payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
+    expect(old).toMatchObject({
+      status: 'failed',
+      payload_ciphertext: null,
+      payload_iv: null,
+      payload_auth_tag: null,
+    });
     expect(recent!.payload_ciphertext).not.toBeNull();
   });
 

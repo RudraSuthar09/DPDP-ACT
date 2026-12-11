@@ -39,13 +39,7 @@ export function isRegisterKey(value: unknown): value is RegisterKey {
 
 export type RegisterColumnSource = 'record' | 'manual' | 'vault';
 export type RegisterFieldInput =
-  | 'text'
-  | 'textarea'
-  | 'date'
-  | 'yesno'
-  | 'yesnounknown'
-  | 'select'
-  | 'multiselect';
+  'text' | 'textarea' | 'date' | 'yesno' | 'yesnounknown' | 'select' | 'multiselect';
 
 export interface RegisterColumn {
   name: string;
@@ -120,7 +114,13 @@ const PROC_CONTRACT = 'Contractual safeguards';
 const PROC_REVIEW = 'Security assessment and review information';
 const PROC_STATUS = 'Operational status and remarks';
 /** The processor form's sections, in order. */
-export const PROCESSOR_SECTIONS = [PROC_BASIC, PROC_DATA, PROC_CONTRACT, PROC_REVIEW, PROC_STATUS] as const;
+export const PROCESSOR_SECTIONS = [
+  PROC_BASIC,
+  PROC_DATA,
+  PROC_CONTRACT,
+  PROC_REVIEW,
+  PROC_STATUS,
+] as const;
 
 /** Relative path of a register workbook inside the vault (Windows separators). */
 export function registerWorkbookPath(key: RegisterKey): string {
@@ -322,14 +322,23 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
       // contract term nobody has checked is "Unknown", not "No".
       r('Vendor ID'),
       m('Processor Name', 'text', { required: true, section: PROC_BASIC }),
-      m('Service Provided', 'text', { section: PROC_BASIC, hint: 'e.g. Cloud hosting, payroll, booking engine' }),
+      m('Service Provided', 'text', {
+        section: PROC_BASIC,
+        hint: 'e.g. Cloud hosting, payroll, booking engine',
+      }),
       m('Business Owner', 'text', { section: PROC_BASIC }),
       m('Contract Owner', 'text', { section: PROC_BASIC }),
       m('Data Subjects', 'multiselect', { options: PROCESSOR_DATA_SUBJECTS, section: PROC_DATA }),
-      m('Personal Data Processed', 'textarea', { section: PROC_DATA, hint: 'Categories, e.g. name, mobile, ID proof' }),
+      m('Personal Data Processed', 'textarea', {
+        section: PROC_DATA,
+        hint: 'Categories, e.g. name, mobile, ID proof',
+      }),
       m('Purpose of Processing', 'textarea', { section: PROC_DATA }),
       m('Processing Basis', 'select', { options: PROCESSING_BASES, section: PROC_DATA }),
-      m('Countries of Processing', 'text', { section: PROC_DATA, hint: 'Comma-separated, e.g. India, Singapore' }),
+      m('Countries of Processing', 'text', {
+        section: PROC_DATA,
+        hint: 'Comma-separated, e.g. India, Singapore',
+      }),
       m('Cross-border Transfer', 'yesnounknown', { section: PROC_DATA }),
       m('Security Assessment Completed', 'yesnounknown', { section: PROC_REVIEW }),
       m('Last Due Diligence Date', 'date', { section: PROC_REVIEW }),
@@ -378,13 +387,17 @@ export function validateRegisterFields(
   const values: RegisterFieldValues = {};
   for (const [name, raw] of Object.entries(input as Record<string, unknown>)) {
     const column = columns.get(name);
-    if (!column) return { ok: false, problem: `"${name}" is not an editable field of this register.` };
+    if (!column)
+      return { ok: false, problem: `"${name}" is not an editable field of this register.` };
     if (raw === null || raw === undefined) continue;
     if (typeof raw !== 'string') return { ok: false, problem: `"${name}" must be text.` };
     const value = raw.trim();
     if (!value) continue;
     if (value.length > REGISTER_FIELD_MAX_LENGTH) {
-      return { ok: false, problem: `"${name}" is longer than ${REGISTER_FIELD_MAX_LENGTH} characters.` };
+      return {
+        ok: false,
+        problem: `"${name}" is longer than ${REGISTER_FIELD_MAX_LENGTH} characters.`,
+      };
     }
     if (previous[name] !== undefined && previous[name] === value) {
       values[name] = value;
@@ -431,7 +444,10 @@ export function joinMultiValue(values: readonly string[]): string {
 
 /** Only the fields that are part of the register now (drops retired ones such
  *  as the processors' old Risk Rating), e.g. before editing an old record. */
-export function currentRegisterFields(key: RegisterKey, values: RegisterFieldValues): RegisterFieldValues {
+export function currentRegisterFields(
+  key: RegisterKey,
+  values: RegisterFieldValues,
+): RegisterFieldValues {
   const names = new Set(manualColumns(key).map((c) => c.name));
   return Object.fromEntries(Object.entries(values).filter(([k]) => names.has(k)));
 }
@@ -530,7 +546,12 @@ export interface ConsentRegisterItem {
   purposes: ConsentRegisterPurpose[];
   /** Summary over purposes: Active / Partly withdrawn / Withdrawn / Erased… */
   status: string;
-  files: Array<{ fieldLabel: string; filename: string; byteSize: number; contentType: string | null }>;
+  files: Array<{
+    fieldLabel: string;
+    filename: string;
+    byteSize: number;
+    contentType: string | null;
+  }>;
 }
 
 // --- What the Gateway returns to the browser (live; never stored centrally) ----

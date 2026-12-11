@@ -47,7 +47,9 @@ export function startRegisterSync(options: RegisterSyncOptions): () => void {
     } catch (err) {
       const code = describe(err);
       if (code !== lastError) {
-        options.log(`[Registers] Could not fetch the register data from DPDP (will retry): ${code}`);
+        options.log(
+          `[Registers] Could not fetch the register data from DPDP (will retry): ${code}`,
+        );
         lastError = code;
       }
       return;
