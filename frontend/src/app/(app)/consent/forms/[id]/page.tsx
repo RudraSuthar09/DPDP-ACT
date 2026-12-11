@@ -28,7 +28,7 @@ interface Row {
   noticeVersionId: string;
   /** CONSENT = unchecked opt-in toggle; STATUTORY_OR_SERVICE = required, no toggle. */
   legalBasis: LegalBasis;
-  /** Vault folder: 03_purpose_records/<purposeKey>/. */
+  /** Purpose key: prefixes this purpose's documents in the customer folder. */
   purposeKey: string | null;
   statutoryHoldReason: string | null;
   retentionMonths: number | null;
@@ -625,10 +625,11 @@ export default function ConsentFormBuilderPage() {
       <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Form Fields</h2>
         <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Create the information you want to collect from the customer. Each value is saved in your
-          local vault, in the folder of the purpose it is collected for (
-          <span className="mono">03_purpose_records/&lt;purpose&gt;/</span>). DPDP itself never
-          keeps it.
+          Create the information you want to collect from the customer. Each answer is saved in your
+          local vault, in <span className="mono">01_Registers/Consent/Consent_Register.xlsx</span>{' '}
+          (sheet Submitted Form Data), and uploaded documents in the customer&apos;s folder (
+          <span className="mono">01_Registers/Consent/Customers/&lt;Name&gt;__&lt;Consent ID&gt;/</span>),
+          named after the purpose. DPDP itself never keeps it.
         </p>
 
         {form.customerFields.length > 0 && (
@@ -860,7 +861,7 @@ export default function ConsentFormBuilderPage() {
                     {LEGAL_BASIS_LABEL[row.legalBasis]}
                   </span>
                   {row.purposeKey ? (
-                    <span className="badge neutral mono">03_purpose_records/{row.purposeKey}/</span>
+                    <span className="badge neutral mono">{row.purposeKey}__…</span>
                   ) : (
                     <span className="badge error">no vault folder</span>
                   )}

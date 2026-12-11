@@ -17,7 +17,10 @@ const { app, BrowserWindow, shell } = require('electron');
 const path = require('node:path');
 const { registerEnterpriseStorageIpc } = require('./enterprise-storage');
 const { registerDialogIpc } = require('./dialog-bridge');
-const { TRUSTED_ORIGIN, isTrustedUrl } = require('./trusted-origin');
+const { TRUSTED_ORIGIN, isTrustedUrl, isTrustedSender } = require('./trusted-origin');
+// The shared DPDP update manager ({app}\client-updates; ../../client-updates
+// in a development checkout -- the same relative location).
+const { registerUpdates } = require('../../client-updates/electron-updates');
 
 const APP_URL = `${TRUSTED_ORIGIN}/`;
 
@@ -141,6 +144,19 @@ function boot() {
   createMainWindow();
 }
 
+// One instance only: a second launch (e.g. the restart after an update while
+// a window is still closing) focuses the existing window instead.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 app.whenReady().then(() => {
   // Register the native Enterprise Storage IPC handlers once, before any
   // window exists, so window.electronStorage is answerable the moment the
@@ -148,6 +164,12 @@ app.whenReady().then(() => {
   // per-user config file, and answer only TRUSTED_ORIGIN.
   registerEnterpriseStorageIpc();
   registerDialogIpc();
+  // Software Updates (Settings -> Software updates): same trust rule as the
+  // storage bridge -- only the top frame of TRUSTED_ORIGIN may ask.
+  registerUpdates({
+    callerComponent: 'desktop',
+    isTrustedSender,
+  });
   boot();
 });
 

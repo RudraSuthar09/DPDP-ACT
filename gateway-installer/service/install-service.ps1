@@ -123,11 +123,61 @@ function Set-ProtectedDirectory([string]$Path, [string[]]$Grants) {
 # Installation messages carry no secrets; it lives in admin-only {app}.
 $ErrorFile = Join-Path $InstallDir 'install-service.error.txt'
 Remove-Item -LiteralPath $ErrorFile -Force -ErrorAction SilentlyContinue
+# Recoverable problems: the installation succeeded, but something needs a
+# follow-up. Shown on the installer's Finished page (never as a failure).
+$WarningFile = Join-Path $InstallDir 'install-service.warning.txt'
+Remove-Item -LiteralPath $WarningFile -Force -ErrorAction SilentlyContinue
+$Warnings = New-Object System.Collections.Generic.List[string]
+
+# The agent's local health URL, from the same config.json the agent reads.
+function Get-AgentHealthUrl([string]$ConfigFile) {
+  $hostName = '127.0.0.1'; $port = 7071
+  if (Test-Path -LiteralPath $ConfigFile -PathType Leaf) {
+    try {
+      $c = Get-Content -Raw -LiteralPath $ConfigFile | ConvertFrom-Json
+      if ($c.PSObject.Properties['bindPort'] -and [int]$c.bindPort -gt 0) { $port = [int]$c.bindPort }
+      if ($c.PSObject.Properties['bindHost'] -and $c.bindHost -and @('0.0.0.0', '::', '[::]') -notcontains [string]$c.bindHost) { $hostName = [string]$c.bindHost }
+    } catch {}
+  }
+  return "http://${hostName}:$port/health"
+}
+
+# Returns the agent version once /health answers like a DPDP Gateway, else $null.
+function Wait-AgentHealthy([string]$Url, [int]$TimeoutSeconds) {
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  do {
+    try {
+      $r = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 3
+      $j = $r.Content | ConvertFrom-Json
+      if ($r.StatusCode -eq 200 -and $j.agentVersion) { return [string]$j.agentVersion }
+    } catch {}
+    Start-Sleep -Seconds 1
+  } while ((Get-Date) -lt $deadline)
+  return $null
+}
+
+# The agent's own error output written since $Offset (the WinSW err log): the
+# real reason, e.g. "Cannot find module ...". Already redacted by the agent.
+function Get-NewAgentErrors([string]$Path, [long]$Offset) {
+  if (-not (Test-Path -LiteralPath $Path)) { return '' }
+  try {
+    $fs = [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+    try {
+      if ($Offset -gt $fs.Length) { $Offset = 0 }
+      [void]$fs.Seek($Offset, 'Begin')
+      $text = (New-Object IO.StreamReader($fs)).ReadToEnd()
+    } finally { $fs.Dispose() }
+  } catch { return '' }
+  $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^at ' -and $_ -notmatch '^\^+$' })
+  $key = @($lines | Where-Object { $_ -match 'Error|error|Cannot|failed|denied' } | Select-Object -First 3)
+  if ($key.Count -eq 0) { $key = @($lines | Select-Object -Last 3) }
+  return ($key -join ' | ')
+}
 
 try {
   Write-Host "Installing the DPDP Gateway Agent service from $InstallDir ..."
 
-  foreach ($required in @($WinswExe, (Join-Path $InstallDir 'DPDPGatewayAgent.xml'), (Join-Path $InstallDir 'runtime\node.exe'), (Join-Path $InstallDir 'agent\dist\index.js'), (Join-Path $InstallDir 'elevated-helper.ps1'))) {
+  foreach ($required in @($WinswExe, (Join-Path $InstallDir 'DPDPGatewayAgent.xml'), (Join-Path $InstallDir 'runtime\node.exe'), (Join-Path $InstallDir 'agent\dist\index.js'), (Join-Path $InstallDir 'elevated-helper.ps1'), (Join-Path $InstallDir 'vault-acl.ps1'))) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing installed file: $required" }
   }
   Assert-AdminOnlyWritable $InstallDir
@@ -170,10 +220,60 @@ try {
   Set-ProtectedDirectory $StateDir @("${SidSystem}:(OI)(CI)F", "${SidAdmins}:(OI)(CI)F", "${ServiceSid}:(OI)(CI)M")
   if (-not (Test-Path -LiteralPath $LogsDir)) { New-Item -ItemType Directory -Path $LogsDir | Out-Null }
 
-  # --- 4. Start -----------------------------------------------------------------
+  # --- 3b. The vault folder, if one is configured -----------------------------
+  #   Re-applied on every install/upgrade: older versions let every local user
+  #   read the vault. Now: SYSTEM/Admins full, the service Modify, the signed-in
+  #   (console) user Modify, owners granted earlier kept; 03_Backups service +
+  #   Admins only (vault-acl.ps1). Not fatal: on failure the service still
+  #   installs and choosing the vault again in Gateway Setup re-applies it.
+  . (Join-Path $InstallDir 'vault-acl.ps1')
+  $configFile = Join-Path $ConfigDir 'config.json'
+  if (Test-Path -LiteralPath $configFile -PathType Leaf) {
+    $vaultRoot = $null
+    try {
+      $cfg = Get-Content -Raw -LiteralPath $configFile | ConvertFrom-Json
+      if ($cfg.PSObject.Properties['vaultRoot']) { $vaultRoot = [string]$cfg.vaultRoot }
+    } catch {}
+    if ($vaultRoot -and (Test-Path -LiteralPath $vaultRoot -PathType Container)) {
+      try {
+        $consoleSid = Get-ConsoleUserSid
+        Set-DpdpVaultAcl -VaultRoot $vaultRoot -ServiceName $ServiceName -OwnerSids @($consoleSid | Where-Object { $_ })
+        Write-Host 'Vault folder access restricted to the Gateway service, Administrators and the business owner.'
+      } catch {
+        Write-Host "WARNING: could not restrict access to the vault folder: $($_.Exception.Message) -- choose the vault folder again in Gateway Setup."
+        $Warnings.Add("The vault folder's access permissions could not be fully restricted ($($_.Exception.Message)). The Gateway works; open Gateway Setup and choose the vault folder again to re-apply them.")
+      }
+    }
+  }
+
+  # --- 4. Start, and prove the AGENT is up ---------------------------------------
+  # "Running" only means the WinSW wrapper started. 0.2.0 reached Running and
+  # the installer reported success while node.exe exited with code 1 about a
+  # second later, on every start. Success therefore requires the agent to
+  # answer its local /health endpoint and the service to still be running
+  # afterwards; otherwise the agent's own error is reported.
+  $errLog = Join-Path $LogsDir 'DPDPGatewayAgent.err.log'
+  $errOffset = if (Test-Path -LiteralPath $errLog) { (Get-Item -LiteralPath $errLog).Length } else { 0 }
+  $healthUrl = Get-AgentHealthUrl (Join-Path $ConfigDir 'config.json')
+  Write-Host "Resolved paths: install=$InstallDir; config=$ConfigDir; state=$StateDir; health=$healthUrl"
   Start-Service -Name $ServiceName
   (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
-  Write-Host 'DPDP Gateway Agent service is running as NT SERVICE\DPDPGatewayAgent.'
+  $agentVersion = Wait-AgentHealthy -Url $healthUrl -TimeoutSeconds 90
+  if (-not $agentVersion) {
+    $why = Get-NewAgentErrors -Path $errLog -Offset $errOffset
+    throw ("The Gateway service started, but the Gateway agent did not come up (no answer from $healthUrl within 90 seconds)." +
+      $(if ($why) { "`nAgent error: $why" } else { '' }) + "`nAgent logs: $LogsDir")
+  }
+  # Still up a few seconds later (a crash loop answers /health once, at most).
+  Start-Sleep -Seconds 5
+  if ((Get-Service -Name $ServiceName).Status -ne 'Running' -or -not (Wait-AgentHealthy -Url $healthUrl -TimeoutSeconds 10)) {
+    $why = Get-NewAgentErrors -Path $errLog -Offset $errOffset
+    throw ("The Gateway agent started and then stopped." + $(if ($why) { "`nAgent error: $why" } else { '' }) + "`nAgent logs: $LogsDir")
+  }
+  Write-Host "DPDP Gateway Agent service is running as NT SERVICE\DPDPGatewayAgent; agent $agentVersion answers $healthUrl."
+  if ($Warnings.Count -gt 0) {
+    try { [IO.File]::WriteAllText($WarningFile, ($Warnings -join "`r`n"), (New-Object Text.UTF8Encoding $false)) } catch {}
+  }
   exit 0
 } catch {
   Write-Host "INSTALL FAILED: $($_.Exception.Message)"

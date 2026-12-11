@@ -79,3 +79,19 @@ contextBridge.exposeInMainWorld('electronDialog', {
   saveFile: (defaultName, base64) =>
     ipcRenderer.invoke('dialog:save-file', { defaultName, base64 }),
 });
+
+/**
+ * Software updates of the locally installed DPDP software (this app and, on
+ * the same computer, the DPDP Gateway). Three calls, no event channel (the
+ * page polls getState() while an update runs); the main process answers only
+ * the trusted origin's top frame. Installing always goes through a Windows
+ * (UAC) permission prompt.
+ *   getState()          -> { components:[{component, installed, latest, updateAvailable, required, notes}], gateway, release, busy, lastResult, ... }
+ *   check()             -> same shape, after asking the DPDP release server
+ *   install('all' | ['desktop'|'gateway', ...]) -> { ok, steps?, error? }
+ */
+contextBridge.exposeInMainWorld('dpdpUpdates', {
+  getState: () => ipcRenderer.invoke('updates:get-state'),
+  check: () => ipcRenderer.invoke('updates:check'),
+  install: (components) => ipcRenderer.invoke('updates:install', components),
+});

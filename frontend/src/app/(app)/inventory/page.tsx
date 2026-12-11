@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { PageHeader } from '../../../components/PageHeader';
+import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 /**
  * Data Inventory register (FR-INV-01/08) against the real /inventory/register
@@ -79,6 +80,7 @@ export default function InventoryPage() {
           ) : undefined
         }
       />
+      <RegisterWorkbookNote register="inventory" />
 
       {error && <div className="error">{error}</div>}
 

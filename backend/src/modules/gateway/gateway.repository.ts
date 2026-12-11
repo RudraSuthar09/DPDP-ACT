@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { GatewayAgentPlatform } from '@dpdp/shared';
+import type { GatewayAgentPlatform, GatewayVaultReport, GatewayVaultStatus } from '@dpdp/shared';
 import { TenantDatabaseService } from '../../database/database.service';
 
 /**
@@ -33,6 +33,8 @@ export interface GatewayDeviceRow {
   revoked_by: string | null;
   revoke_reason: string | null;
   updated_at: Date;
+  /** Last compliance-vault report (agent 0.2.1+); null = never reported. */
+  vault_status: GatewayVaultStatus | null;
 }
 
 export interface GatewayEnrollmentRow {
@@ -72,7 +74,7 @@ export interface GatewaySessionRow {
 
 const DEVICE_COLS =
   'id, tenant_id, public_key, device_ref, platform, agent_version, display_name, status, endpoint, ' +
-  'installation_id, enrolled_by, enrolled_at, last_heartbeat_at, revoked_at, revoked_by, revoke_reason, updated_at';
+  'installation_id, enrolled_by, enrolled_at, last_heartbeat_at, revoked_at, revoked_by, revoke_reason, updated_at, vault_status';
 
 @Injectable()
 export class GatewayRepository {
@@ -208,14 +210,22 @@ export class GatewayRepository {
     });
   }
 
-  touchHeartbeat(id: string, agentVersion: string): Promise<GatewayDeviceRow | null> {
+  /** `vault`: the agent's vault report, stored with its arrival time. Null
+   *  (an older agent) leaves the last stored report untouched. */
+  touchHeartbeat(
+    id: string,
+    agentVersion: string,
+    vault: GatewayVaultReport | null = null,
+  ): Promise<GatewayDeviceRow | null> {
     return this.db.withTenant(async (client) => {
       const { rows } = await client.query<GatewayDeviceRow>(
         `UPDATE gateway_devices
-            SET last_heartbeat_at = now(), agent_version = $2
+            SET last_heartbeat_at = now(), agent_version = $2,
+                vault_status = CASE WHEN $3::jsonb IS NULL THEN vault_status
+                                    ELSE $3::jsonb || jsonb_build_object('reportedAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) END
           WHERE id = $1 AND status = 'active'
           RETURNING ${DEVICE_COLS}`,
-        [id, agentVersion],
+        [id, agentVersion, vault ? JSON.stringify(vault) : null],
       );
       return rows[0] ?? null;
     });

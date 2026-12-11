@@ -11,6 +11,7 @@ import {
   type BreachTemplate,
 } from '@dpdp/shared';
 import { apiFetch, ApiError, downloadFile } from '../../../../lib/api';
+import { RegisterFieldsPanel } from '../../../../components/RegisterFieldsPanel';
 
 /**
  * One incident: the guided stepper (FR-BRC-03), the deadline clock per gate
@@ -464,6 +465,7 @@ export default function BreachIncidentPage() {
           </ul>
         </>
       )}
+      <RegisterFieldsPanel register="breach" recordId={id} />
     </div>
   );
 }

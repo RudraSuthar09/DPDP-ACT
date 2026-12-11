@@ -13,9 +13,11 @@
       remove      ask the service to de-enrol and clear its credential
       restart     restart the service
       set-vault   set the ONE local compliance vault folder: create it and its
-                  fixed sub-folders, grant the service account Modify, the
-                  local Users group Read (and Modify on 05_exports only, so
-                  exports can be made without elevation), then restart
+                  fixed sub-folders, then lock it down (vault-acl.ps1):
+                  SYSTEM + Administrators full, the service account Modify,
+                  the signed-in Windows user who asked (the owner of the
+                  request file) Modify -- nobody else; 03_Backups service +
+                  Administrators only. Then restart
 
     Security properties:
       - Self-locating: the install directory is derived from this script's
@@ -56,6 +58,8 @@ $NodeExe = Join-Path $InstallDir 'runtime\node.exe'
 $CliScript = Join-Path $InstallDir 'agent\dist\cli-pair.js'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $ResultFile = $null
+$RequestOwnerSid = $null
+. (Join-Path $InstallDir 'vault-acl.ps1')
 
 function Write-Result([bool]$Ok, [string]$ErrorText) {
   if (-not $ResultFile) { return }
@@ -75,6 +79,13 @@ function Read-RequestFile([string]$Path) {
   if ($item.Length -gt 65536) { throw 'The request file is too large.' }
 
   $script:ResultFile = Join-Path $item.DirectoryName "dpdp-gw-result-$id.json"
+  # Who asked: the (non-elevated) Setup app wrote this file as the signed-in
+  # user, so its owner is that user even when UAC elevated another account.
+  try {
+    $script:RequestOwnerSid = (Get-Acl -LiteralPath $item.FullName).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+  } catch {
+    $script:RequestOwnerSid = $null
+  }
   try {
     return [System.IO.File]::ReadAllText($item.FullName, $Utf8)
   } finally {
@@ -148,10 +159,9 @@ try {
       $vaultRoot = [string](($requestText | ConvertFrom-Json).vaultRoot)
       $vaultRoot = $vaultRoot.TrimEnd('\', '/')
       if (-not (Test-Path -LiteralPath $vaultRoot -PathType Container)) { throw 'The vault folder could not be created.' }
-      & icacls.exe $vaultRoot /grant "NT SERVICE\${ServiceName}:(OI)(CI)M" '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
-      if ($LASTEXITCODE -ne 0) { throw 'Could not give the Gateway service access to the vault folder.' }
-      & icacls.exe (Join-Path $vaultRoot '05_exports') /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
-      if ($LASTEXITCODE -ne 0) { throw 'Could not allow exports in the vault folder.' }
+      $owner = Resolve-VaultOwnerSid $RequestOwnerSid
+      if (-not $owner) { $owner = Get-ConsoleUserSid }
+      Set-DpdpVaultAcl -VaultRoot $vaultRoot -ServiceName $ServiceName -OwnerSids @($owner | Where-Object { $_ })
       Restart-Gateway
     }
   }

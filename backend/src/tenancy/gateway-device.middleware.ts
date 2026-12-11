@@ -29,6 +29,9 @@ export const GATEWAY_DEVICE_PATHS = new Set([
   '/gateway/submissions/claim',
   // Withdrawal & erasure task loop (backend/src/modules/vault-tasks).
   '/gateway/vault-tasks/claim',
+  // Register workbooks + live vault views (backend/src/modules/registers).
+  '/gateway/registers/snapshot',
+  '/gateway/vault/redeem',
   // Automatic folder registration: the agent reports a folder ITS OWN
   // administrator authorized and receives the DPDP record ids, so nobody
   // copies an id by hand (see modules/gateway-folders).

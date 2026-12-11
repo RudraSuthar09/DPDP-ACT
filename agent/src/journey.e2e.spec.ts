@@ -27,6 +27,7 @@ import {
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import * as XLSX from 'xlsx';
 import { GATEWAY_AUTH_HEADER } from '@dpdp/shared';
 import type { GatewayStatusSummary } from './health';
 import { closedPort, startMockBackend, type MockBackend } from './__fixtures__/mock-network';
@@ -149,6 +150,12 @@ async function startService(install: Install, extraEnv: NodeJS.ProcessEnv = {}):
       }
     },
   };
+}
+
+
+function sheetRows(file: string, sheet: string): Array<Record<string, string>> {
+  const wb = XLSX.read(readFileSync(file));
+  return XLSX.utils.sheet_to_json<Record<string, string>>(wb.Sheets[sheet]!, { defval: '' });
 }
 
 describeBuilt(
@@ -418,26 +425,14 @@ describeBuilt(
           purposesHeld: 1,
           filesRemoved: 0,
         });
-        const record = JSON.parse(
-          readFileSync(
-            path.join(vault, '03_purpose_records', 'stay_billing', 'CR-ABCD2345', 'record.json'),
-            'utf8',
-          ),
-        );
-        expect(record.status).toBe('HELD');
+        const decisions = sheetRows(path.join(vault, '01_Registers', 'Consent', 'Consent_Register.xlsx'), 'Purpose Decisions');
+        expect(decisions.find((d) => d['Consent ID'] === 'CR-ABCD2345' && d['Purpose Key'] === 'stay_billing')?.Status).toBe('HELD');
         expect(
-          existsSync(
-            path.join(
-              vault,
-              '04_requests_and_breaches',
-              'tasks',
-              '9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b.json',
-            ),
-          ),
+          existsSync(path.join(vault, '04_System', 'tasks', '9b2f1c3e-5d4a-4e6f-8a7b-1c2d3e4f5a6b.json')),
         ).toBe(true);
-        expect(
-          readFileSync(path.join(vault, '01_consent_records', 'consent_events.jsonl'), 'utf8'),
-        ).toContain('"type":"ERASURE_REQUESTED"');
+        expect(readFileSync(path.join(vault, '04_System', 'consent_events.jsonl'), 'utf8')).toContain(
+          '"type":"ERASURE_REQUESTED"',
+        );
       });
 
       it('claims advertising the vault', () => {
@@ -445,16 +440,12 @@ describeBuilt(
         expect(JSON.parse(claim.body)).toEqual({ vault: true });
       });
 
-      it('writes the receipt, the notice snapshot and the purpose record, then acknowledges', () => {
-        expect(
-          existsSync(path.join(vault, '01_consent_records', 'receipts', 'CR-ABCD2345.json')),
-        ).toBe(true);
-        expect(existsSync(path.join(vault, '02_notices', `${NOTICE}.json`))).toBe(true);
-        expect(
-          existsSync(
-            path.join(vault, '03_purpose_records', 'stay_billing', 'CR-ABCD2345', 'record.json'),
-          ),
-        ).toBe(true);
+      it('writes the answers into Consent_Register.xlsx, the receipt PDF and the notice snapshot, then acknowledges', () => {
+        const subs = sheetRows(path.join(vault, '01_Registers', 'Consent', 'Consent_Register.xlsx'), 'Submissions');
+        expect(subs.map((r) => r['Consent ID'])).toEqual(['CR-ABCD2345']);
+        expect(existsSync(path.join(vault, '01_Registers', 'Consent', 'Customers', subs[0]!['Customer Folder']!, 'Consent_Receipt.pdf'))).toBe(true);
+        expect(existsSync(path.join(vault, '04_System', 'notices', `${NOTICE}.json`))).toBe(true);
+        expect(existsSync(path.join(vault, '01_consent_records'))).toBe(false); // no old-layout files
       });
 
       it('status reports the vault configured and writable', async () => {

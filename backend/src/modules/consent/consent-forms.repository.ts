@@ -71,7 +71,7 @@ export interface FormRow {
   status: 'active' | 'removed';
   /** CONSENT (opt-in toggle) or STATUTORY_OR_SERVICE (required, no toggle). */
   legal_basis: 'CONSENT' | 'STATUTORY_OR_SERVICE';
-  /** Vault folder: 03_purpose_records/<purpose_key>/. */
+  /** Purpose key: prefixes its documents in the vault customer folder. */
   purpose_key: string | null;
   statutory_hold_reason: string | null;
   retention_months: number | null;
@@ -649,6 +649,28 @@ export class ConsentFormsRepository {
         'SELECT name, portal_slug FROM organisations WHERE id = app.current_tenant()',
       );
       return rows[0] ?? null;
+    });
+  }
+
+  /**
+   * When the form's definition was last changed: the latest edit of the form
+   * itself, any of its purpose rows or any of its customer fields (removed
+   * ones included — a removal is an edit). Forms are edited in place and have
+   * no version number; this timestamp identifies the form a customer saw.
+   */
+  formLastEditedAt(formId: string): Promise<Date | null> {
+    return this.db.withTenant(async (client) => {
+      const { rows } = await client.query<{ at: Date | null }>(
+        `SELECT GREATEST(
+                  f.updated_at,
+                  (SELECT max(r.updated_at) FROM consent_form_rows r WHERE r.form_id = f.id),
+                  (SELECT max(c.updated_at) FROM consent_form_customer_fields c WHERE c.form_id = f.id)
+                ) AS at
+           FROM consent_forms f
+          WHERE f.id = $1`,
+        [formId],
+      );
+      return rows[0]?.at ?? null;
     });
   }
 

@@ -60,11 +60,19 @@ contextBridge.exposeInMainWorld('gateway', {
    *  grants the service access, restarts the service). */
   setVault: (vaultRoot) => ipcRenderer.invoke('gateway:set-vault', { vaultRoot }),
 
-  /** Writes an export into the vault's 05_exports folder (no UAC).
+  /** Writes an export into the vault's 02_Exports folder (no UAC).
    *  kind 'register' + format xlsx|csv|pdf, or kind 'person' + by
    *  ref|contact|local + value. { ok, path?|folder?, error? } */
   exportVault: (request) => ipcRenderer.invoke('gateway:vault-export', request),
 
-  /** Opens the vault's 05_exports folder in File Explorer. */
+  /** Opens the vault's exports folder (02_Exports) in File Explorer. */
   openExports: () => ipcRenderer.invoke('gateway:open-exports'),
+
+  /** Software updates of the DPDP software on this computer (the Gateway,
+   *  and the DPDP Platform app when it is installed here too). Installing
+   *  asks Windows (UAC) for permission; the Gateway keeps its pairing,
+   *  credentials, vault and settings. Poll getUpdates() while busy. */
+  getUpdates: () => ipcRenderer.invoke('updates:get-state'),
+  checkUpdates: () => ipcRenderer.invoke('updates:check'),
+  installUpdates: (components) => ipcRenderer.invoke('updates:install', components),
 });

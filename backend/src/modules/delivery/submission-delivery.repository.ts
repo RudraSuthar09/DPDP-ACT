@@ -43,6 +43,8 @@ const TARGET_WHERE = `(payload_format = 'vault' AND $2::boolean)`;
 /** After this many attempts a delivery stops being retried automatically and
  *  is left in 'failed' — visible, not silently retried forever. */
 const MAX_ATTEMPTS = 10;
+/** How long a FAILED delivery's encrypted payload is kept for investigation. */
+export const FAILED_PAYLOAD_RETENTION_DAYS = 30;
 
 /** A 'delivering' row whose claim is older than this is treated as abandoned
  *  (the agent crashed/lost connectivity after claiming) and becomes eligible
@@ -184,6 +186,25 @@ export class SubmissionDeliveryRepository {
         [id, deviceId],
       );
       return rows[0] ?? null;
+    });
+  }
+
+  /**
+   * Retention for deliveries that will never be retried automatically: a
+   * 'failed' row's encrypted payload is nulled FAILED_PAYLOAD_RETENTION_DAYS
+   * after it failed (the lifecycle metadata stays, like a delivered row). The
+   * submission's consent record itself is unaffected. Returns rows purged.
+   */
+  purgeExpiredFailedPayloads(): Promise<number> {
+    return this.db.withTenant(async (client) => {
+      const res = await client.query(
+        `UPDATE consent_form_submission_deliveries
+            SET payload_ciphertext = NULL, payload_iv = NULL, payload_auth_tag = NULL
+          WHERE status = 'failed'
+            AND payload_ciphertext IS NOT NULL
+            AND failed_at < now() - interval '${FAILED_PAYLOAD_RETENTION_DAYS} days'`,
+      );
+      return res.rowCount ?? 0;
     });
   }
 

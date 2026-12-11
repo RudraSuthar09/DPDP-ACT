@@ -1,0 +1,8 @@
+{
+  "kty": "RSA",
+  "n": "ta2ChdKM9meiJrBbQ1v8snQ87WUQLKBy3KbMkoQLuMYuS4Qhj5V5uWjZbiN1x9jbFd4GI6WjoywBnCB6WM9IlZTCR58boIJOMUmMK74GcZTw1iT6olBWD8w-9SlE5bJYDTgNTNl_0-FWBZDZytffmJlfpQuTKI5x7uy3cs5NWrMyRVtuZfkmCzec0CFmQ0fs6zb3Tr6PlW_h6GP3-BzszG_ipIYLlkVHKDbwaF7-Z70yXcRGySA2t_cTWf8yINtW8r2NcQ2yshuB7P0qtigoB5l8Ofm5C-_ao2H3I72E0MxbebSfK6MtAnBwOVljQBpftd4oQ-RIAFv6uC6NRdStFRpKY0Rqn-y8lrjbNE-j6zIDOasJFgY3mjbKAy7k3JeGCUU2-YzbeF9YUj1LH6SoztpqM7hT_LTsrrIilp_YLXSb9S58OdllxuXnJOdepmdHQoOKjJOFG0iBxnE4ysBEKDQJij2PRq7SUgcG4yKTh1MyiTZJchur2qhxywofAokf",
+  "e": "AQAB",
+  "keyId": "dpdp-test-local-1",
+  "purpose": "test",
+  "algorithm": "RS256"
+}

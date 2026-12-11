@@ -32,7 +32,7 @@ export interface SaveFormInput {
  *  its records are held and for how long. */
 export interface PurposeSettingsInput {
   legalBasis: PurposeLegalBasis;
-  /** Vault folder (03_purpose_records/<purposeKey>/). Null = derived from the label. */
+  /** Purpose key (prefixes its documents in the vault customer folder). Null = derived from the label. */
   purposeKey: string | null;
   statutoryHoldReason: string | null;
   retentionMonths: number | null;

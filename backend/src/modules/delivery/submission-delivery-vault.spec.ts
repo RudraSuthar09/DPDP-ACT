@@ -107,6 +107,16 @@ class FakeDeliveryRepo {
     Object.assign(r, { status: r.attempt_count >= 10 ? 'failed' : 'pending', last_error: error });
     return r;
   }
+  async purgeExpiredFailedPayloads() {
+    let n = 0;
+    for (const r of this.rows) {
+      if (r.status === 'failed' && r.payload_ciphertext && r.failed_at && r.failed_at.getTime() < Date.now() - 30 * 86_400_000) {
+        Object.assign(r, { payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
+        n += 1;
+      }
+    }
+    return n;
+  }
   async latestStatusForSubmissions(ids: string[]) {
     return this.rows.filter((r) => ids.includes(r.submission_id));
   }
@@ -236,6 +246,18 @@ describe('vault delivery', () => {
     expect(() =>
       cipher.decrypt(row.payload_ciphertext!, row.payload_iv!, row.payload_auth_tag!, 'sub-1'),
     ).toThrow();
+  });
+
+  it('retention: a FAILED payload is nulled 30 days after it failed (on the next Gateway poll); newer ones are kept', async () => {
+    const { repo, svc } = setup();
+    await svc.stageVaultRecord('sub-old', 'form-1', record());
+    await svc.stageVaultRecord('sub-new', 'form-1', record());
+    const [old, recent] = repo.rows;
+    Object.assign(old!, { status: 'failed', failed_at: new Date(Date.now() - 31 * 86_400_000) });
+    Object.assign(recent!, { status: 'failed', failed_at: new Date(Date.now() - 2 * 86_400_000) });
+    await svc.claim(DEVICE, { vault: true });
+    expect(old).toMatchObject({ status: 'failed', payload_ciphertext: null, payload_iv: null, payload_auth_tag: null });
+    expect(recent!.payload_ciphertext).not.toBeNull();
   });
 
   it('the claim body: only `vault: true` turns vault delivery on; anything else is ignored', () => {

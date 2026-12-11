@@ -167,7 +167,7 @@ export class CustomerRecordsService {
           centralConfigured: true,
         }).state,
         receiptPath: s.consent_ref_id
-          ? `01_consent_records/receipts/${s.consent_ref_id}.json`
+          ? `01_Registers/Consent/Customers/…__${s.consent_ref_id}/Consent_Receipt.pdf`
           : null,
         files: s.files.map((f) => ({
           fieldLabel: f.field_label,

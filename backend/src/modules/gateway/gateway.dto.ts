@@ -2,7 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import {
   GATEWAY_AGENT_PLATFORMS,
   GATEWAY_LOOPBACK_HOST,
+  GATEWAY_VAULT_PROBLEMS,
   type GatewayAgentPlatform,
+  type GatewayVaultProblem,
+  type GatewayVaultReport,
 } from '@dpdp/shared';
 
 /**
@@ -133,12 +136,22 @@ export function parseRefreshSession(body: unknown): { sessionToken: string } {
 export function parseHeartbeat(body: unknown): {
   agentVersion: string;
   localEndpoint: string | null;
+  vault: GatewayVaultReport | null;
 } {
   const obj = asObject(body);
   rejectSecretFields(obj);
   const agentVersion = requireString(obj, 'agentVersion', { min: 1, max: 64 });
+  // The vault report is informational: one that does not validate is dropped
+  // (nothing stored), never allowed to fail the heartbeat — a heartbeat
+  // failure is what makes a Gateway look offline.
+  let vault: GatewayVaultReport | null;
+  try {
+    vault = parseVaultReport(obj['vault']);
+  } catch {
+    vault = null;
+  }
   const raw = obj['localEndpoint'];
-  if (raw === undefined || raw === null) return { agentVersion, localEndpoint: null };
+  if (raw === undefined || raw === null) return { agentVersion, localEndpoint: null, vault };
   if (typeof raw !== 'string' || raw.length > 64)
     throw new BadRequestException('localEndpoint must be a short string.');
   let url: URL;
@@ -161,7 +174,45 @@ export function parseHeartbeat(body: unknown): {
       'localEndpoint must be http://<loopback host>:<port> with nothing else.',
     );
   }
-  return { agentVersion, localEndpoint: url.origin };
+  return { agentVersion, localEndpoint: url.origin, vault };
+}
+
+/**
+ * The optional compliance-vault report (agent 0.2.1+). Absent -> null (older
+ * agents). Present but malformed -> 400, never silently half-stored.
+ */
+export function parseVaultReport(raw: unknown): GatewayVaultReport | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw))
+    throw new BadRequestException('vault must be an object.');
+  const v = raw as Record<string, unknown>;
+  if (typeof v['configured'] !== 'boolean')
+    throw new BadRequestException('vault.configured must be true or false.');
+  const ready = v['ready'];
+  if (ready !== null && ready !== undefined && typeof ready !== 'boolean')
+    throw new BadRequestException('vault.ready must be true, false or null.');
+  const location = v['location'];
+  if (
+    location !== null &&
+    location !== undefined &&
+    (typeof location !== 'string' || location.length > 400 || /[\u0000-\u001f]/.test(location))
+  )
+    throw new BadRequestException('vault.location must be a folder path (max 400 characters).');
+  const problem = v['problem'];
+  if (
+    problem !== null &&
+    problem !== undefined &&
+    !(GATEWAY_VAULT_PROBLEMS as readonly unknown[]).includes(problem)
+  )
+    throw new BadRequestException(
+      `vault.problem must be one of: ${GATEWAY_VAULT_PROBLEMS.join(', ')}.`,
+    );
+  return {
+    configured: v['configured'] as boolean,
+    ready: typeof ready === 'boolean' ? ready : null,
+    location: typeof location === 'string' && location.trim() ? location.trim() : null,
+    problem: (problem as GatewayVaultProblem | undefined) ?? null,
+  };
 }
 
 export function parseRevokeReason(body: unknown): { reason: string | null } {

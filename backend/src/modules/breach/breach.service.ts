@@ -557,5 +557,6 @@ function toIncident(row: IncidentRow): BreachIncident {
     closedAt: row.closed_at?.toISOString() ?? null,
     closureNote: row.closure_note,
     createdAt: row.created_at.toISOString(),
+    openedBy: row.opened_by ?? null,
   };
 }

@@ -53,6 +53,7 @@ function build(opts: { stageSucceeds?: boolean } = {}) {
     ],
     createSubmission: async () => ({ id: 'sub-1' }),
     organisationForNotice: async () => ({ name: 'Hill Inn' }),
+    formLastEditedAt: async () => new Date('2026-11-30T08:00:00.000Z'),
   };
   const svc = new ConsentFormsService(
     repo as never,
@@ -120,6 +121,8 @@ describe('submit() stages one vault record for the Gateway', () => {
       contact: 'asha@example.com',
       localReference: 'FOLIO-7',
       businessName: 'Hill Inn',
+      // When the form was last edited — not the privacy-notice version (per purpose).
+      form: { id: FORM, lastEditedAt: '2026-11-30T08:00:00.000Z' },
       contacts: { grievanceOfficer: { fullName: 'Meera', email: 'go@hill.example' }, dpo: null },
     });
     const byKey = Object.fromEntries(

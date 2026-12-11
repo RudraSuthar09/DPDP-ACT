@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { VaultTask, VaultTaskResult } from '@dpdp/shared';
+import type { VaultTask, VaultTaskKind, VaultTaskResult, VaultTaskStatus } from '@dpdp/shared';
 import { VaultTasksRepository, type VaultTaskRow } from './vault-tasks.repository';
 
 /** A task as the staff screens show it. */
@@ -79,6 +79,31 @@ export class VaultTasksService {
   }
 
   // --- device side ------------------------------------------------------------
+
+  /** Finished withdrawal/erasure tasks — pseudonymous ids, dates and outcomes
+   *  only — for the Consent Register's "Deletion Completed/Date" columns. */
+  async listFinished(): Promise<
+    Array<{
+      kind: VaultTaskKind;
+      subjectRef: string;
+      purposeId: string | null;
+      status: VaultTaskStatus;
+      completedAt: string | null;
+      holdReason: string | null;
+      retainUntil: string | null;
+    }>
+  > {
+    const rows = await this.repo.listFinished();
+    return rows.map((r) => ({
+      kind: r.kind,
+      subjectRef: r.subject_ref,
+      purposeId: r.purpose_id,
+      status: r.status,
+      completedAt: r.completed_at ? r.completed_at.toISOString() : null,
+      holdReason: r.hold_reason,
+      retainUntil: r.retain_until,
+    }));
+  }
 
   async claim(deviceId: string): Promise<{ ready: false } | { ready: true; task: VaultTask }> {
     const row = await this.repo.claimNext(deviceId);

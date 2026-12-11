@@ -50,6 +50,7 @@ try {
     if (-not $OmitNode) { Set-Content -LiteralPath (Join-Path $d 'runtime\node.exe') -Value 'x' }
     Set-Content -LiteralPath (Join-Path $d 'agent\dist\index.js') -Value 'x'
     Set-Content -LiteralPath (Join-Path $d 'elevated-helper.ps1') -Value 'x'
+    Set-Content -LiteralPath (Join-Path $d 'vault-acl.ps1') -Value 'x'
     return $d
   }
   function Invoke-Install([string]$Dir) {

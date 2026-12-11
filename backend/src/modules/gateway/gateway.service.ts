@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { GATEWAY_PAIRING_NONCE_TTL_SECONDS, GATEWAY_SESSION_TTL_SECONDS } from '@dpdp/shared';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
-import { GATEWAY_LOOPBACK_HOST } from '@dpdp/shared';
+import { GATEWAY_LOOPBACK_HOST, type GatewayVaultReport, type GatewayVaultStatus } from '@dpdp/shared';
 import { webOrigins } from '../../web-origins';
 import { AuditContextService } from '../audit/audit-context.service';
 import { TokenService } from '../identity/token.service';
@@ -136,10 +136,11 @@ export class GatewayService {
     deviceId: string,
     agentVersion: string,
     localEndpoint: string | null = null,
+    vault: GatewayVaultReport | null = null,
   ): Promise<{ deviceStatus: string; boundSourceIds: string[]; dashboardOrigins: string[] }> {
     const device = await this.repo.findDevice(deviceId);
     assertOk(evaluateDeviceStatus(device));
-    await this.repo.touchHeartbeat(deviceId, agentVersion);
+    await this.repo.touchHeartbeat(deviceId, agentVersion, vault);
     // Self-registration of the Gateway's local (loopback) endpoint, so the
     // dashboard needs no manually entered address. Only fills an EMPTY
     // endpoint or replaces one that is itself loopback (e.g. a port change);
@@ -413,6 +414,9 @@ export interface DeviceView {
   profile: GatewayProfile | null;
   enrolledAt: string;
   lastHeartbeatAt: string | null;
+  /** The compliance vault as last reported by this Gateway; null = this
+   *  Gateway version does not report it (before 0.2.1) or has not yet. */
+  vault: GatewayVaultStatus | null;
 }
 
 function toDeviceView(row: GatewayDeviceRow): DeviceView {
@@ -427,6 +431,7 @@ function toDeviceView(row: GatewayDeviceRow): DeviceView {
     profile: null,
     enrolledAt: row.enrolled_at.toISOString(),
     lastHeartbeatAt: row.last_heartbeat_at ? row.last_heartbeat_at.toISOString() : null,
+    vault: row.vault_status ?? null,
   };
 }
 

@@ -27,5 +27,6 @@ import { GrievanceCategoryRepository } from './grievance-category.repository';
   imports: [RequestModule, IdentityModule],
   controllers: [GrievancePortalController, GrievanceController],
   providers: [GrievanceService, GrievanceCategoryRepository],
+  exports: [GrievanceService],
 })
 export class GrievanceModule {}

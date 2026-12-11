@@ -66,6 +66,11 @@ SolidCompression=yes
 UninstallDisplayName={#MyAppName}
 SetupLogging=yes
 MinVersion=10.0
+; Only one Gateway installer at a time (a double-click easily starts two,
+; and both would replace the same files and restart the same service). The
+; second one is told to wait for the first. DPDP-Setup.exe and the in-app
+; updater run this installer too and are covered by the same mutex.
+SetupMutex=DPDPGatewaySetup,Global\DPDPGatewaySetup
 ; No SignTool directive: unsigned, deliberately and visibly (see this
 ; file's header and gateway-installer/README.md). Do not add a SignTool
 ; line without also obtaining and configuring a real code-signing
@@ -90,10 +95,15 @@ Source: "{#StagingDir}\uninstall-service.ps1"; DestDir: "{app}"; Flags: ignoreve
 ; The ONLY script the Gateway Setup app elevates (UAC). It locates itself,
 ; so it must live in {app}.
 Source: "{#StagingDir}\elevated-helper.ps1"; DestDir: "{app}"; Flags: ignoreversion
+; Vault folder access control, dot-sourced by elevated-helper.ps1 and install-service.ps1.
+Source: "{#StagingDir}\vault-acl.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; Read-only, redacting evidence collector for administrators/support (run elevated).
 Source: "{#StagingDir}\collect-diagnostics.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StagingDir}\gateway-app\electron\*"; DestDir: "{app}\gateway-app\electron"; Flags: recursesubdirs ignoreversion
 Source: "{#StagingDir}\gateway-app\app\*"; DestDir: "{app}\gateway-app\app"; Flags: recursesubdirs ignoreversion
+; The shared DPDP update manager: the Setup app's Software updates section and
+; the ONE elevated update applier (dpdp-update.ps1) + release public key.
+Source: "{#StagingDir}\gateway-app\client-updates\*"; DestDir: "{app}\gateway-app\client-updates"; Flags: recursesubdirs ignoreversion
 Source: "{#StagingDir}\MANIFEST.sha256"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -107,6 +117,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut for Gateway Setup";
 ; Written by install-service.ps1 at install time (not part of [Files]).
 Type: files; Name: "{app}\install-service.log"
 Type: files; Name: "{app}\install-service.error.txt"
+Type: files; Name: "{app}\install-service.warning.txt"
 
 [Run]
 ; runasoriginaluser: the wizard must NOT inherit the installer's elevation.
@@ -132,6 +143,23 @@ end;
 { Upgrade: stop the running service BEFORE files are replaced, otherwise
   node.exe / WinSW are locked. The registration itself is kept (see
   install-service.ps1), so the device identity and credentials survive. }
+var
+  { The service was stopped (and its automatic restarts paused) for this
+    upgrade; cleared once install-service.ps1 has run. }
+  ServicePausedForUpgrade: Boolean;
+  PostInstallRan: Boolean;
+  { Set by CurStepChanged after install-service.ps1 ran (declared here
+    because DeinitializeSetup, above it, reads ServiceInstallFailed). }
+  ServiceInstallFailed: Boolean;
+  ServiceInstallError: String;
+  ServiceInstallWarning: String;
+
+function ScExec(const Params: String): Integer;
+begin
+  if not Exec(ExpandConstant('{sys}\sc.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Result) then
+    Result := -1;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
@@ -139,11 +167,48 @@ begin
   Result := '';
   if ServiceExists() then
   begin
+    { A service that is failing (or set to restart on failure) would be
+      started again by Windows' recovery actions WHILE its files are being
+      replaced: files in use, and node.exe running a half-old, half-new
+      program (seen on 11 Dec 2026). Pause automatic start + recovery first;
+      install-service.ps1 restores both, and DeinitializeSetup does if Setup
+      is cancelled before that. }
+    Log('Pausing automatic start and recovery of ' + ServiceName + ' for the upgrade.');
+    ScExec('failure ' + ServiceName + ' reset= 0 actions= ""');
+    ScExec('config ' + ServiceName + ' start= demand');
+    ServicePausedForUpgrade := True;
     Log('Stopping ' + ServiceName + ' before upgrading files.');
     Exec(ExpandConstant('{sys}\net.exe'), 'stop ' + ServiceName, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     { net stop: 0 = stopped, 2 = already stopped. }
     if (ResultCode <> 0) and (ResultCode <> 2) then
       Result := 'The DPDP Gateway service could not be stopped (net stop exit code ' + IntToStr(ResultCode) + '). Stop it from services.msc and run Setup again.';
+  end;
+end;
+
+{ Setup cancelled or failed after the service was paused: put it back as it
+  was (automatic start, recovery actions) and start it, so cancelling an
+  upgrade never leaves the Gateway switched off. }
+procedure DeinitializeSetup();
+var
+  ResultCode: Integer;
+begin
+  if not (ServicePausedForUpgrade and ServiceExists()) then
+    Exit;
+  { Cancelled before the service step: Setup has rolled the files back, so
+    the previous version is restored and started. }
+  if not PostInstallRan then
+  begin
+    Log('Setup did not complete: restoring ' + ServiceName + ' (automatic start, recovery) and starting it.');
+    ScExec('config ' + ServiceName + ' start= auto');
+    ScExec('failure ' + ServiceName + ' reset= 86400 actions= restart/5000/restart/15000/restart/60000');
+    Exec(ExpandConstant('{sys}\net.exe'), 'start ' + ServiceName, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end
+  { The service step failed (and was reported): keep the configuration the
+    service had, so it starts by itself once the problem is fixed. }
+  else if ServiceInstallFailed then
+  begin
+    ScExec('config ' + ServiceName + ' start= auto');
+    ScExec('failure ' + ServiceName + ' reset= 86400 actions= restart/5000/restart/15000/restart/60000');
   end;
 end;
 
@@ -154,9 +219,16 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 
-var
-  ServiceInstallFailed: Boolean;
-  ServiceInstallError: String;
+{ A silent install (DPDP-Setup.exe, the in-app updater) cannot see the
+  failure dialog: a failed service step is reported through the exit code
+  too (7), so callers never mistake it for success. }
+function GetCustomSetupExitCode(): Integer;
+begin
+  if ServiceInstallFailed then
+    Result := 7
+  else
+    Result := 0;
+end;
 
 { Exit codes are checked (the previous [Run]-based version ignored them), and
   success is only believed if the service really exists afterwards. On
@@ -170,7 +242,14 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    PostInstallRan := True;
     ServiceInstallFailed := not RunScript('install-service.ps1', '', ResultCode);
+    if (not ServiceInstallFailed) and LoadStringFromFile(ExpandConstant('{app}\install-service.warning.txt'), Detail) then
+    begin
+      ServiceInstallWarning := Trim(String(Detail));
+      if ServiceInstallWarning <> '' then
+        Log('install-service.ps1 completed with a warning: ' + ServiceInstallWarning);
+    end;
     if (not ServiceInstallFailed) and (not ServiceExists()) then
     begin
       ServiceInstallFailed := True;
@@ -205,6 +284,15 @@ begin
     for I := 0 to WizardForm.RunList.Items.Count - 1 do
       WizardForm.RunList.Checked[I] := False;
     WizardForm.RunList.Visible := False;
+  end
+  else if (CurPageID = wpFinished) and (ServiceInstallWarning <> '') then
+  begin
+    { Installed and running; one thing needs a follow-up. Not an error. }
+    WizardForm.FinishedHeadingLabel.Caption := 'DPDP Gateway was installed (with a note)';
+    WizardForm.FinishedLabel.Caption :=
+      'The DPDP Gateway service is installed and running.' + #13#10#13#10 +
+      'Note: ' + ServiceInstallWarning + #13#10#13#10 +
+      'Details: ' + ExpandConstant('{app}\install-service.log');
   end;
 end;
 

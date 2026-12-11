@@ -30,6 +30,9 @@ import { RetentionController } from './retention.controller';
 import { RetentionService } from './retention.service';
 import { CustomerRecordsService } from './customer-records.service';
 import { RetentionRepository } from './retention.repository';
+import { ConsentRegisterController } from './consent-register.controller';
+import { ConsentRegisterService } from './consent-register.service';
+import { ConsentRegisterRepository } from './consent-register.repository';
 
 /**
  * Consent Register — Seam S2. Ingests consent events, pseudonymises the subject
@@ -92,6 +95,7 @@ import { RetentionRepository } from './retention.repository';
     ConsentFormsPublicController,
     ConsentFormsPortalController,
     RetentionController,
+    ConsentRegisterController,
   ],
   providers: [
     ConsentService,
@@ -113,6 +117,8 @@ import { RetentionRepository } from './retention.repository';
     ConsentInventoryLinkRepository,
     RetentionService,
     RetentionRepository,
+    ConsentRegisterService,
+    ConsentRegisterRepository,
   ],
   // ConsentService only — never ConsentRepository, ConsentNoticesRepository, or
   // EVENT_SINK. It exposes the active-consents counter (FR-DSH-01) to the
@@ -122,6 +128,6 @@ import { RetentionRepository } from './retention.repository';
   // RetentionService is exported too, so the Dashboard module can read the
   // "approaching / past retention" counters (FR-DSH) through a service, never the
   // retention table (R2).
-  exports: [ConsentService, RetentionService, CustomerRecordsService],
+  exports: [ConsentService, RetentionService, CustomerRecordsService, ConsentRegisterService],
 })
 export class ConsentModule {}

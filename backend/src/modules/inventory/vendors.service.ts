@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { AuditContextService } from '../audit/audit-context.service';
 import { RegisterEntriesRepository } from './register-entries.repository';
@@ -12,7 +12,27 @@ function versionState(v: VendorVersionRow) {
     contactEmail: v.contact_email,
     dpaReference: v.dpa_reference,
     country: v.country,
+    processorId: v.processor_id,
   };
+}
+
+/**
+ * The composite FK (tenant_id, processor_id) → third_party_processors rejects an
+ * id that does not exist in THIS tenant (RLS + FK, never app code alone). Turn
+ * that into a 400 instead of a 500.
+ */
+async function withProcessorFk<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (
+      (err as { code?: string; constraint?: string }).code === '23503' &&
+      String((err as { constraint?: string }).constraint ?? '').includes('processor')
+    ) {
+      throw new BadRequestException('That Third Party Processor Register entry does not exist.');
+    }
+    throw err;
+  }
 }
 
 /** Third-party processor/vendor register (FR-INV-07) — who else receives this data. */
@@ -27,7 +47,7 @@ export class VendorsService {
 
   async create(fields: VendorFields) {
     const ctx = this.tenantContext.getOrThrow();
-    const { vendor, version } = await this.repo.create(fields, ctx.userId);
+    const { vendor, version } = await withProcessorFk(() => this.repo.create(fields, ctx.userId));
 
     this.audit.annotate({
       targetType: 'inventory_vendor',
@@ -54,7 +74,7 @@ export class VendorsService {
 
   async update(id: string, fields: VendorFields) {
     const ctx = this.tenantContext.getOrThrow();
-    const result = await this.repo.addVersion(id, fields, ctx.userId);
+    const result = await withProcessorFk(() => this.repo.addVersion(id, fields, ctx.userId));
     if (!result) {
       throw new NotFoundException('Vendor not found, or it has been tombstoned.');
     }

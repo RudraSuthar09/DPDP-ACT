@@ -716,7 +716,11 @@ export class ConsentFormsService {
         captureChannel: input.captureChannel,
         language: input.language,
         submittedAt: input.submittedAt,
-        form: { id: input.formId, name: input.formName },
+        form: {
+          id: input.formId,
+          name: input.formName,
+          lastEditedAt: (await this.repo.formLastEditedAt(input.formId))?.toISOString() ?? null,
+        },
         businessName: org?.name ?? null,
         contacts: await this.publishedContacts(),
         purposes,
@@ -861,8 +865,8 @@ export class ConsentFormsService {
     // this value, never the 64-character subject_ref hash.
     //
     // The business's local vault: one encrypted record per submission, relayed
-    // to their Gateway, which writes 01_consent_records / 02_notices /
-    // 03_purpose_records. Best-effort: never fails the recorded consent.
+    // to their Gateway, which writes Consent_Register.xlsx + the customer
+    // folder (01_Registers/Consent). Best-effort: never fails the recorded consent.
     const vaultQueued = await this.stageVaultRecord({
       formId,
       formName: form.name,

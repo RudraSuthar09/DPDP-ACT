@@ -14,7 +14,10 @@ function check(name, fn) {
   console.log(`  ok  ${name}`);
 }
 
-const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+// Line endings normalised: a Windows checkout (git core.autocrlf=true) has
+// CRLF files, and the source-shape checks below are written against '\n'.
+const readText = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const read = (f) => readText(path.join(__dirname, f));
 const html = read('index.html');
 const renderer = read('renderer.js');
 const preload = read('preload.js');
@@ -159,10 +162,7 @@ check('removal always confirms, and tells the truth when the service cannot run'
 check(
   'every enrollment error code the agent can report has wizard text (agent startup-tasks.ts)',
   () => {
-    const agentSrc = fs.readFileSync(
-      path.join(__dirname, '..', '..', 'agent', 'src', 'startup-tasks.ts'),
-      'utf8',
-    );
+    const agentSrc = readText(path.join(__dirname, '..', '..', 'agent', 'src', 'startup-tasks.ts'));
     const union = /export type EnrollmentErrorCode =([\s\S]*?);/.exec(agentSrc);
     assert.ok(union, 'EnrollmentErrorCode union not found');
     const codes = [...union[1].matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
@@ -180,11 +180,9 @@ check(
   () => {
     const agentDir = path.join(__dirname, '..', '..', 'agent', 'src');
     const fileCodes = /export type SourcesFileErrorCode =([^;]*);/.exec(
-      fs.readFileSync(path.join(agentDir, 'sources-file.ts'), 'utf8'),
+      readText(path.join(agentDir, 'sources-file.ts')),
     );
-    const healthField = /sourcesError: ([^;]*);/.exec(
-      fs.readFileSync(path.join(agentDir, 'health.ts'), 'utf8'),
-    );
+    const healthField = /sourcesError: ([^;]*);/.exec(readText(path.join(agentDir, 'health.ts')));
     assert.ok(fileCodes && healthField, 'sources error code definitions not found');
     const codes = [...`${fileCodes[1]} ${healthField[1]}`.matchAll(/'([A-Z_]+)'/g)].map(
       (m) => m[1],
@@ -247,7 +245,14 @@ check(
     const invoked = new Set(
       [...preload.matchAll(/ipcRenderer\.invoke\('([^']+)'/g)].map((m) => m[1]),
     );
-    const handled = new Set([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((m) => m[1]));
+    // updates:* handlers live in the shared update manager main.js registers.
+    const shared = readText(
+      path.join(__dirname, '..', '..', 'client-updates', 'electron-updates.js'),
+    );
+    assert.match(main, /registerUpdates\(/);
+    const handled = new Set(
+      [...`${main}\n${shared}`.matchAll(/ipcMain\.handle\(\s*'([^']+)'/g)].map((m) => m[1]),
+    );
     assert.deepStrictEqual([...invoked].sort(), [...handled].sort());
   },
 );
@@ -292,7 +297,7 @@ check('main.js builds PowerShell commands only via elevated-command.js', () => {
 check(
   'vault exports run only the bundled node.exe with vault-cli.js — never PowerShell, never a shell',
   () => {
-    const runner = fs.readFileSync(path.join(__dirname, 'vault-runner.js'), 'utf8');
+    const runner = readText(path.join(__dirname, 'vault-runner.js'));
     assert.strictEqual((runner.match(/spawn\(/g) || []).length, 1);
     assert.match(runner, /path\.join\(installRoot, 'runtime', 'node\.exe'\)/);
     assert.match(runner, /path\.join\(installRoot, 'agent', 'dist', 'vault', 'vault-cli\.js'\)/);

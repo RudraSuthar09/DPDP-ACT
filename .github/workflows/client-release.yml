@@ -1,0 +1,315 @@
+# Client software release: the DPDP Platform desktop app and the DPDP Gateway
+# (agent + Gateway Setup app), the only DPDP software installed on customers'
+# computers. Cloud services are NOT released here: they keep deploying from
+# ci.yml on every push to main, unchanged.
+#
+# Controlled release, never per commit:
+#   - started only by hand (Actions -> Client release -> Run workflow);
+#   - the job runs in the GitHub environment "client-release": configure it
+#     with REQUIRED REVIEWERS, so every run waits for approval, and keep the
+#     signing secrets only in that environment;
+#   - dry_run (default true) builds, signs and uploads the result as a
+#     workflow artifact for review, and publishes NOTHING.
+#
+# What a publishing run does, in order:
+#   1. plan: build each component whose version was raised; carry the rest
+#      over from the published manifest (refuses changed code without a bump)
+#   2. build the changed components (+ the full installers for new customers)
+#   3. Authenticode-sign the .exe files when a certificate is configured
+#   4. hash them, write the release manifest, sign it (RSA-3072, SHA-256)
+#   5. upload the packages (never overwriting a published version)
+#   6. verify every package is downloadable from the public URL and matches
+#   7. publish the manifest LAST (clients see a release only once all of it exists)
+#
+# Secrets (environment "client-release"):
+#   CLIENT_RELEASE_SIGNING_KEY        PEM, the manifest signing private key (required)
+#   CLIENT_RELEASE_AWS_ACCESS_KEY_ID / CLIENT_RELEASE_AWS_SECRET_ACCESS_KEY
+#                                     optional; defaults to the existing AWS_ACCESS_KEY_ID /
+#                                     AWS_SECRET_ACCESS_KEY (attach
+#                                     deploy/single-server/iam/client-release-publisher-policy.json)
+#   WINDOWS_CODESIGN_PFX_BASE64 / WINDOWS_CODESIGN_PFX_PASSWORD
+#                                     optional until a code-signing certificate exists
+name: Client release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Platform release version (e.g. 1.2.0) -- must be higher than the published one'
+        required: true
+      notes:
+        description: 'Release notes shown to customers (plain language)'
+        required: true
+      gateway_minimum:
+        description: 'Oldest Gateway version the cloud still supports (blank = keep published / 0.1.0)'
+        required: false
+        default: ''
+      desktop_minimum:
+        description: 'Oldest DPDP Platform app version the cloud still supports (blank = keep published / 1.1.0)'
+        required: false
+        default: ''
+      desktop_requires_gateway:
+        description: 'Minimum Gateway version this Platform app needs, if any (blank = none)'
+        required: false
+        default: ''
+      rollback:
+        description: 'Automatic rollback on a failed install (choose unsafe only for an irreversible migration)'
+        type: choice
+        options: [safe, unsafe]
+        default: safe
+      dry_run:
+        description: 'Build and sign only; publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-release
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  RELEASE_BUCKET: dpdp-client-releases-160895053784
+  RELEASE_PREFIX: client-releases
+  CHANNEL: stable
+
+jobs:
+  release:
+    name: Build, sign and publish client release
+    runs-on: windows-latest
+    environment: client-release
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Release public key must be the production key
+        run: |
+          $k = Get-Content -Raw client-updates/release-public-key.json | ConvertFrom-Json
+          if ($k.purpose -ne 'production') { throw "client-updates/release-public-key.json is a '$($k.purpose)' key. Commit the production public key first (see client-updates/README.md)." }
+          "KEY_ID=$($k.keyId)" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Fetch the published manifest (public, no credentials)
+        run: |
+          $url = "https://$env:RELEASE_BUCKET.s3.$env:AWS_REGION.amazonaws.com/$env:RELEASE_PREFIX/$env:CHANNEL/manifest.json"
+          New-Item -ItemType Directory -Force release-work | Out-Null
+          try {
+            Invoke-WebRequest -Uri $url -OutFile release-work/previous-manifest.json -UseBasicParsing
+            node client-updates/scripts/release-tool.mjs verify --public client-updates/release-public-key.json --manifest release-work/previous-manifest.json
+            if ($LASTEXITCODE -ne 0) { throw 'The published manifest does not verify with the committed public key.' }
+            "PREVIOUS=release-work/previous-manifest.json" | Out-File -Append $env:GITHUB_ENV
+          } catch {
+            if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -in 403, 404) {
+              Write-Host 'No manifest published yet: first release.'
+              "PREVIOUS=none" | Out-File -Append $env:GITHUB_ENV
+            } else { throw }
+          }
+
+      - name: Plan (which components changed)
+        id: plan
+        run: node client-updates/scripts/plan-release.mjs --previous $env:PREVIOUS --github-output $env:GITHUB_OUTPUT
+
+      - name: Tests of the update system
+        run: |
+          node --test client-updates/update-core.test.js client-updates/packaging.test.js client-updates/scripts/release-scripts.test.mjs
+          powershell -NoProfile -ExecutionPolicy Bypass -File client-updates/tests/validate-applier.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'applier validation failed' }
+
+      - name: Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          "ISCC=${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Build shared + agent
+        run: |
+          pnpm --filter @dpdp/shared build
+          pnpm --filter @dpdp/agent build
+
+      - name: Build the Gateway installer
+        if: steps.plan.outputs.gateway == 'build'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File gateway-installer/scripts/build-agent-bundle.ps1 -Compile -IsccPath $env:ISCC -RequireProductionKey
+          if ($LASTEXITCODE -ne 0) { throw 'Gateway build failed' }
+
+      - name: Reuse the published Gateway installer (unchanged)
+        if: steps.plan.outputs.gateway == 'carry'
+        run: |
+          $prev = (Get-Content -Raw $env:PREVIOUS | ConvertFrom-Json)
+          $p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($prev.payload)) | ConvertFrom-Json
+          $g = $p.components.gateway
+          New-Item -ItemType Directory -Force gateway-installer/dist | Out-Null
+          $out = "gateway-installer/dist/" + (Split-Path -Leaf $g.package.file)
+          Invoke-WebRequest -UseBasicParsing -Uri "https://$env:RELEASE_BUCKET.s3.$env:AWS_REGION.amazonaws.com/$env:RELEASE_PREFIX/$($g.package.file)" -OutFile $out
+          if ((Get-FileHash $out -Algorithm SHA256).Hash.ToLower() -ne $g.package.sha256) { throw 'Published Gateway installer does not match its manifest entry.' }
+
+      - name: Build the DPDP Platform app (update package + full installer)
+        env:
+          DESKTOP_VERSION: ${{ steps.plan.outputs.desktop_version }}
+          GATEWAY_VERSION: ${{ steps.plan.outputs.gateway_version }}
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop/scripts/package.ps1 -RequireProductionKey
+          if ($LASTEXITCODE -ne 0) { throw 'desktop staging failed' }
+          $dv = $env:DESKTOP_VERSION
+          $gv = $env:GATEWAY_VERSION
+          & $env:ISCC "/DMyAppVersion=$dv" "/DUpdatePackage" installer/DPDP-Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'update package build failed' }
+          & $env:ISCC "/DMyAppVersion=$dv" "/DGatewayVersion=$gv" installer/DPDP-Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'full installer build failed' }
+
+      - name: Authenticode signing (when a certificate is configured)
+        env:
+          PFX_B64: ${{ secrets.WINDOWS_CODESIGN_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_PFX_PASSWORD }}
+          PLAN_GATEWAY: ${{ steps.plan.outputs.gateway }}
+        run: |
+          if (-not $env:PFX_B64) {
+            Write-Warning 'No code-signing certificate configured: installers are UNSIGNED (manifest signature + SHA-256 still protect updates). This is a production prerequisite.'
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+          try {
+            $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx, $env:PFX_PASSWORD)
+            "CODESIGN_THUMBPRINT=$($cert.Thumbprint)" | Out-File -Append $env:GITHUB_ENV
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            $files = @(Get-ChildItem installer/dist/*.exe) + @(Get-ChildItem gateway-installer/dist/*.exe -ErrorAction SilentlyContinue | Where-Object { $env:PLAN_GATEWAY -eq 'build' })
+            foreach ($f in $files) {
+              & $signtool.FullName sign /f $pfx /p $env:PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($f.Name)" }
+            }
+          } finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
+
+      - name: Release manifest (hash, describe, sign)
+        env:
+          SIGNING_KEY: ${{ secrets.CLIENT_RELEASE_SIGNING_KEY }}
+          # Workflow inputs reach the script as environment variables only
+          # (never pasted into the script text).
+          IN_RELEASE: ${{ github.event.inputs.release }}
+          IN_NOTES: ${{ github.event.inputs.notes }}
+          IN_GATEWAY_MIN: ${{ github.event.inputs.gateway_minimum }}
+          IN_DESKTOP_MIN: ${{ github.event.inputs.desktop_minimum }}
+          IN_REQUIRES_GATEWAY: ${{ github.event.inputs.desktop_requires_gateway }}
+          IN_ROLLBACK: ${{ github.event.inputs.rollback }}
+          PLAN_GATEWAY: ${{ steps.plan.outputs.gateway }}
+          PLAN_DESKTOP: ${{ steps.plan.outputs.desktop }}
+          GATEWAY_VERSION: ${{ steps.plan.outputs.gateway_version }}
+          DESKTOP_VERSION: ${{ steps.plan.outputs.desktop_version }}
+        run: |
+          $w = 'release-work'
+          foreach ($v in @($env:IN_RELEASE, $env:IN_GATEWAY_MIN, $env:IN_DESKTOP_MIN, $env:IN_REQUIRES_GATEWAY)) {
+            if ($v -and $v -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version: $v" }
+          }
+          if ($env:IN_ROLLBACK -notin 'safe', 'unsafe') { throw 'rollback must be safe or unsafe' }
+          New-Item -ItemType Directory -Force "$w/entries" | Out-Null
+          [IO.File]::WriteAllText("$w/notes.txt", $env:IN_NOTES)
+          function Get-Minimum([string]$Given, [string]$Component, [string]$Fallback) {
+            if ($Given) { return $Given }
+            if ($env:PREVIOUS -ne 'none') {
+              $p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((Get-Content -Raw $env:PREVIOUS | ConvertFrom-Json).payload)) | ConvertFrom-Json
+              if ($p.components.$Component) { return $p.components.$Component.minimumVersion }
+            }
+            return $Fallback
+          }
+          if ($env:PLAN_GATEWAY -eq 'build') {
+            $gmin = Get-Minimum $env:IN_GATEWAY_MIN 'gateway' '0.1.0'
+            node client-updates/scripts/release-tool.mjs describe --component gateway --file "gateway-installer/dist/DPDPGatewaySetup-$env:GATEWAY_VERSION.exe" --version $env:GATEWAY_VERSION --min $gmin --notes-file "$w/notes.txt" --rollback $env:IN_ROLLBACK > "$w/entries/gateway.json"
+            if ($LASTEXITCODE -ne 0) { throw 'describe gateway failed' }
+          }
+          if ($env:PLAN_DESKTOP -eq 'build') {
+            $dmin = Get-Minimum $env:IN_DESKTOP_MIN 'desktop' '1.1.0'
+            $extra = @(); if ($env:IN_REQUIRES_GATEWAY) { $extra = @('--requires', "gateway=$env:IN_REQUIRES_GATEWAY") }
+            node client-updates/scripts/release-tool.mjs describe --component desktop --file "installer/dist/DPDP-Platform-Update-$env:DESKTOP_VERSION.exe" --version $env:DESKTOP_VERSION --min $dmin --notes-file "$w/notes.txt" --rollback $env:IN_ROLLBACK @extra > "$w/entries/desktop.json"
+            if ($LASTEXITCODE -ne 0) { throw 'describe desktop failed' }
+          }
+          if ($env:CODESIGN_THUMBPRINT) {
+            foreach ($f in Get-ChildItem "$w/entries/*.json") {
+              $o = Get-Content -Raw $f | ConvertFrom-Json
+              $o.entry | Add-Member -NotePropertyName authenticode -NotePropertyValue @{ thumbprint = $env:CODESIGN_THUMBPRINT }
+              $o | ConvertTo-Json -Depth 6 | Set-Content $f
+            }
+          }
+          node client-updates/scripts/release-tool.mjs manifest --previous $env:PREVIOUS --components "$w/entries" --release $env:IN_RELEASE --notes-file "$w/notes.txt" --source-commit $env:GITHUB_SHA --channel $env:CHANNEL --out "$w/payload.json"
+          if ($LASTEXITCODE -ne 0) { throw 'manifest failed' }
+          $key = Join-Path $env:RUNNER_TEMP 'release-signing-key.pem'
+          try {
+            [IO.File]::WriteAllText($key, $env:SIGNING_KEY)
+            node client-updates/scripts/release-tool.mjs sign --key $key --key-id $env:KEY_ID --payload "$w/payload.json" --out "$w/manifest.json"
+            if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
+          } finally { Remove-Item $key -Force -ErrorAction SilentlyContinue }
+          node client-updates/scripts/release-tool.mjs verify --public client-updates/release-public-key.json --manifest "$w/manifest.json"
+          if ($LASTEXITCODE -ne 0) { throw 'signature does not verify with the committed public key' }
+
+      - name: Keep the build for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-release-${{ github.event.inputs.release }}
+          path: |
+            release-work/payload.json
+            release-work/manifest.json
+            installer/dist/*.exe
+            gateway-installer/dist/*.exe
+          retention-days: 14
+
+      - name: Configure AWS credentials
+        if: github.event.inputs.dry_run != 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.CLIENT_RELEASE_AWS_ACCESS_KEY_ID || secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.CLIENT_RELEASE_AWS_SECRET_ACCESS_KEY || secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload packages (never overwrite a published version)
+        if: github.event.inputs.dry_run != 'true'
+        env:
+          IN_RELEASE: ${{ github.event.inputs.release }}
+        run: |
+          foreach ($e in (Get-Content release-work/entries/*.json -Raw | ForEach-Object { $_ | ConvertFrom-Json })) {
+            $key = "$env:RELEASE_PREFIX/$($e.entry.package.file)"
+            aws s3api head-object --bucket $env:RELEASE_BUCKET --key $key 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "$key already exists: published versions are immutable. Raise the version." }
+            $local = if ($e.component -eq 'gateway') { "gateway-installer/dist/" } else { "installer/dist/" }
+            aws s3 cp ($local + (Split-Path -Leaf $e.entry.package.file)) "s3://$env:RELEASE_BUCKET/$key" --content-type application/octet-stream --cache-control "public, max-age=31536000, immutable"
+            if ($LASTEXITCODE -ne 0) { throw "upload failed: $key" }
+          }
+          # Full installers for new customers and for the one-time upgrade.
+          $rel = $env:IN_RELEASE
+          aws s3 cp installer/dist/DPDP-Setup.exe "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/$rel/DPDP-Setup.exe" --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp installer/dist/DPDP-Setup.exe "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/DPDP-Setup.exe" --cache-control "no-cache"
+          $gw = Get-ChildItem gateway-installer/dist/DPDPGatewaySetup-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          aws s3 cp $gw.FullName "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/DPDPGatewaySetup.exe" --cache-control "no-cache"
+
+      - name: Verify every package is publicly available and matches
+        if: github.event.inputs.dry_run != 'true'
+        run: |
+          node client-updates/scripts/verify-published.mjs --payload release-work/payload.json --base-url "https://$env:RELEASE_BUCKET.s3.$env:AWS_REGION.amazonaws.com/$env:RELEASE_PREFIX/"
+          if ($LASTEXITCODE -ne 0) { throw 'Artifacts are not all available: the manifest was NOT published.' }
+
+      - name: Publish the manifest (last)
+        if: github.event.inputs.dry_run != 'true'
+        env:
+          IN_RELEASE: ${{ github.event.inputs.release }}
+        run: |
+          $seq = (Get-Content -Raw release-work/payload.json | ConvertFrom-Json).sequence
+          aws s3 cp release-work/manifest.json "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/manifests/$seq.json" --content-type application/json
+          aws s3 cp release-work/manifest.json "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/$env:CHANNEL/manifest.json" --content-type application/json --cache-control "no-cache"
+          if ($LASTEXITCODE -ne 0) { throw 'manifest upload failed' }
+          Write-Host "Published client release $env:IN_RELEASE (manifest sequence $seq)."

@@ -209,7 +209,7 @@ export interface ConsentFormCustomerField {
   fieldType: ConsentFormFieldType;
   required: boolean;
   /** The form purpose this field is collected for; its value/upload goes into
-   *  that purpose's vault folder (03_purpose_records/<purposeKey>/). Identity
+   *  that purpose's documents in the vault customer folder (<purposeKey>__…). Identity
    *  no longer comes from any form field: it is the fixed contact input
    *  (subject_key) plus the system consent_ref_id. */
   purposeRowId: string | null;

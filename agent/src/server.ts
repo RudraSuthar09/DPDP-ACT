@@ -31,6 +31,11 @@ import {
   handleStoragePlaneRequest,
   type StoragePlane,
 } from './storage/storage-plane';
+import {
+  VAULT_PLANE_PATHS,
+  handleVaultPlaneRequest,
+  type VaultPlaneOptions,
+} from './vault/vault-plane';
 
 /** Requests larger than this are refused outright (there is no legitimate body). */
 const MAX_CONTENT_LENGTH = 4096;
@@ -53,6 +58,9 @@ export interface AgentServerOptions {
   /** When provided, the agent also serves the storage-plane routes (folder
    *  browse/create/verify — a SEPARATE capability from the data plane). */
   storagePlane?: StoragePlane;
+  /** When provided, the agent also serves the read-only vault views
+   *  (/vault/record, /vault/names) to an exactly-allowed browser origin. */
+  vaultPlane?: VaultPlaneOptions;
   log?: LogFn;
   /** Phase 2 of the production build-out: a getter (not a static value) so
    *  every /health call reports LIVE state — called fresh per request,
@@ -141,6 +149,7 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
   const log: LogFn = options.log ?? (() => {});
   const dataPlane = options.dataPlane;
   const storagePlane = options.storagePlane;
+  const vaultPlane = options.vaultPlane;
   const getGatewayStatus = options.getGatewayStatus ?? (() => DISABLED_GATEWAY_STATUS);
   const getDashboardOrigins = options.getDashboardOrigins ?? (() => []);
   return createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -260,6 +269,28 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
           const code = err.message === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'BAD_REQUEST';
           sendError(res, code === 'RATE_LIMITED' ? 413 : 400, code);
           done(code === 'RATE_LIMITED' ? 413 : 400, 'storage-plane-error');
+        });
+      return;
+    }
+
+    // 2d. Vault views — browser only: an exactly-allowed Origin is required
+    //     (a no-origin caller is refused). Authorisation is the single-use
+    //     nonce, redeemed with DPDP by vault-plane.ts.
+    if (vaultPlane && VAULT_PLANE_PATHS.has(path)) {
+      if (originDecision !== 'allowed') {
+        sendError(res, 403, 'INVALID_ORIGIN');
+        return done(403, 'vault-plane-no-origin');
+      }
+      void readJsonBody(req)
+        .then(async (body) => {
+          const reply = await handleVaultPlaneRequest(vaultPlane, { method, path, body });
+          sendJson(res, reply.status, reply.json, corsHeaders);
+          done(reply.status, 'vault-plane');
+        })
+        .catch((err: Error) => {
+          const code = err.message === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'BAD_REQUEST';
+          sendError(res, code === 'RATE_LIMITED' ? 413 : 400, code);
+          done(code === 'RATE_LIMITED' ? 413 : 400, 'vault-plane-error');
         });
       return;
     }

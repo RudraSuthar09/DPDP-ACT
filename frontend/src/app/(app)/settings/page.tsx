@@ -177,6 +177,15 @@ export default function SettingsPage() {
       </div>
 
       <div className="panel" style={{ marginTop: 16 }}>
+        <h2 style={{ marginTop: 0 }}>Software updates</h2>
+        <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
+          Versions of the DPDP Platform app and the DPDP Gateway on this computer, and their
+          updates. Your sign-in, Gateway pairing, vault and settings are kept.
+        </p>
+        <Link href="/settings/updates">Software updates</Link>
+      </div>
+
+      <div className="panel" style={{ marginTop: 16 }}>
         <h2 style={{ marginTop: 0 }}>Notifications</h2>
         <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
           How email and SMS leave the platform, and which providers are configured.

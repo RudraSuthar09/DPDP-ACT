@@ -25,13 +25,24 @@
 ;
 ; SIGNING: unsigned (no code-signing certificate yet) -- a release blocker,
 ; same as the Gateway installer (see gateway-installer\README.md).
+;
+; UPDATE PACKAGE: `iscc /DUpdatePackage /DMyAppVersion=<v> installer\DPDP-Setup.iss`
+; builds installer\dist\DPDP-Platform-Update-<v>.exe: the SAME product
+; (AppId, folder) without the bundled Gateway installer. The in-app update
+; manager (client-updates\dpdp-update.ps1) runs it silently to upgrade the
+; desktop app in place; the Gateway is updated with its own installer.
+; Neither ever touches per-user data (sign-in, settings: %APPDATA%), only {app}.
 
 #define MyAppName "DPDP Platform"
-#define MyAppVersion "1.1.0"
+; The version comes from desktop\package.json (the release build passes it);
+; the update manager compares the registered version with the release manifest.
+#ifndef MyAppVersion
+  #define MyAppVersion "1.2.1"
+#endif
 #define MyAppPublisher "DPDP"
 #define MyAppURL "https://app.hhgoa.work"
 #ifndef GatewayVersion
-  #define GatewayVersion "0.1.0"
+  #define GatewayVersion "0.2.1"
 #endif
 #define GatewaySetupName "DPDPGatewaySetup-" + GatewayVersion + ".exe"
 #define GatewayServiceName "DPDPGatewayAgent"
@@ -52,29 +63,45 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=dist
+#ifdef UpdatePackage
+OutputBaseFilename=DPDP-Platform-Update-{#MyAppVersion}
+#else
 OutputBaseFilename=DPDP-Setup
+#endif
+; Upgrades close a running DPDP Platform window first (Restart Manager).
+CloseApplications=yes
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\electron\electron.exe
 SetupLogging=yes
+; One DPDP Setup at a time (on 11 Dec 2026 a double-click started two that
+; installed the same files side by side).
+SetupMutex=DPDPPlatformSetup,Global\DPDPPlatformSetup
 WizardStyle=modern
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
+#ifndef UpdatePackage
 Name: "gateway"; Description: "Install the DPDP Enterprise Gateway (Windows service that connects this computer's databases and folders to DPDP)"; GroupDescription: "Components:"
+#endif
 Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "Additional icons:"
 
 [Files]
 ; Desktop app only: the Electron runtime and the app source. Nothing else.
 Source: "..\desktop\dist\electron\*"; DestDir: "{app}\electron"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\desktop\dist\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The shared update manager (Settings -> Software updates) and its elevated
+; applier + release public key. Program Files: writable only by administrators.
+Source: "..\desktop\dist\client-updates\*"; DestDir: "{app}\client-updates"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef UpdatePackage
 ; Extracted to {tmp} only when needed (ExtractTemporaryFile below), never
 ; installed; {tmp} is removed when Setup ends.
 Source: "..\gateway-installer\dist\{#GatewaySetupName}"; Flags: dontcopy
 Source: "verify-gateway-service.ps1"; Flags: dontcopy
+#endif
 
 [Icons]
 Name: "{autoprograms}\DPDP Platform"; Filename: "{app}\electron\electron.exe"; Parameters: """{app}\app"""; WorkingDir: "{app}\electron"
@@ -90,13 +117,16 @@ Type: files; Name: "{app}\gateway-install.log"
 ; runasoriginaluser: the apps must NOT inherit the installer's elevation.
 Filename: "{app}\electron\electron.exe"; Parameters: """{app}\app"""; WorkingDir: "{app}\electron"; \
   Description: "Open DPDP Platform"; Flags: postinstall nowait skipifsilent runasoriginaluser
+#ifndef UpdatePackage
 ; The Gateway's own Setup app (installed by the Gateway installer). Pairing
 ; needs a one-time code from DPDP: Data Sources -> Connect Enterprise Gateway.
 Filename: "{autopf}\DPDP Gateway\gateway-app\electron\electron.exe"; Parameters: """{autopf}\DPDP Gateway\gateway-app\app"""; \
   Description: "Pair the DPDP Gateway with your workspace (needs a code from DPDP: Data Sources > Connect Enterprise Gateway)"; \
   Flags: postinstall nowait skipifsilent runasoriginaluser unchecked; Tasks: gateway; Check: GatewayInstalledOk
+#endif
 
 [Code]
+#ifndef UpdatePackage
 var
   GatewayAttempted: Boolean;
   GatewayFailed: Boolean;
@@ -119,6 +149,7 @@ begin
     11: Result := 'The Gateway Windows service is not set to start automatically.';
     12: Result := 'The Gateway Windows service is not running under its own account (NT SERVICE\{#GatewayServiceName}).';
     13: Result := 'The Gateway Windows service was registered but did not reach the Running state.';
+    15: Result := 'The Gateway Windows service is running, but the Gateway program inside it does not start (it stops again immediately). See the Gateway logs below.';
   else
     Result := 'The Gateway Windows service could not be checked (code ' + IntToStr(Code) + ').';
   end;
@@ -183,7 +214,8 @@ begin
     Log('DPDP Gateway installation FAILED: ' + GatewayError);
     SuppressibleMsgBox('DPDP Platform was installed, but the DPDP Enterprise Gateway was NOT installed correctly.' + #13#10#13#10 +
       GatewayError + #13#10#13#10 +
-      'Logs: ' + GatewayLog + #13#10 + '      ' + ExpandConstant('{autopf}\DPDP Gateway\install-service.log') + #13#10#13#10 +
+      'Logs: ' + GatewayLog + #13#10 + '      ' + ExpandConstant('{autopf}\DPDP Gateway\install-service.log') + #13#10 +
+      '      ' + ExpandConstant('{commonappdata}\DPDP Gateway\state\logs') + ' (administrators only)' + #13#10#13#10 +
       'You can retry later with the standalone DPDP Gateway installer.', mbCriticalError, MB_OK, IDOK);
   end
   else
@@ -218,3 +250,4 @@ begin
   else
     Result := 0;
 end;
+#endif

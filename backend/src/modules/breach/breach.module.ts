@@ -31,5 +31,6 @@ import { BreachDeadlineService } from './breach-deadline.service';
   imports: [BreachStoreModule, DeadlinePolicyModule, InventoryModule, IdentityModule],
   controllers: [BreachController],
   providers: [BreachService, BreachDeadlineService],
+  exports: [BreachService],
 })
 export class BreachModule {}

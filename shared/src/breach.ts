@@ -129,6 +129,8 @@ export interface BreachIncident {
   closedAt: string | null;
   closureNote: string | null;
   createdAt: string;
+  /** User id of the person who opened the incident (Register: Reported By). */
+  openedBy?: string | null;
 }
 
 export interface BreachIncidentDetail {

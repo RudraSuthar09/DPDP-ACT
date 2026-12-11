@@ -50,6 +50,7 @@ export class VendorsController {
         contactEmail: v.contact_email,
         dpaReference: v.dpa_reference,
         country: v.country,
+        processorId: v.processor_id,
       })),
     };
   }
@@ -111,6 +112,7 @@ function toVersionResponse(v: VendorVersionRow) {
     contactEmail: v.contact_email,
     dpaReference: v.dpa_reference,
     country: v.country,
+    processorId: v.processor_id,
     createdAt: v.created_at,
   };
 }

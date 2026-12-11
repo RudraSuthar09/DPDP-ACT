@@ -19,10 +19,12 @@ describe('parseHeartbeat — localEndpoint is optional and loopback-only', () =>
     expect(parseHeartbeat({ agentVersion: '0.1.0' })).toEqual({
       agentVersion: '0.1.0',
       localEndpoint: null,
+      vault: null, // an older agent reports no vault
     });
     expect(parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: null })).toEqual({
       agentVersion: '0.1.0',
       localEndpoint: null,
+      vault: null, // an older agent reports no vault
     });
   });
 
@@ -30,6 +32,7 @@ describe('parseHeartbeat — localEndpoint is optional and loopback-only', () =>
     expect(parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: `${LOOPBACK}:7072` })).toEqual({
       agentVersion: '0.1.0',
       localEndpoint: `${LOOPBACK}:7072`,
+      vault: null,
     });
     expect(
       parseHeartbeat({ agentVersion: '0.1.0', localEndpoint: `${LOOPBACK}:7072/` }).localEndpoint,

@@ -7,6 +7,7 @@ import { apiFetch, ApiError } from '../../../../../lib/api';
 import { useAuth } from '../../../../../lib/auth';
 import { useToast } from '../../../../../components/Toast';
 import { useDialog } from '../../../../../components/Dialog';
+import type { ThirdPartyProcessor } from '@dpdp/shared';
 
 interface VersionEntry {
   versionNumber: number;
@@ -15,6 +16,8 @@ interface VersionEntry {
   contactEmail: string | null;
   dpaReference: string | null;
   country: string | null;
+  /** Linked Third Party Processor Register entry (stable id), if any. */
+  processorId: string | null;
   createdAt: string;
 }
 interface LinkedEntry {
@@ -52,8 +55,12 @@ export default function VendorDetailPage() {
     contactEmail: '',
     dpaReference: '',
     country: '',
+    processorId: '',
   });
   const { showToast } = useToast();
+  // Third Party Processor Register entries, for the link selector (removed ones
+  // included so an existing link to a removed entry still resolves its label).
+  const [processors, setProcessors] = useState<ThirdPartyProcessor[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +79,20 @@ export default function VendorDetailPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    apiFetch<{ processors: ThirdPartyProcessor[] }>('/processors?includeRemoved=true')
+      .then((r) => setProcessors(r.processors))
+      .catch(() => setProcessors([]));
+  }, []);
+
+  const processorLabel = (pid: string | null): string => {
+    if (!pid) return 'Not linked';
+    const p = processors.find((x) => x.id === pid);
+    if (!p) return 'Linked (entry not visible)';
+    const name = p.values['Processor Name'] || '(unnamed)';
+    return `${p.vendorId} — ${name}${p.status === 'removed' ? ' (removed)' : ''}`;
+  };
+
   function startEdit() {
     if (!vendor) return;
     const current = vendor.versions[0];
@@ -81,6 +102,7 @@ export default function VendorDetailPage() {
       contactEmail: current.contactEmail ?? '',
       dpaReference: current.dpaReference ?? '',
       country: current.country ?? '',
+      processorId: current.processorId ?? '',
     });
     setEditing(true);
   }
@@ -97,6 +119,8 @@ export default function VendorDetailPage() {
           contactEmail: form.contactEmail.trim() || undefined,
           dpaReference: form.dpaReference.trim() || undefined,
           country: form.country.trim() || undefined,
+          // '' unlinks; the backend keeps the link when the field is absent.
+          processorId: form.processorId || null,
         },
       });
       setEditing(false);
@@ -183,6 +207,20 @@ export default function VendorDetailPage() {
             <Field label="Contact email" value={current.contactEmail || '—'} />
             <Field label="DPA reference" value={current.dpaReference || '—'} />
             <Field label="Country" value={current.country || '—'} />
+            <div style={{ marginBottom: 10 }}>
+              <div className="muted" style={{ fontSize: '0.8rem' }}>
+                Third Party Processor Register entry
+              </div>
+              <div data-testid="vendor-processor-link">
+                {current.processorId ? (
+                  <Link href={`/processors/${current.processorId}`}>
+                    {processorLabel(current.processorId)}
+                  </Link>
+                ) : (
+                  'Not linked'
+                )}
+              </div>
+            </div>
           </>
         ) : (
           <>
@@ -211,6 +249,21 @@ export default function VendorDetailPage() {
               value={form.country}
               onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
             />
+            <label>Third Party Processor Register entry (optional)</label>
+            <select
+              data-testid="vendor-processor-select"
+              value={form.processorId}
+              onChange={(e) => setForm((f) => ({ ...f, processorId: e.target.value }))}
+            >
+              <option value="">Not linked</option>
+              {processors
+                .filter((p) => p.status === 'active' || p.id === form.processorId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {processorLabel(p.id)}
+                  </option>
+                ))}
+            </select>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
               <button type="button" disabled={busy} onClick={() => setEditing(false)}>
                 Cancel

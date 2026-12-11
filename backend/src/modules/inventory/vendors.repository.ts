@@ -27,6 +27,7 @@ export interface VendorVersionRow {
   contact_email: string | null;
   dpa_reference: string | null;
   country: string | null;
+  processor_id: string | null;
   created_at: Date;
   created_by: string | null;
 }
@@ -37,6 +38,8 @@ export interface VendorFields {
   contactEmail: string | null;
   dpaReference: string | null;
   country: string | null;
+  /** Third Party Processor Register link; undefined = keep the current one. */
+  processorId?: string | null;
 }
 
 export interface VendorListRow {
@@ -50,6 +53,7 @@ export interface VendorListRow {
   contact_email: string | null;
   dpa_reference: string | null;
   country: string | null;
+  processor_id: string | null;
 }
 
 export interface EntryVendorLinkRow {
@@ -77,8 +81,8 @@ export class VendorsRepository {
 
       const { rows: versionRows } = await client.query<VendorVersionRow>(
         `INSERT INTO inventory_vendor_versions
-           (vendor_id, version_number, name, description, contact_email, dpa_reference, country, created_by)
-         VALUES ($1, 1, $2, $3, $4, $5, $6, $7)
+           (vendor_id, version_number, name, description, contact_email, dpa_reference, country, created_by, processor_id)
+         VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING *`,
         [
           vendor.id,
@@ -88,6 +92,7 @@ export class VendorsRepository {
           fields.dpaReference,
           fields.country,
           actorId,
+          fields.processorId ?? null,
         ],
       );
 
@@ -101,7 +106,7 @@ export class VendorsRepository {
         `SELECT * FROM (
            SELECT DISTINCT ON (vd.id)
              vd.id, vd.status, vd.created_at, vd.updated_at,
-             v.version_number, v.name, v.description, v.contact_email, v.dpa_reference, v.country
+             v.version_number, v.name, v.description, v.contact_email, v.dpa_reference, v.country, v.processor_id
            FROM inventory_vendors vd
            JOIN inventory_vendor_versions v ON v.vendor_id = vd.id
            ${includeTombstoned ? '' : "WHERE vd.status = 'active'"}
@@ -155,8 +160,8 @@ export class VendorsRepository {
 
       const { rows: nextRows } = await client.query<VendorVersionRow>(
         `INSERT INTO inventory_vendor_versions
-           (vendor_id, version_number, name, description, contact_email, dpa_reference, country, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           (vendor_id, version_number, name, description, contact_email, dpa_reference, country, created_by, processor_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING *`,
         [
           vendorId,
@@ -167,6 +172,8 @@ export class VendorsRepository {
           fields.dpaReference,
           fields.country,
           actorId,
+          // Not sent = keep the link the vendor already has.
+          fields.processorId === undefined ? previous.processor_id : fields.processorId,
         ],
       );
 
@@ -246,7 +253,7 @@ export class VendorsRepository {
            SELECT DISTINCT ON (vd.id)
              l.id AS "linkId", l.transfer_notes AS "transferNotes",
              vd.id, vd.status, vd.created_at, vd.updated_at,
-             v.version_number, v.name, v.description, v.contact_email, v.dpa_reference, v.country
+             v.version_number, v.name, v.description, v.contact_email, v.dpa_reference, v.country, v.processor_id
            FROM inventory_entry_vendors l
            JOIN inventory_vendors vd ON vd.id = l.vendor_id
            JOIN inventory_vendor_versions v ON v.vendor_id = vd.id

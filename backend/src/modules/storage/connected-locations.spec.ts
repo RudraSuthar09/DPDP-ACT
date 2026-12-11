@@ -292,7 +292,7 @@ describe('the simplified UI keeps every existing capability reachable', () => {
     ]) {
       expect({ gone, present: form.includes(gone) }).toEqual({ gone, present: false });
     }
-    expect(form).toContain('03_purpose_records/');
+    expect(form).toContain('01_Registers/Consent/Customers/');
   });
 
   it('ONE navigation entry covers locations, and /storage stays a live route reached from Settings', () => {

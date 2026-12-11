@@ -26,7 +26,8 @@
     desktop shell's shortcuts already use.
 #>
 param(
-  [string]$OutDir = (Join-Path $PSScriptRoot '..\dist')
+  [string]$OutDir = (Join-Path $PSScriptRoot '..\dist'),
+  [switch]$RequireProductionKey
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,5 +56,11 @@ if (-not (Test-Path (Join-Path $electronDist 'electron.exe'))) {
 Copy-Item "$electronDist\*" -Destination "$OutDir\electron" -Recurse -Force
 Copy-Item (Join-Path $AppDir 'package.json') -Destination "$OutDir\app\package.json" -Force
 Copy-Item (Join-Path $AppDir 'src\*') -Destination "$OutDir\app\src" -Recurse -Force
+
+# The shared update manager -> {app}\gateway-app\client-updates (main.js
+# loads it as ../../client-updates, the same relative path as in the repo).
+$keyArgs = @(); if ($RequireProductionKey) { $keyArgs += '-RequireProductionKey' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RepoRoot 'client-updates\scripts\stage-client-updates.ps1') -OutDir $OutDir @keyArgs
+if ($LASTEXITCODE -ne 0) { throw 'Staging the update manager failed.' }
 
 Write-Host "Done. Gateway Setup app staged in $OutDir"

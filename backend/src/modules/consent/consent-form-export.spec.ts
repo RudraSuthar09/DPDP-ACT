@@ -10,7 +10,7 @@ import { VALUE_HELD_ON_GATEWAY, renderSubmissionsXlsx } from './consent-form-exp
  * contain: this platform has never held a submitted field value, so the
  * export says so in the cell rather than leaving it blank, and it carries no
  * internal id of any kind. The spreadsheet is a download only; the
- * business's own copies are made by the Gateway into the vault's 05_exports.
+ * business's own copies are made by the Gateway into the vault's 02_Exports.
  */
 
 const FORM = '11111111-1111-4111-8111-111111111111';

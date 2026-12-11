@@ -38,6 +38,11 @@ import {
 import { StorageSessionStore } from './storage/storage-session-store';
 import { StoragePlane } from './storage/storage-plane';
 import { startDeliveryPoller } from './delivery/poller';
+import { registerRefreshSeconds, startRegisterSync } from './vault/register-sync';
+import type { VaultPlaneOptions } from './vault/vault-plane';
+import type { GatewayVaultReport } from '@dpdp/shared';
+import { BACKUP_KEY_FILE, loadOrCreateBackupKey, setBackupKey } from './vault/backup-crypto';
+import { migrateLegacyVault } from './vault/vault-migrate';
 import { ensureVaultLayout } from './vault/vault-store';
 import { loadDeliveryConfig, type DeliveryConfig } from './delivery/delivery-config';
 import {
@@ -377,7 +382,25 @@ async function main(): Promise<void> {
   // stops BOTH, clears the dead credential, and is reported as
   // CREDENTIAL_REVOKED — no further calls are made with that token.
   let heartbeatHandle: HeartbeatHandle | undefined;
-  let stopDeliveryPoller: (() => void) | undefined;
+  // The compliance vault's state, reported on every heartbeat (declared here,
+  // before the heartbeat starts, so its first tick can read it).
+  let vaultWritable: boolean | null = null;
+  let backupKeyReady: boolean | null = null;
+  const vaultReport = (): GatewayVaultReport => ({
+    configured: vaultRoot !== null,
+    ready: vaultRoot === null ? false : vaultWritable === null ? null : vaultWritable && backupKeyReady === true,
+    location: vaultRoot,
+    problem:
+      vaultRoot === null
+        ? null
+        : vaultWritable === false
+          ? 'NOT_WRITABLE'
+          : backupKeyReady === false
+            ? 'BACKUP_KEY_UNAVAILABLE'
+            : null,
+  });
+  let stopDeliveryPoller: (() => Promise<void>) | undefined;
+  let stopRegisterSync: (() => void) | undefined;
   // Folders removed in DPDP. Both registries below consult this on every
   // lookup, so a removal takes effect in this running process rather than at
   // the next restart. It only ever grows, and only with ids DPDP itself
@@ -420,14 +443,17 @@ async function main(): Promise<void> {
       config.heartbeatIntervalSeconds,
       log,
       () => {
-        stopDeliveryPoller?.();
+        void stopDeliveryPoller?.();
         stopDeliveryPoller = undefined;
+        stopRegisterSync?.();
+        stopRegisterSync = undefined;
         credentialStore.clear();
         enrollmentError = 'CREDENTIAL_REVOKED';
         dashboardOrigins = [];
       },
       {
         localEndpoint: localListenerEndpoint(config),
+        getVault: vaultReport,
         // Every successful check-in is also when removals are picked up —
         // which is what makes a removal recorded while this Gateway was
         // offline apply by itself on reconnect.
@@ -565,8 +591,20 @@ async function main(): Promise<void> {
   // The local compliance vault: create its fixed folders now (as the service
   // account) so a permission problem shows up in status at startup rather
   // than only when the first submission arrives.
-  let vaultWritable: boolean | null = null;
   if (vaultRoot) {
+    // The key that encrypts 03_Backups lives in the state folder (never in the
+    // vault). Without it nothing is acknowledged: the poller waits.
+    try {
+      setBackupKey(loadOrCreateBackupKey(config.stateDir));
+      backupKeyReady = true;
+      log('[Vault] Backup encryption key ready.');
+    } catch (err) {
+      setBackupKey(null);
+      backupKeyReady = false;
+      log(
+        `[Vault] ERROR: the vault backup key could not be loaded or created (${err instanceof Error && /^[A-Z_]{3,60}$/.test(err.message) ? err.message : 'ERROR'}) — submissions will wait in the DPDP queue. Do not delete ${BACKUP_KEY_FILE} from the Gateway state folder.`,
+      );
+    }
     try {
       await ensureVaultLayout(vaultRoot);
       vaultWritable = true;
@@ -575,6 +613,26 @@ async function main(): Promise<void> {
       vaultWritable = false;
       log(
         `[Vault] The vault folder could not be prepared (${(err as NodeJS.ErrnoException).code ?? 'ERROR'}); choose it again in Gateway Setup.`,
+      );
+    }
+  }
+  // Records in the old layout (receipt/record.json files) are COPIED into the
+  // register layout and verified — non-destructive: the old folders stay where
+  // they are until `vault-cli migrate --retire` is run deliberately.
+  if (vaultRoot && vaultWritable) {
+    try {
+      const m = await migrateLegacyVault(vaultRoot, { log });
+      if (m.legacyFound) {
+        log(
+          `[Vault] Old-layout records: ${m.receipts} found, ${m.migrated} copied now, ${m.alreadyMigrated} already copied; ` +
+            `${m.valuesVerified} answers and ${m.filesVerified} documents verified; problems: ${m.problems.length}.`,
+        );
+      }
+    } catch (err) {
+      // Not fatal: the old records stay where they are and the copy is
+      // retried at the next start; new submissions are written normally.
+      log(
+        `[Vault] Copying old-layout records failed (${(err as NodeJS.ErrnoException).code ?? (err instanceof Error && /^[A-Z_]{3,60}$/.test(err.message) ? err.message : 'ERROR')}); will retry at the next start.`,
       );
     }
   }
@@ -588,7 +646,24 @@ async function main(): Promise<void> {
       vaultRoot: vaultWritable ? vaultRoot : null,
       log,
     });
+    // One consolidated workbook per register in <vault>\01_Registers\<register>.
+    stopRegisterSync = startRegisterSync({
+      client,
+      deviceToken: credential.deviceToken,
+      vaultRoot: vaultWritable ? vaultRoot : null,
+      intervalSeconds: registerRefreshSeconds(),
+      log,
+    });
   }
+
+  // Read-only vault views for an authorised DPDP browser (single-use nonce).
+  const vaultPlane: VaultPlaneOptions | undefined =
+    credential && client && vaultRoot && client.redeemVaultPairing
+      ? {
+          vaultRoot,
+          redeem: (nonce) => client.redeemVaultPairing!(credential.deviceToken, nonce),
+        }
+      : undefined;
 
   // Live local status, served only to non-browser loopback callers (see
   // server.ts). Read fresh on every request.
@@ -616,6 +691,7 @@ async function main(): Promise<void> {
   const server = createAgentServer(config, {
     dataPlane,
     storagePlane,
+    vaultPlane,
     log,
     getGatewayStatus,
     getDashboardOrigins: () => dashboardOrigins,
@@ -641,7 +717,8 @@ async function main(): Promise<void> {
       );
     }
     heartbeatHandle?.();
-    stopDeliveryPoller?.();
+    void stopDeliveryPoller?.();
+    stopRegisterSync?.();
     instanceLock.release();
     void transport.close();
     process.exit(EXIT_LOCAL_PORT_UNAVAILABLE);
@@ -670,12 +747,24 @@ async function main(): Promise<void> {
     }
   });
 
+  // Service stop (also before an update replaces the program files): let a
+  // delivery tick that is writing to the vault finish first -- bounded well
+  // inside WinSW's 15 s stop timeout. An unfinished delivery is never lost
+  // anyway (it is acknowledged only after the write), this just avoids
+  // redoing it.
+  let shuttingDown = false;
   const shutdown = (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     heartbeatHandle?.();
-    stopDeliveryPoller?.();
-    instanceLock.release();
-    void transport.close();
-    server.close(() => process.exit(0));
+    const drained = stopDeliveryPoller?.() ?? Promise.resolve();
+    stopRegisterSync?.();
+    const cap = new Promise<void>((resolve) => setTimeout(resolve, 10_000).unref());
+    void Promise.race([drained, cap]).finally(() => {
+      instanceLock.release();
+      void transport.close();
+      server.close(() => process.exit(0));
+    });
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

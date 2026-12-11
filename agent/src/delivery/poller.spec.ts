@@ -1,9 +1,15 @@
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { VaultSubmissionRecord } from '@dpdp/shared';
 import type { ClaimedSubmission, GatewayControlPlaneClient } from '../enrollment';
+import * as XLSX from 'xlsx';
+import { randomBytes } from 'node:crypto';
+import { backupKeyFrom, setBackupKey } from '../vault/backup-crypto';
+import { workbookPath } from '../vault/consent-workbook';
 import { ensureVaultLayout } from '../vault/vault-store';
+import { writeVaultSubmission } from '../vault/vault-submission';
 import { startDeliveryPoller } from './poller';
 
 /** Polls a real condition with real timers — for the tests that do real
@@ -104,13 +110,100 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
     await waitUntil(() => (client.ackSubmission as jest.Mock).mock.calls.length > 0);
     expect(client.claimSubmission).toHaveBeenCalledWith('device-token', { vault: true });
     expect(client.ackSubmission).toHaveBeenCalledWith('device-token', 'delivery-1');
-    const receipt = path.join(root, '01_consent_records', 'receipts', 'CR-ABCD2345.json');
-    expect(existsSync(receipt)).toBe(true);
-    expect(JSON.parse(readFileSync(receipt, 'utf8'))).toMatchObject({
-      consentRefId: 'CR-ABCD2345',
-    });
+    // Acknowledged only once the answers are in Consent_Register.xlsx.
+    expect(existsSync(workbookPath(root))).toBe(true);
+    const wb = XLSX.read(readFileSync(workbookPath(root)));
+    const subs = XLSX.utils.sheet_to_json<Record<string, string>>(wb.Sheets['Submissions']!);
+    expect(subs.map((r) => r['Consent ID'])).toEqual(['CR-ABCD2345']);
     stop();
   });
+
+  it('stop() (service stop / software update) waits for the in-flight delivery to finish its vault write and ack', async () => {
+    await ensureVaultLayout(root);
+    let releaseClaim!: () => void;
+    const claimGate = new Promise<void>((resolve) => {
+      releaseClaim = resolve;
+    });
+    const client = fakeClient({
+      claimSubmission: jest
+        .fn()
+        .mockImplementationOnce(async () => {
+          await claimGate;
+          return READY();
+        })
+        .mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
+    });
+    const stop = startDeliveryPoller({
+      client,
+      deviceToken: 't',
+      pollIntervalSeconds: 60,
+      vaultRoot: root,
+      log: () => {},
+    });
+    await waitUntil(() => (client.claimSubmission as jest.Mock).mock.calls.length > 0);
+    let drained = false;
+    const done = stop().then(() => {
+      drained = true;
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(drained).toBe(false); // still writing
+    releaseClaim();
+    await done;
+    expect(client.ackSubmission).toHaveBeenCalledWith('t', 'delivery-1');
+    expect(existsSync(workbookPath(root))).toBe(true);
+    // Stopped: no further tick is scheduled.
+    const calls = (client.claimSubmission as jest.Mock).mock.calls.length;
+    await new Promise((r) => setTimeout(r, 100));
+    expect((client.claimSubmission as jest.Mock).mock.calls.length).toBe(calls);
+    // Idle stop resolves at once.
+    await expect(stop()).resolves.toBeUndefined();
+  });
+
+  (process.platform === 'win32' ? it : it.skip)(
+    'while Consent_Register.xlsx is open in another program NOTHING is claimed (no attempt used); it resumes when closed',
+    async () => {
+      await writeVaultSubmission(root, record('CR-ABCD2346'));
+      const ps = spawn(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          `$f=[System.IO.File]::Open('${workbookPath(root).replace(/'/g, "''")}','Open','ReadWrite','None'); Write-Output locked; Start-Sleep -Seconds 30; $f.Close()`,
+        ],
+        { stdio: ['ignore', 'pipe', 'inherit'] },
+      );
+      await new Promise<void>((resolve) =>
+        ps.stdout!.on('data', (b: Buffer) => b.toString().includes('locked') && resolve()),
+      );
+      const logs: string[] = [];
+      const client = fakeClient({
+        claimSubmission: jest
+          .fn()
+          .mockResolvedValueOnce(READY())
+          .mockResolvedValue({ ready: false, reason: 'NOTHING_PENDING' }),
+      });
+      const stop = startDeliveryPoller({
+        client,
+        deviceToken: 't',
+        pollIntervalSeconds: 2,
+        vaultRoot: root,
+        log: (l) => logs.push(l),
+      });
+      try {
+        await waitUntil(() => logs.some((l) => l.includes('is open in another program')));
+        expect(client.claimSubmission).not.toHaveBeenCalled();
+        expect(client.claimVaultTask).not.toHaveBeenCalled();
+        expect(client.failSubmission).not.toHaveBeenCalled();
+      } finally {
+        ps.kill();
+        await new Promise((r) => ps.on('exit', r));
+      }
+      await waitUntil(() => (client.ackSubmission as jest.Mock).mock.calls.length > 0, 10_000);
+      expect(logs.some((l) => l.includes('available again'))).toBe(true);
+      stop();
+    },
+    40_000,
+  );
 
   it('no vault folder set: claims nothing at all', async () => {
     jest.useFakeTimers();
@@ -129,8 +222,36 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
     stop();
   });
 
-  it('never overlaps: a slow claim is not joined by a second concurrent tick', async () => {
+  it('no vault backup key: claims nothing (no submission or task can be acknowledged)', async () => {
     jest.useFakeTimers();
+    const client = fakeClient();
+    const logs: string[] = [];
+    setBackupKey(null);
+    try {
+      const stop = startDeliveryPoller({
+        client,
+        deviceToken: 't',
+        pollIntervalSeconds: 5,
+        vaultRoot: root,
+        log: (l) => logs.push(l),
+      });
+      await jest.advanceTimersByTimeAsync(20_000);
+      expect(client.claimSubmission).not.toHaveBeenCalled();
+      expect(client.claimVaultTask).not.toHaveBeenCalled();
+      expect(logs.filter((l) => l.includes('backup key is not available'))).toHaveLength(1);
+      stop();
+    } finally {
+      setBackupKey(backupKeyFrom(randomBytes(32)));
+    }
+  });
+
+  it('never overlaps: a slow claim is not joined by a second concurrent tick', async () => {
+    // setImmediate stays real so the workbook lock check's real file I/O can complete.
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    // Spins the real event loop (Date is faked, so count turns, not time).
+    const flushIo = async (until: () => boolean) => {
+      for (let i = 0; i < 20000 && !until(); i += 1) await new Promise((r) => setImmediate(r));
+    };
     let resolveClaim: ((v: ClaimedSubmission) => void) | undefined;
     const claimSubmission = jest.fn(
       () =>
@@ -146,12 +267,18 @@ describe('delivery poller — vault delivery, overlap safety and lifecycle', () 
       vaultRoot: root,
       log: () => {},
     });
+    const calls = () => claimSubmission.mock.calls.length;
     await jest.advanceTimersByTimeAsync(0);
+    await flushIo(() => calls() >= 1);
     expect(claimSubmission).toHaveBeenCalledTimes(1);
     await jest.advanceTimersByTimeAsync(20_000);
+    await flushIo(() => calls() >= 2); // must time out: no second, overlapping tick
     expect(claimSubmission).toHaveBeenCalledTimes(1);
     resolveClaim?.({ ready: false, reason: 'NOTHING_PENDING' });
+    // Let the rest of the tick (vault tasks) settle and the next tick be scheduled.
+    for (let i = 0; i < 50; i += 1) await new Promise((r) => setImmediate(r));
     await jest.advanceTimersByTimeAsync(5_000);
+    await flushIo(() => calls() >= 2);
     expect(claimSubmission).toHaveBeenCalledTimes(2);
     stop();
   });

@@ -37,9 +37,11 @@ export default function StoragePage() {
         <p className="muted" style={{ fontSize: '0.85rem', marginTop: 0 }}>
           Every consent form submission is stored in one vault folder on your own PC (default{' '}
           <span className="mono">C:\DPDP_Vault</span>). Choose or change it in{' '}
-          <strong>Gateway Setup → Vault &amp; exports</strong> on that PC; exports (PDF, Excel, a
-          person&apos;s records) are made there too and saved in{' '}
-          <span className="mono">05_exports</span>.
+          <strong>Gateway Setup → Vault &amp; exports</strong> on that PC. The six compliance
+          registers are kept in <span className="mono">01_Registers</span> (the Consent Register
+          workbook also holds what customers submitted; their documents and consent receipts are in{' '}
+          <span className="mono">01_Registers\Consent\Customers</span>); on-demand exports (PDF,
+          Excel, a person&apos;s records) are saved in <span className="mono">02_Exports</span>.
         </p>
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.85rem' }}>
           {VAULT_FOLDERS.map((f) => (

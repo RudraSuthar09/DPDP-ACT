@@ -13,6 +13,7 @@ import {
 import { apiFetch, ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { slaBadgeClass, slaCountdownLabel, slaUrgency } from '../../../lib/sla';
+import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 interface TeamMember {
   userId: string;
@@ -77,6 +78,7 @@ export default function GrievanceInboxPage() {
   return (
     <div>
       <h1>Grievance Register</h1>
+      <RegisterWorkbookNote register="grievance" />
       <p className="muted">
         Complaints filed through the public portal, tracked on the shared request substrate. Each
         ticket waits on identity verification before it can be worked.

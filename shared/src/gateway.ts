@@ -365,6 +365,33 @@ export interface GatewayEnrollResponse {
 export interface GatewayHeartbeatRequest {
   deviceId: string;
   agentVersion: string;
+  /** Since agent 0.2.1: the compliance vault's state (older agents omit it). */
+  vault?: GatewayVaultReport;
+}
+
+/**
+ * The Gateway's local COMPLIANCE VAULT as the agent sees it — configuration
+ * metadata, never a customer value. The vault is chosen in Gateway Setup
+ * ("Use this folder") and is a different thing from the source folders an
+ * administrator authorizes for DPDP to read/write (data_sources /
+ * storage_roots): it is where the Gateway itself keeps registers, customer
+ * documents, exports and backups.
+ */
+export interface GatewayVaultReport {
+  /** A vault folder is set in the Gateway's config.json. */
+  configured: boolean;
+  /** The folder exists, its layout was created and the backup key loaded;
+   *  null = not checked yet (the agent is still starting). */
+  ready: boolean | null;
+  /** The configured folder path on the Gateway computer (or null). */
+  location: string | null;
+  problem: GatewayVaultProblem | null;
+}
+export const GATEWAY_VAULT_PROBLEMS = ['NOT_WRITABLE', 'BACKUP_KEY_UNAVAILABLE'] as const;
+export type GatewayVaultProblem = (typeof GATEWAY_VAULT_PROBLEMS)[number];
+/** As stored centrally: the last report plus when it arrived. */
+export interface GatewayVaultStatus extends GatewayVaultReport {
+  reportedAt: string;
 }
 export interface GatewayHeartbeatResponse {
   deviceStatus: GatewayDeviceStatus;

@@ -40,6 +40,7 @@ New-Item -ItemType Directory -Path $Install, $Caller, $Cfg, $State | Out-Null
 cmd /c mklink /J "$Install\agent" "$AgentDir" | Out-Null
 cmd /c mklink /J "$Install\runtime" "$NodeDir" | Out-Null
 (Get-Content -Raw $Helper) -replace '(?m)^#Requires -RunAsAdministrator\r?\n', '' | Set-Content -Encoding UTF8 (Join-Path $Install 'elevated-helper.ps1')
+Copy-Item (Join-Path $RepoRoot 'gateway-installer\service\vault-acl.ps1') (Join-Path $Install 'vault-acl.ps1')
 
 $env:GATEWAY_CONFIG_PATH = Join-Path $Cfg 'config.json'
 $env:GATEWAY_STATE_DIR = $State

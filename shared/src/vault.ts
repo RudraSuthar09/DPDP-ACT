@@ -5,21 +5,36 @@
  * records of what was collected, for which purpose, and the evidence files.
  *
  *   <vaultRoot>/
- *     01_consent_records/   consent_events.jsonl (append-only) + receipts/<consent_ref_id>.json (write-once)
- *     02_notices/           <notice_version_id>.json (write-once snapshot of what was shown)
- *     03_purpose_records/   <purpose_key>/<consent_ref_id>/record.json + uploaded files
- *     04_requests_and_breaches/
- *     05_exports/           on-demand Excel / CSV / PDF / file packages
+ *     01_Registers/         the permanent compliance registers
+ *       Consent/            Consent_Register.xlsx (register + submitted answers)
+ *         Customers/        <Name>__<consent_ref_id>/ Consent_Receipt.pdf + uploaded documents
+ *       Data_Inventory/ Data_Breach/ Data_Principal_Requests/ Grievances/
+ *       Third_Party_Processors/   one consolidated workbook each
+ *     02_Exports/           on-demand Excel / CSV / PDF / file packages
+ *     03_Backups/           rotating copies of Consent_Register.xlsx; pre-migration archive
+ *     04_System/            consent_events.jsonl (append-only, pseudonymous),
+ *                           notices/<notice_version_id>.json, tasks/<task_id>.json
+ *
+ * Customer-submitted values live ONLY in Consent_Register.xlsx and documents
+ * only in the customer folders — never in a JSON file.
  */
 
-export const VAULT_FOLDERS = [
+export const VAULT_FOLDERS = ['01_Registers', '02_Exports', '03_Backups', '04_System'] as const;
+export type VaultFolder = (typeof VAULT_FOLDERS)[number];
+
+/** The layout used until 2026-12 (receipts and record.json files). Read only
+ *  by the migration, which copies it into the layout above. */
+export const LEGACY_VAULT_FOLDERS = [
   '01_consent_records',
   '02_notices',
   '03_purpose_records',
   '04_requests_and_breaches',
   '05_exports',
 ] as const;
-export type VaultFolder = (typeof VAULT_FOLDERS)[number];
+
+/** Where on-demand exports go while the installed Gateway still only lets
+ *  Windows users write to the old exports folder (installer ACL). */
+export const LEGACY_EXPORTS_FOLDER = '05_exports';
 
 /** Default location suggested in Gateway Setup. */
 export const DEFAULT_VAULT_ROOT = 'C:\\DPDP_Vault';
@@ -35,7 +50,7 @@ export interface VaultFieldValue {
 
 export interface VaultPurposeEntry {
   purposeId: string;
-  /** Folder under 03_purpose_records/. */
+  /** Stable purpose key (prefixes the purpose's documents in the customer folder). */
   purposeKey: string;
   label: string;
   legalBasis: VaultLegalBasis;
@@ -67,7 +82,12 @@ export interface VaultSubmissionRecord {
   captureChannel: string;
   language: string;
   submittedAt: string;
-  form: { id: string; name: string };
+  /** lastEditedAt: when the form's definition (name, notice text, purposes or
+   *  fields) was last changed before this submission — forms are edited in
+   *  place and carry no version number, so this timestamp is what identifies
+   *  the form as the customer saw it. Null/absent in older payloads. It is NOT
+   *  the privacy-notice version (each purpose carries its own noticeVersionId). */
+  form: { id: string; name: string; lastEditedAt?: string | null };
   businessName: string | null;
   contacts: {
     dpo: { fullName: string; email: string } | null;
@@ -76,7 +96,7 @@ export interface VaultSubmissionRecord {
   purposes: VaultPurposeEntry[];
 }
 
-/** Metadata stored next to each file in 03_purpose_records/<key>/<ref>/record.json. */
+/** Metadata of one stored document (a row of the Submitted Form Data sheet). */
 export interface VaultFileMetadata {
   fileId: string;
   consentRefId: string;
@@ -95,7 +115,7 @@ export interface VaultFileMetadata {
   statutoryHold: boolean;
 }
 
-/** One line of 01_consent_records/consent_events.jsonl. Never rewritten. */
+/** One line of 04_System/consent_events.jsonl. Never rewritten. */
 export interface VaultConsentEventLine {
   type: 'CONSENT_EVENT';
   eventId: string | null;
@@ -151,7 +171,7 @@ export interface VaultTaskResult {
   filesRemoved: number;
 }
 
-/** One line of 01_consent_records/consent_events.jsonl recording an erasure
+/** One line of 04_System/consent_events.jsonl recording an erasure
  *  request and what the Gateway did. ERASURE_REQUESTED lives only in the vault
  *  log and the task queue — the central consent register keeps its three
  *  statuses (GRANTED / WITHDRAWN / EXPIRED). */

@@ -11,7 +11,7 @@ import {
 
 /**
  * The submissions spreadsheet (download only; vault exports are made by the
- * Gateway into 05_exports).
+ * Gateway into 02_Exports).
  *
  * A SEPARATE service from ConsentFormsService on purpose — that one is the
  * write path for consent (it records events, stages deliveries, resolves

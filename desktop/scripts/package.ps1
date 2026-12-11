@@ -20,7 +20,9 @@
     Nothing here reads or copies any .env, key or credential.
 #>
 param(
-  [string]$OutDir = (Join-Path $PSScriptRoot '..\dist')
+  [string]$OutDir = (Join-Path $PSScriptRoot '..\dist'),
+  # Release builds: refuse a test update-signing key.
+  [switch]$RequireProductionKey
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,6 +53,12 @@ Get-ChildItem (Join-Path $AppDir 'src') -File |
   Where-Object { $_.Name -notlike '*.test.js' } |
   Copy-Item -Destination "$OutDir\app\src" -Force
 
+# The shared update manager (Settings -> Software updates), installed to
+# {app}\client-updates -- main.js loads it as ../../client-updates.
+$keyArgs = @(); if ($RequireProductionKey) { $keyArgs += '-RequireProductionKey' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $AppDir '..\client-updates\scripts\stage-client-updates.ps1') -OutDir $OutDir @keyArgs
+if ($LASTEXITCODE -ne 0) { throw 'Staging the update manager failed.' }
+
 # Every module main.js loads must be present (a missing one fails only at
 # runtime on the customer's machine).
 $required = @('main.js', 'trusted-origin.js', 'enterprise-storage.js', 'dialog-bridge.js',
@@ -59,6 +67,12 @@ $required = @('main.js', 'trusted-origin.js', 'enterprise-storage.js', 'dialog-b
 foreach ($f in $required) {
   if (-not (Test-Path (Join-Path "$OutDir\app\src" $f))) { throw "Staged desktop app is missing src\$f" }
 }
+foreach ($f in @('electron-updates.js', 'update-controller.js', 'update-core.js', 'dpdp-update.ps1', 'release-public-key.json')) {
+  if (-not (Test-Path (Join-Path "$OutDir\client-updates" $f))) { throw "Staged desktop app is missing client-updates\$f" }
+}
+# The app version the installer registers is the one the update manager compares.
+$appVersion = (Get-Content -Raw (Join-Path $AppDir 'package.json') | ConvertFrom-Json).version
+Write-Host "Desktop version: $appVersion (pass /DMyAppVersion=$appVersion to ISCC)"
 # Release audit: nothing secret-looking may be staged.
 $bad = Get-ChildItem $OutDir -Recurse -Force -File |
   Where-Object { $_.Name -like '.env*' -or $_.Extension -in '.pem', '.key', '.pfx', '.p12' }

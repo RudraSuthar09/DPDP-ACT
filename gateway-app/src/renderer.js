@@ -3,7 +3,17 @@
 // available; there is no Node `require` here at all.
 'use strict';
 
-const screens = ['welcome', 'connect', 'pair', 'verify', 'complete', 'status', 'sources', 'vault'];
+const screens = [
+  'welcome',
+  'connect',
+  'pair',
+  'verify',
+  'complete',
+  'status',
+  'sources',
+  'vault',
+  'updates',
+];
 function showScreen(name) {
   for (const s of screens) {
     document.getElementById(`screen-${s}`).classList.toggle('active', s === name);
@@ -345,8 +355,12 @@ async function refreshStatus() {
   renderBadge('status-badge', gw ? gw.heartbeat : null, status.reachable);
   document.getElementById('status-workspace').textContent =
     config.controlPlaneUrl || 'Not configured';
-  document.getElementById('status-device').textContent =
-    (gw && gw.enrolled && gw.deviceId) || 'Not enrolled';
+  // Only the running service knows whether this computer is enrolled: while
+  // it cannot be reached the answer is UNKNOWN (a crash-looping service once
+  // made an enrolled Gateway read "Not enrolled" here).
+  document.getElementById('status-device').textContent = !status.reachable
+    ? 'Unknown (the Gateway service is not running)'
+    : (gw && gw.enrolled && gw.deviceId) || 'Not enrolled';
   document.getElementById('status-heartbeat').textContent = gw
     ? formatRelativeTime(gw.lastHeartbeatAt)
     : '-';
@@ -727,3 +741,132 @@ document.getElementById('btn-vault-open').addEventListener('click', async () => 
   const result = await window.gateway.openExports();
   if (!result.ok) setError('vault-error', result.error || 'Could not open the exports folder.');
 });
+
+// --- Software updates ---------------------------------------------------------
+// Everything shown here comes from the shared update manager in the main
+// process (signed release information + this computer's installed versions).
+const UPDATE_PHASES = {
+  downloading: 'Downloading',
+  permission: 'Waiting for Windows permission...',
+  verifying: 'Checking the update...',
+  'waiting-for-app': 'Closing Gateway Setup to update it. It reopens by itself.',
+  installing: 'Installing',
+  checking: 'Checking that everything works...',
+  'rolling-back': 'Something went wrong; restoring the previous version...',
+};
+const CONNECTION_TEXT = {
+  connected: 'Connected',
+  connecting: 'Connecting...',
+  degraded: 'Connection problems',
+  auth_failed: 'Not paired (sign-in rejected)',
+  stopped: 'Stopped',
+  disabled: 'Not paired',
+};
+let updatesPoll = null;
+
+function versionText(c) {
+  if (!c || !c.installed) return 'Not installed';
+  if (c.updateAvailable)
+    return `${c.installed} -> ${c.latest} available${c.required ? ' (required)' : ''}`;
+  return c.latest ? `${c.installed} (up to date)` : c.installed;
+}
+
+function renderUpdates(state) {
+  if (!state || state.error === 'UNTRUSTED_ORIGIN') return;
+  const byName = Object.fromEntries((state.components || []).map((c) => [c.component, c]));
+  document.getElementById('updates-gateway').textContent = versionText(byName.gateway);
+  const desk = byName.desktop;
+  document.getElementById('updates-desktop-row').style.display =
+    desk && desk.installed ? '' : 'none';
+  document.getElementById('updates-desktop').textContent = versionText(desk);
+  const conn = state.gateway;
+  document.getElementById('updates-connection').textContent = !conn
+    ? '-'
+    : !conn.running
+      ? 'Service not running'
+      : CONNECTION_TEXT[conn.connection] || (conn.enrolled ? 'Paired' : 'Not paired');
+  document.getElementById('updates-checked').textContent = state.lastCheckedAt
+    ? new Date(state.lastCheckedAt).toLocaleString()
+    : 'Not yet';
+
+  const notes = (state.components || [])
+    .filter((c) => c.updateAvailable && c.notes)
+    .map((c) => `${c.displayName} ${c.latest}: ${c.notes}`);
+  const notesBox = document.getElementById('updates-notes');
+  notesBox.textContent = notes.join('\n\n');
+  notesBox.classList.toggle('show', !!notes.length);
+
+  const progress = document.getElementById('updates-progress');
+  const b = state.busy;
+  let text = '';
+  if (b) {
+    text = UPDATE_PHASES[b.phase] || b.message || 'Working...';
+    if (b.phase === 'downloading' && b.total)
+      text += ` ${b.component === 'desktop' ? 'DPDP Platform' : 'DPDP Gateway'}: ${Math.floor((100 * (b.received || 0)) / b.total)}%`;
+    if (b.phase === 'installing' && b.message) text = b.message;
+  } else if (state.lastResult) {
+    const r = state.lastResult;
+    const lines = (r.results || []).map(
+      (x) =>
+        `${x.component === 'desktop' ? 'DPDP Platform' : 'DPDP Gateway'} ${x.from || ''} -> ${x.to || ''}: ${x.outcome === 'updated' ? 'updated' : x.rolledBack ? 'failed, previous version restored' : 'failed'}${x.reconnected === true ? ', reconnected' : x.reconnected === false ? ', reconnecting' : ''}`,
+    );
+    text = [r.message || '', ...lines].filter(Boolean).join('\n');
+  }
+  progress.textContent = text;
+  progress.classList.toggle('show', !!text);
+
+  const err = document.getElementById('updates-error');
+  err.textContent = state.lastError
+    ? 'Could not check for updates. Check the internet connection and try again.'
+    : '';
+  err.classList.toggle('show', !!state.lastError);
+
+  const install = document.getElementById('btn-updates-install');
+  install.disabled = !!b || !state.updatesAvailable || !state.canInstall;
+  install.textContent =
+    (state.components || []).filter((c) => c.updateAvailable).length > 1
+      ? 'Update all'
+      : 'Update now';
+  document.getElementById('btn-updates-check').disabled = !!b;
+
+  const notice = document.getElementById('status-update-notice');
+  notice.textContent = state.updatesAvailable
+    ? 'A software update is available. Open Software updates to install it.'
+    : '';
+  notice.classList.toggle('show', !!state.updatesAvailable);
+
+  if (b && !updatesPoll) {
+    updatesPoll = setInterval(async () => renderUpdates(await window.gateway.getUpdates()), 1000);
+  } else if (!b && updatesPoll) {
+    clearInterval(updatesPoll);
+    updatesPoll = null;
+  }
+}
+
+async function openUpdatesScreen() {
+  showScreen('updates');
+  renderUpdates(await window.gateway.getUpdates());
+  renderUpdates(await window.gateway.checkUpdates());
+}
+
+document.getElementById('btn-status-updates').addEventListener('click', openUpdatesScreen);
+document.getElementById('btn-updates-back').addEventListener('click', () => showScreen('status'));
+document.getElementById('btn-updates-check').addEventListener('click', async () => {
+  renderUpdates(await window.gateway.checkUpdates());
+});
+document.getElementById('btn-updates-install').addEventListener('click', async () => {
+  const err = document.getElementById('updates-error');
+  err.classList.remove('show');
+  const res = await window.gateway.installUpdates('all');
+  if (!res || !res.ok) {
+    err.textContent = (res && res.error) || 'The update could not be started.';
+    err.classList.add('show');
+  }
+  renderUpdates(await window.gateway.getUpdates());
+});
+// Show the update notice (and the outcome of an update that restarted this
+// app) without the user having to look for it.
+window.gateway
+  .getUpdates()
+  .then(renderUpdates)
+  .catch(() => {});

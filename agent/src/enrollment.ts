@@ -34,6 +34,9 @@ import type {
   GatewayAgentPlatform,
   VaultSubmissionRecord,
   VaultTask,
+  RegisterSnapshot,
+  VaultViewScope,
+  GatewayVaultReport,
   VaultTaskResult,
 } from '@dpdp/shared';
 import { fetch } from 'undici';
@@ -186,6 +189,7 @@ export interface GatewayControlPlaneClient {
     deviceToken: string,
     agentVersion: string,
     localEndpoint?: string | null,
+    vault?: GatewayVaultReport | null,
   ): Promise<HeartbeatReply | void>;
   refreshSession(
     deviceToken: string,
@@ -255,6 +259,16 @@ export interface GatewayControlPlaneClient {
   ): Promise<{ ok: boolean }>;
 
   failVaultTask(deviceToken: string, taskId: string, error: string): Promise<{ ok: boolean }>;
+
+  // --- register workbooks + live vault views (backend/src/modules/registers) --
+  // Optional so existing test fakes need no change; createControlPlaneClient
+  // always provides them.
+
+  /** Rows of the six registers (no vault values — those are added locally). */
+  getRegisterSnapshot?(deviceToken: string): Promise<RegisterSnapshot>;
+
+  /** Consumes a browser's single-use vault-view nonce; returns what may be served. */
+  redeemVaultPairing?(deviceToken: string, nonce: string): Promise<{ scope: VaultViewScope }>;
 }
 
 export interface HeartbeatReply {
@@ -377,11 +391,17 @@ export function createControlPlaneClient(
       const tenantId = typeof claims.tenant_id === 'string' ? claims.tenant_id : '';
       return { deviceId: json.device.id, tenantId, deviceToken: json.deviceToken };
     },
-    async heartbeat(deviceToken, agentVersion, localEndpoint) {
+    async heartbeat(deviceToken, agentVersion, localEndpoint, vault) {
+      // `vault` is ignored by backends older than 0.2.1 (unknown fields are
+      // not rejected), so a newer Gateway keeps working with them.
       const reply = (await postJson(
         `${controlPlaneUrl}/gateway/heartbeat`,
         { 'x-gateway-device-token': deviceToken },
-        localEndpoint ? { agentVersion, localEndpoint } : { agentVersion },
+        {
+          agentVersion,
+          ...(localEndpoint ? { localEndpoint } : {}),
+          ...(vault ? { vault } : {}),
+        },
       )) as HeartbeatReply | null;
       return reply ?? undefined;
     },
@@ -477,6 +497,18 @@ export function createControlPlaneClient(
         { 'x-gateway-device-token': deviceToken },
         { error },
       )) as { ok: boolean };
+    },
+    async getRegisterSnapshot(deviceToken) {
+      return (await getJson(`${controlPlaneUrl}/gateway/registers/snapshot`, {
+        'x-gateway-device-token': deviceToken,
+      })) as RegisterSnapshot;
+    },
+    async redeemVaultPairing(deviceToken, nonce) {
+      return (await postJson(
+        `${controlPlaneUrl}/gateway/vault/redeem`,
+        { 'x-gateway-device-token': deviceToken },
+        { nonce },
+      )) as { scope: VaultViewScope };
     },
   };
 }
@@ -599,6 +631,8 @@ export function startHeartbeat(
   options: {
     /** Reported on every heartbeat (see GatewayControlPlaneClient.heartbeat). */
     localEndpoint?: string | null;
+    /** Read on every heartbeat: the compliance vault's current state. */
+    getVault?: () => GatewayVaultReport | null;
     /** Called with the dashboard origins from each successful reply. */
     onDashboardOrigins?: (origins: unknown) => void;
     /** Called after each SUCCESSFUL check-in. Used to pull anything that is
@@ -617,7 +651,12 @@ export function startHeartbeat(
 
   const tick = (): void => {
     client
-      .heartbeat(credential.deviceToken, agentVersion, options.localEndpoint ?? null)
+      .heartbeat(
+        credential.deviceToken,
+        agentVersion,
+        options.localEndpoint ?? null,
+        options.getVault?.() ?? null,
+      )
       .then((reply) => {
         state = 'connected';
         lastSuccessAt = new Date().toISOString();

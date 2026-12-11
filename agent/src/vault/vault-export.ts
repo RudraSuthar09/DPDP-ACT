@@ -1,22 +1,27 @@
 /**
- * On-demand exports into <vault>/05_exports/ — never live storage. Reads the
- * vault's own receipts and purpose records and produces:
+ * On-demand exports into <vault>/02_Exports/ — never live storage (the
+ * permanent registers are in 01_Registers). Reads Consent_Register.xlsx and
+ * the customer folders and produces:
  *   - the consent register as .xlsx, .csv or .pdf
  *   - one person's package: summary.pdf + summary.xlsx + copies of their files
  * Run by the Gateway (vault-cli.ts), as the signed-in Windows user, from
  * Gateway Setup. Nothing here contacts DPDP.
+ *
+ * The installed Gateway's installer lets Windows users write only to the old
+ * 05_exports folder; until an updated installer grants 02_Exports, exports
+ * fall back to 05_exports (exportsFolder()).
  */
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { access, constants, copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import PDFDocument from 'pdfkit';
 import * as XLSX from 'xlsx';
+import { LEGACY_EXPORTS_FOLDER } from '@dpdp/shared';
+import { loadConsentStoreReadOnly, type ConsentStore, type SubmissionRow } from './consent-workbook';
 import {
-  listReceipts,
+  customerFolderSegments,
+  EXPORTS_DIR,
   personFolderName,
-  readPurposeRecord,
-  recordFolderSegments,
   safeName,
   vaultPath,
-  type VaultReceipt,
 } from './vault-store';
 
 export type RegisterFormat = 'xlsx' | 'csv' | 'pdf';
@@ -64,35 +69,62 @@ export function stamp(now: Date): string {
   return `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
 }
 
-export async function registerRows(root: string): Promise<RegisterRow[]> {
-  const receipts = await listReceipts(root);
+const DECISION_STATUS: Record<string, string> = {
+  ERASED: 'Erased',
+  HELD: 'Held (required by law)',
+};
+
+export function registerRowsFrom(store: ConsentStore | null): RegisterRow[] {
   const rows: RegisterRow[] = [];
-  for (const r of receipts) {
-    for (const p of r.purposes) {
-      // Current status comes from the purpose record when one exists (it is
-      // updated on withdrawal / erasure); otherwise from the receipt outcome.
-      const rec = p.recordFolder ? await readPurposeRecord(root, p, r.consentRefId) : null;
+  const subs = [...(store?.submissions ?? [])].sort((a, b) => a['Submitted At'].localeCompare(b['Submitted At']));
+  for (const s of subs) {
+    for (const d of store!.decisions.filter((x) => x['Consent ID'] === s['Consent ID'])) {
       rows.push({
-        consentRefId: r.consentRefId,
-        customerName: r.customerName ?? '',
-        submittedAt: r.submittedAt,
-        captureChannel: r.captureChannel,
-        localReference: r.localReference ?? '',
-        contact: r.contact ?? '',
-        form: r.form?.name ?? '',
-        purpose: p.label,
-        purposeKey: p.purposeKey,
-        legalBasis: p.legalBasis,
-        status:
-          rec && rec.status !== 'ACTIVE' ? rec.status : (STATUS_LABEL[p.outcome] ?? p.outcome),
-        retentionUntil: (rec?.retentionUntil ?? p.retentionUntil ?? '') || '',
-        files: rec
-          ? (rec.files ?? []).filter((f) => !(f as { erasedAt?: string }).erasedAt).length
-          : (p.fileCount ?? 0),
+        consentRefId: s['Consent ID'],
+        customerName: s['Data Principal Name'],
+        submittedAt: s['Submitted At'],
+        captureChannel: s['Capture Channel'],
+        localReference: s['Local Reference'],
+        contact: s.Contact,
+        form: s['Form Name'],
+        purpose: d.Purpose,
+        purposeKey: d['Purpose Key'],
+        legalBasis: d['Legal Basis'],
+        status: DECISION_STATUS[d.Status] ?? STATUS_LABEL[d.Outcome] ?? d.Outcome,
+        retentionUntil: d['Retention Until'],
+        files: store!.answers.filter(
+          (a) =>
+            a['Consent ID'] === s['Consent ID'] &&
+            a['Purpose ID'] === d['Purpose ID'] &&
+            a['Document File'] &&
+            a.Status !== 'ERASED',
+        ).length,
       });
     }
   }
   return rows;
+}
+
+export async function registerRows(root: string): Promise<RegisterRow[]> {
+  return registerRowsFrom(await loadConsentStoreReadOnly(root));
+}
+
+/** 02_Exports when this process may write there, else the legacy 05_exports. */
+export async function exportsFolder(root: string): Promise<string> {
+  for (const dir of [EXPORTS_DIR, LEGACY_EXPORTS_FOLDER]) {
+    const target = vaultPath(root, dir);
+    try {
+      await mkdir(target, { recursive: true });
+      await access(target, constants.W_OK);
+      const probe = vaultPath(root, dir, `.write-test-${process.pid}`);
+      await writeFile(probe, '');
+      await rm(probe, { force: true });
+      return dir;
+    } catch {
+      // not writable for this user — try the next folder
+    }
+  }
+  throw new Error('EXPORTS_FOLDER_NOT_WRITABLE');
 }
 
 function toSheet(rows: RegisterRow[]): XLSX.WorkSheet {
@@ -169,8 +201,7 @@ export async function exportRegister(
 ): Promise<string> {
   const rows = await registerRows(root);
   const name = `consent_register_${stamp(now)}.${format}`;
-  const target = vaultPath(root, '05_exports', name);
-  await mkdir(vaultPath(root, '05_exports'), { recursive: true });
+  const target = vaultPath(root, await exportsFolder(root), name);
   if (format === 'csv') {
     await writeFile(target, '﻿' + rowsToCsv(rows), 'utf8');
   } else if (format === 'xlsx') {
@@ -190,18 +221,18 @@ export interface SubjectQuery {
   localReference?: string;
 }
 
-export function matchReceipt(r: VaultReceipt, q: SubjectQuery): boolean {
-  if (q.consentRefId) return r.consentRefId === q.consentRefId.trim().toUpperCase();
-  if (q.subjectKey) return r.subjectKey === q.subjectKey.trim();
-  if (q.contact) return (r.contact ?? '') === q.contact.trim().toLowerCase();
+export function matchSubmission(s: SubmissionRow, q: SubjectQuery): boolean {
+  if (q.consentRefId) return s['Consent ID'] === q.consentRefId.trim().toUpperCase();
+  if (q.subjectKey) return s['Subject Key'] === q.subjectKey.trim();
+  if (q.contact) return s.Contact !== '' && s.Contact === q.contact.trim().toLowerCase();
   if (q.localReference)
-    return (r.localReference ?? '').toLowerCase() === q.localReference.trim().toLowerCase();
+    return s['Local Reference'] !== '' && s['Local Reference'].toLowerCase() === q.localReference.trim().toLowerCase();
   return false;
 }
 
 /**
- * One person's package in 05_exports/<label>_<stamp>/: summary.pdf,
- * summary.xlsx and copies of their files (per purpose). Matches by
+ * One person's package in 02_Exports/<label>_<stamp>/: summary.pdf,
+ * summary.xlsx and copies of their documents (per purpose). Matches by
  * consent_ref_id, subject_key, contact or local reference; a contact or
  * subject key finds every submission of that person.
  */
@@ -210,50 +241,41 @@ export async function exportSubject(
   q: SubjectQuery,
   now = new Date(),
 ): Promise<{ folder: string; receipts: number; files: number }> {
-  const receipts = (await listReceipts(root)).filter((r) => matchReceipt(r, q));
-  if (receipts.length === 0) throw new Error('NO_MATCHING_RECORDS');
-  // `<Customer_Name>__<consentRefId>_<time>`, like the record folders.
-  const first = receipts[0]!;
-  const label = safeName(
-    personFolderName(first.customerName ?? null, first.consentRefId),
-    'person',
-  );
-  const rel = ['05_exports', `${label}_${stamp(now)}`];
+  const store = await loadConsentStoreReadOnly(root);
+  const subs = (store?.submissions ?? []).filter((s) => matchSubmission(s, q));
+  if (!store || subs.length === 0) throw new Error('NO_MATCHING_RECORDS');
+  // `<Customer_Name>__<consentRefId>_<time>`, like the customer folders.
+  const first = subs[0]!;
+  const label = safeName(personFolderName(first['Data Principal Name'] || null, first['Consent ID']), 'person');
+  const rel = [await exportsFolder(root), `${label}_${stamp(now)}`];
   const folder = vaultPath(root, ...rel);
   await mkdir(folder, { recursive: true });
 
-  const allRows = await registerRows(root);
-  const refs = new Set(receipts.map((r) => r.consentRefId));
-  const rows = allRows.filter((r) => refs.has(r.consentRefId));
+  const refs = new Set(subs.map((s) => s['Consent ID']));
+  const rows = registerRowsFrom(store).filter((r) => refs.has(r.consentRefId));
   let fileCount = 0;
   const details: string[] = [];
-  for (const r of receipts) {
-    for (const p of r.purposes) {
-      if (!p.recordFolder) continue;
-      const rec = await readPurposeRecord(root, p, r.consentRefId);
-      const folder = recordFolderSegments(p, r.consentRefId);
-      if (!rec) continue;
-      for (const v of rec.values ?? [])
-        details.push(`${r.consentRefId} · ${rec.purposeLabel} · ${v.label}: ${v.value}`);
-      const filesDir = vaultPath(root, ...rel, 'files', p.purposeKey);
-      for (const f of rec.files ?? []) {
-        // An erased record keeps its file list as a tombstone; there is nothing to copy.
-        if ((f as { erasedAt?: string }).erasedAt) {
-          details.push(
-            `${r.consentRefId} · ${rec.purposeLabel} · file ${f.originalFilename} — erased`,
-          );
-          continue;
-        }
-        await mkdir(filesDir, { recursive: true });
-        await copyFile(
-          vaultPath(root, ...folder!, f.storedFilename),
-          vaultPath(root, ...rel, 'files', p.purposeKey, f.storedFilename),
-        );
-        details.push(
-          `${r.consentRefId} · ${rec.purposeLabel} · file ${f.originalFilename} (sha256 ${f.sha256.slice(0, 16)}…)`,
-        );
-        fileCount += 1;
+  for (const s of subs) {
+    const source = customerFolderSegments(s['Customer Folder'], s['Consent ID']);
+    for (const a of store.answers.filter((x) => x['Consent ID'] === s['Consent ID'])) {
+      if (a['Field Type'] === 'text') {
+        if (a.Status !== 'ERASED') details.push(`${a['Consent ID']} · ${a.Purpose} · ${a['Field Name']}: ${a['Submitted Value']}`);
+        continue;
       }
+      if (a.Status === 'ERASED' || !a['Document File'] || !source) {
+        details.push(`${a['Consent ID']} · ${a.Purpose} · document ${a['Field Name']} — erased`);
+        continue;
+      }
+      const filesDir = vaultPath(root, ...rel, 'files', a['Purpose Key']);
+      await mkdir(filesDir, { recursive: true });
+      await copyFile(
+        vaultPath(root, ...source, a['Document File']),
+        vaultPath(root, ...rel, 'files', a['Purpose Key'], a['Document File']),
+      );
+      details.push(
+        `${a['Consent ID']} · ${a.Purpose} · document ${a['Original File Name'] || a['Document File']} (sha256 ${a['SHA-256'].slice(0, 16)}…)`,
+      );
+      fileCount += 1;
     }
   }
 
@@ -287,5 +309,5 @@ export async function exportSubject(
       for (const d of details) doc.fontSize(9).text(d);
     }),
   );
-  return { folder, receipts: receipts.length, files: fileCount };
+  return { folder, receipts: subs.length, files: fileCount };
 }

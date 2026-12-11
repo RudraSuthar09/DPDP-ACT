@@ -1,0 +1,18 @@
+{
+  "gateway": {
+    "displayName": "DPDP Gateway",
+    "appId": "{A3E1C9F4-2D6B-4A8E-9C3F-7B1D4E6A9C21}",
+    "installDirName": "DPDP Gateway",
+    "serviceName": "DPDPGatewayAgent",
+    "order": 1,
+    "packagePattern": "^DPDPGatewaySetup-(\\d+\\.\\d+\\.\\d+)\\.exe$"
+  },
+  "desktop": {
+    "displayName": "DPDP Platform",
+    "appId": "{5D2C7A41-9E3B-4F6D-8A1C-2B7E9F04D6A3}",
+    "installDirName": "DPDP Platform",
+    "serviceName": null,
+    "order": 2,
+    "packagePattern": "^DPDP-Platform-Update-(\\d+\\.\\d+\\.\\d+)\\.exe$"
+  }
+}

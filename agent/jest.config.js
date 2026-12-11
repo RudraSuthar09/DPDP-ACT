@@ -8,4 +8,5 @@ module.exports = {
     '^@dpdp/shared$': '<rootDir>/../../shared/src/index.ts',
   },
   moduleFileExtensions: ['ts', 'js', 'json'],
+  setupFiles: ['<rootDir>/../test/jest-backup-key.ts'],
 };

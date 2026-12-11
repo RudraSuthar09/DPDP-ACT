@@ -15,8 +15,14 @@
  * it may read. Nothing to configure.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DataSource, GatewayRevokeFolderResponse, StorageRoot } from '@dpdp/shared';
+import type {
+  DataSource,
+  GatewayRevokeFolderResponse,
+  GatewayVaultStatus,
+  StorageRoot,
+} from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../lib/api';
+import { useAuth } from '../../../lib/auth';
 import { useCapabilities } from '../../../lib/capabilities';
 import { useDialog } from '../../../components/Dialog';
 import { GatewayFilePicker } from '../../../components/GatewayFilePicker';
@@ -35,6 +41,10 @@ export default function SourcesAndStoragePage() {
   const [sources, setSources] = useState<DataSource[]>([]);
   const [roots, setRoots] = useState<StorageRoot[]>([]);
   const [gatewayOnline, setGatewayOnline] = useState<boolean | undefined>(undefined);
+  /** The tenant's Gateway as DPDP last heard from it (null = none enrolled). */
+  const [gateway, setGateway] = useState<ActiveGateway | null | undefined>(undefined);
+  const { user } = useAuth();
+  const canSeeVaultLocation = !!user && VAULT_LOCATION_ROLES.has(user.role);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [browseFolder, setBrowseFolder] = useState<DataSource | null>(null);
@@ -60,9 +70,10 @@ export default function SourcesAndStoragePage() {
       setRoots(r.roots);
       // One connection question, answered centrally: is the Gateway sending
       // heartbeats? No address, no probe, nothing technical surfaced.
-      const { device } = await apiFetch<{
-        device: { status: string; endpoint: string | null; lastHeartbeatAt: string | null } | null;
-      }>('/gateway/devices/active').catch(() => ({ device: null }));
+      const { device } = await apiFetch<{ device: ActiveGateway | null }>(
+        '/gateway/devices/active',
+      ).catch(() => ({ device: null }));
+      setGateway(device);
       setGatewayOnline(device ? classifyGatewayConnection(device, null) === 'connected' : false);
       const { removals } = await apiFetch<{ removals: Array<{ label: string }> }>(
         '/gateway/folders/pending-removals',
@@ -173,6 +184,14 @@ export default function SourcesAndStoragePage() {
         </div>
       )}
 
+      {hasGateway && !loading && gateway !== undefined && (
+        <GatewayVaultPanel
+          gateway={gateway}
+          online={gatewayOnline === true}
+          showLocation={canSeeVaultLocation}
+        />
+      )}
+
       <div className="panel">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
           <h2 style={{ marginTop: 0, marginBottom: 8 }}>Connected folders</h2>
@@ -191,7 +210,7 @@ export default function SourcesAndStoragePage() {
           <p className="muted" style={{ fontSize: '0.9rem', margin: 0 }}>
             No folders are connected yet. On the computer that holds your files, open{' '}
             <strong>DPDP Gateway Setup</strong> and choose the folders DPDP may use. They appear
-            here automatically.
+            here automatically. (The compliance vault above is not one of these folders.)
           </p>
         ) : (
           <div className="table-wrap">
@@ -293,6 +312,120 @@ export default function SourcesAndStoragePage() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** Who may see the vault's folder path (it can include a Windows user name). */
+const VAULT_LOCATION_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
+
+interface ActiveGateway {
+  status: string;
+  endpoint: string | null;
+  lastHeartbeatAt: string | null;
+  displayName?: string;
+  agentVersion?: string;
+  /** Absent/null: this Gateway version does not report its vault (before 0.2.1). */
+  vault?: GatewayVaultStatus | null;
+}
+
+const VAULT_PROBLEM_TEXT: Record<string, string> = {
+  NOT_WRITABLE:
+    'The Gateway cannot write to the vault folder (it may have been moved, renamed or its permissions changed). On the Gateway computer, open DPDP Gateway Setup and choose the vault folder again.',
+  BACKUP_KEY_UNAVAILABLE:
+    'The vault backup key could not be loaded, so new submissions wait safely in DPDP until it is fixed. Do not delete files from the Gateway state folder; contact support.',
+};
+
+/**
+ * The Gateway connection and its COMPLIANCE VAULT, shown apart from the
+ * authorized folders below: the vault is where the Gateway keeps the
+ * registers, customer documents, exports and backups; it is chosen in
+ * Gateway Setup and is never one of the folders DPDP is allowed to browse.
+ * Everything here is what the Gateway itself last reported, never inferred.
+ */
+function GatewayVaultPanel({
+  gateway,
+  online,
+  showLocation,
+}: {
+  gateway: ActiveGateway | null;
+  online: boolean;
+  showLocation: boolean;
+}) {
+  const vault = gateway?.vault ?? null;
+  let vaultBadge: { cls: string; text: string };
+  let vaultText: string;
+  if (!gateway) {
+    vaultBadge = { cls: 'neutral', text: 'No Gateway' };
+    vaultText = 'No DPDP Gateway is connected to this workspace yet.';
+  } else if (!vault) {
+    vaultBadge = { cls: 'neutral', text: 'Not reported' };
+    vaultText = `This Gateway${gateway.agentVersion ? ` (version ${gateway.agentVersion})` : ''} does not report its vault to DPDP. Update DPDP Gateway to 0.2.1 or later to see the vault here; the vault itself keeps working.`;
+  } else if (!vault.configured) {
+    vaultBadge = { cls: 'warning', text: 'Not set' };
+    vaultText =
+      'No vault folder has been chosen. On the Gateway computer, open DPDP Gateway Setup, go to Vault & exports and click Use this folder.';
+  } else if (vault.ready === true) {
+    vaultBadge = { cls: 'success', text: 'Ready' };
+    vaultText = 'Registers, customer documents, exports and encrypted backups are kept here.';
+  } else if (vault.ready === null) {
+    vaultBadge = { cls: 'neutral', text: 'Checking' };
+    vaultText = 'The Gateway is still starting and has not checked the vault folder yet.';
+  } else {
+    vaultBadge = { cls: 'warning', text: 'Needs attention' };
+    vaultText = VAULT_PROBLEM_TEXT[vault.problem ?? ''] ?? 'The vault folder is not ready.';
+  }
+  return (
+    <div className="panel" data-testid="gateway-vault-panel">
+      <h2 style={{ marginTop: 0, marginBottom: 8 }}>Gateway &amp; compliance vault</h2>
+      <div className="table-wrap">
+        <table>
+          <tbody>
+            <tr>
+              <td style={{ width: '28%' }}>Gateway</td>
+              <td data-testid="gateway-connection">
+                {gateway ? (
+                  <>
+                    <span className={`badge ${online ? 'success' : 'warning'}`}>
+                      {online ? 'Connected' : 'Not connected'}
+                    </span>{' '}
+                    {gateway.displayName ?? ''}
+                    {gateway.agentVersion ? ` · version ${gateway.agentVersion}` : ''}
+                    {gateway.lastHeartbeatAt && (
+                      <span className="muted" style={{ fontSize: '0.8rem' }}>
+                        {' '}
+                        · last check-in {new Date(gateway.lastHeartbeatAt).toLocaleString()}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="muted">None connected</span>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td>Compliance vault</td>
+              <td data-testid="gateway-vault">
+                <span className={`badge ${vaultBadge.cls}`}>{vaultBadge.text}</span> {vaultText}
+                {vault?.configured && vault.location && (
+                  <div className="mono" style={{ fontSize: '0.8rem', marginTop: 4 }}>
+                    {showLocation ? vault.location : 'Location visible to the owner, DPO and compliance officer'}
+                  </div>
+                )}
+                {vault && !online && (
+                  <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>
+                    As last reported {new Date(vault.reportedAt).toLocaleString()} — the Gateway is not connected now.
+                  </div>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="muted" style={{ fontSize: '0.8rem', marginBottom: 0 }}>
+        The vault is chosen in DPDP Gateway Setup on that computer and is separate from the folders
+        below, which your administrator authorizes DPDP to read or write.
+      </p>
     </div>
   );
 }

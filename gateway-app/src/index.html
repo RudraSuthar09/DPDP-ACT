@@ -243,7 +243,29 @@
            folder only (the Compliance vault). The screen stays in this file. -->
       <button class="secondary" id="btn-status-sources" style="display:none">Manage sources</button>
       <button class="primary" id="btn-status-vault">Compliance vault &amp; exports</button>
+      <button class="secondary" id="btn-status-updates">Software updates</button>
       <button class="danger" id="btn-status-remove">Remove Gateway</button>
+    </div>
+    <div class="notice-box" id="status-update-notice"></div>
+  </section>
+
+  <!-- Software updates (the shared DPDP update manager) -->
+  <section id="screen-updates" class="screen">
+    <h2>Software updates</h2>
+    <p class="lead">Updates keep this computer's pairing, vault folder, records, backups and settings. Windows asks for permission once; nothing needs to be uninstalled or set up again.</p>
+    <div class="status-grid" id="updates-rows">
+      <div class="status-row"><span class="k">DPDP Gateway</span><span class="v" id="updates-gateway">-</span></div>
+      <div class="status-row" id="updates-desktop-row" style="display:none"><span class="k">DPDP Platform app</span><span class="v" id="updates-desktop">-</span></div>
+      <div class="status-row"><span class="k">Connection</span><span class="v" id="updates-connection">-</span></div>
+      <div class="status-row"><span class="k">Last checked</span><span class="v" id="updates-checked">-</span></div>
+    </div>
+    <div class="notice-box" id="updates-notes" style="white-space: pre-line"></div>
+    <div class="notice-box" id="updates-progress" style="white-space: pre-line"></div>
+    <div class="error-box" id="updates-error"></div>
+    <div class="row top">
+      <button class="secondary" id="btn-updates-back">Back</button>
+      <button class="secondary" id="btn-updates-check">Check for updates</button>
+      <button class="primary" id="btn-updates-install" disabled>Update all</button>
     </div>
   </section>
 
@@ -261,7 +283,7 @@
       <button class="secondary" id="btn-vault-pick" type="button">Choose folder...</button>
       <input type="text" id="vault-path" placeholder="C:\DPDP_Vault" />
     </div>
-    <p class="lead">Pick any folder (for example C:\DPDP_Vault or E:\DPDP Storage) and click <strong>Use this folder</strong>. Windows asks for permission once. DPDP then creates five folders inside it: 01_consent_records, 02_notices, 03_purpose_records, 04_requests_and_breaches and 05_exports. Changing the folder later does not move existing files.</p>
+    <p class="lead">Pick any folder (for example C:\DPDP_Vault or E:\DPDP Storage) and click <strong>Use this folder</strong>. Windows asks for permission once. DPDP then creates four folders inside it: 01_Registers (your six compliance registers, and each customer's consent receipt and documents), 02_Exports, 03_Backups and 04_System. Only your Windows account, administrators and the DPDP Gateway service can open the folder; backups inside it are encrypted. Changing the folder later does not move existing files.</p>
     <div class="error-box" id="vault-error"></div>
     <div class="notice-box" id="vault-notice"></div>
     <div class="row">
@@ -270,7 +292,7 @@
     </div>
 
     <h3>Exports</h3>
-    <p class="lead">Download your records as Excel, CSV or PDF. Files are saved in the vault's 05_exports folder.</p>
+    <p class="lead">Download your records as Excel, CSV or PDF. Files are saved in the vault's 02_Exports folder.</p>
     <div class="row">
       <button class="secondary" data-export-format="xlsx">Consent register (Excel)</button>
       <button class="secondary" data-export-format="csv">CSV</button>

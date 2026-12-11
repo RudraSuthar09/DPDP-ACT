@@ -5,9 +5,10 @@ import { usePathname } from 'next/navigation';
 
 // The primary Consent workflow — everything a client normally touches.
 const PRIMARY = [
+  { href: '/consent/register', label: 'Register' },
   { href: '/consent/forms', label: 'Forms' },
   { href: '/consent/subjects', label: 'History' },
-  { href: '/consent/lookup', label: 'Customer lookup' },
+  { href: '/consent/customers', label: 'Customers' },
   { href: '/consent/integration', label: 'Integration' },
 ];
 

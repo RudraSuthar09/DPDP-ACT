@@ -127,6 +127,17 @@ export class IdentityService {
    * still part of the record, and an admin screen that hides removed accounts is
    * one that cannot answer "who had access in March?".
    */
+  /** The current tenant's organisation name — works without a signed-in user
+   *  (e.g. a Gateway device request). RLS scopes it to the current tenant. */
+  async organisationName(): Promise<string> {
+    return this.db.withTenant(async (client) => {
+      const { rows } = await client.query<{ name: string }>(
+        `SELECT name FROM organisations WHERE id = app.current_tenant()`,
+      );
+      return rows[0]?.name ?? '';
+    });
+  }
+
   async listTeam(): Promise<TeamMember[]> {
     return this.db.withTenant(async (client) => {
       const rows = await this.users.listUsers(client);

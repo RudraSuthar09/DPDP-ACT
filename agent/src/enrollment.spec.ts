@@ -201,7 +201,7 @@ describe('Phase 3C — heartbeat lifecycle', () => {
     expect(client.heartbeat).not.toHaveBeenCalled(); // asynchronous: never inside startHeartbeat itself
     await jest.advanceTimersByTimeAsync(0);
     expect(client.heartbeat).toHaveBeenCalledTimes(1);
-    expect(client.heartbeat).toHaveBeenCalledWith(CRED.deviceToken, '1.0.0', null); // no local endpoint configured
+    expect(client.heartbeat).toHaveBeenCalledWith(CRED.deviceToken, '1.0.0', null, null); // no local endpoint, no vault reporter
     await jest.advanceTimersByTimeAsync(29_000);
     expect(client.heartbeat).toHaveBeenCalledTimes(1); // nothing before the interval elapses
     // Recursive setTimeout (Phase 1 overlap-safety fix): the NEXT call is
@@ -234,10 +234,34 @@ describe('Phase 3C — heartbeat lifecycle', () => {
       },
     );
     await jest.advanceTimersByTimeAsync(0);
-    expect(heartbeat).toHaveBeenCalledWith(CRED.deviceToken, '1.0.0', 'http://loopback.test:7071');
+    expect(heartbeat).toHaveBeenCalledWith(CRED.deviceToken, '1.0.0', 'http://loopback.test:7071', null);
     expect(onDashboardOrigins).toHaveBeenCalledWith(['https://app.dpdp.example']);
     await jest.advanceTimersByTimeAsync(10_000);
     expect(heartbeat).toHaveBeenCalledTimes(2);
+    handle();
+  });
+
+  it('(0.2.1) reports the vault status on every heartbeat, read fresh each tick', async () => {
+    const heartbeat = jest.fn().mockResolvedValue(undefined);
+    let ready: boolean | null = null;
+    const handle = startHeartbeat(fakeClient({ heartbeat }), CRED, '1.0.0', 10, () => {}, () => {}, {
+      getVault: () => ({ configured: true, ready, location: 'E:\\Vault', problem: ready === false ? 'NOT_WRITABLE' : null }),
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(heartbeat).toHaveBeenLastCalledWith(CRED.deviceToken, '1.0.0', null, {
+      configured: true,
+      ready: null,
+      location: 'E:\\Vault',
+      problem: null,
+    });
+    ready = false;
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(heartbeat).toHaveBeenLastCalledWith(CRED.deviceToken, '1.0.0', null, {
+      configured: true,
+      ready: false,
+      location: 'E:\\Vault',
+      problem: 'NOT_WRITABLE',
+    });
     handle();
   });
 

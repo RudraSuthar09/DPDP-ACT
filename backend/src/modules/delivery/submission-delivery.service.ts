@@ -11,8 +11,8 @@ import type { DeliveryClaimInput } from './submission-delivery.dto';
 /**
  * The submission delivery queue: the cloud relay that carries one consent-form
  * submission (a VaultSubmissionRecord) to the business's own Gateway, which
- * writes it into the local vault (01_consent_records / 02_notices /
- * 03_purpose_records). A customer fills a hosted link on their OWN device,
+ * writes it into the local vault (Consent_Register.xlsx + the customer
+ * folder in 01_Registers/Consent). A customer fills a hosted link on their OWN device,
  * which can never touch the business's filesystem, and the business's Gateway
  * may be offline at that moment, so the record waits here.
  *
@@ -38,7 +38,7 @@ export class SubmissionDeliveryService {
 
   /**
    * Stages one submission for the business's local vault (the Gateway writes
-   * it into 01_consent_records / 02_notices / 03_purpose_records). Encrypted
+   * it into Consent_Register.xlsx + the customer folder). Encrypted
    * at rest; offered only to a Gateway that reports a vault; nulled on ack.
    * Never throws: the consent is already recorded, and a staging failure is
    * logged rather than failing the submission.
@@ -138,6 +138,10 @@ export class SubmissionDeliveryService {
    * when work is waiting, so its status can say "choose a vault folder".
    */
   async claim(deviceId: string, can: DeliveryClaimInput = { vault: false }): Promise<ClaimResult> {
+    // Retention sweep for this tenant on every Gateway poll (cheap: indexed,
+    // usually zero rows) — failed payloads are not kept indefinitely.
+    const purged = await this.repo.purgeExpiredFailedPayloads();
+    if (purged > 0) this.logger.log(`Purged ${purged} expired failed delivery payload(s).`);
     if (!can.vault) {
       const waiting = await this.repo.listClaimableFor(1, { vault: true });
       return { ready: false, reason: waiting.length > 0 ? 'NOT_CONFIGURED' : 'NOTHING_PENDING' };

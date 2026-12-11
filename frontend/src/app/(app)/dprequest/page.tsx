@@ -13,6 +13,7 @@ import {
 } from '@dpdp/shared';
 import { apiFetch, ApiError, downloadFile } from '../../../lib/api';
 import { slaBadgeClass, slaCountdownLabel, slaUrgency } from '../../../lib/sla';
+import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 interface TeamMember {
   userId: string;
@@ -119,6 +120,7 @@ export default function DPRequestQueuePage() {
   return (
     <div>
       <h1>Data Principal Requests</h1>
+      <RegisterWorkbookNote register="dpr" />
       <p className="muted">
         Rights requests filed through the public portal, tracked on the same request substrate as
         the Grievance Register. Each one waits on identity verification before it can be worked, and

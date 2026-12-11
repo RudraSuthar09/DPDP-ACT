@@ -26,6 +26,8 @@ import { GatewayModule } from './modules/gateway/gateway.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { SubmissionDeliveryModule } from './modules/delivery/submission-delivery.module';
 import { VaultTasksModule } from './modules/vault-tasks/vault-tasks.module';
+import { ProcessorsModule } from './modules/processors/processors.module';
+import { RegistersModule } from './modules/registers/registers.module';
 import { CustomerLookupModule } from './modules/customer-lookup/customer-lookup.module';
 import { GatewayFolderModule } from './modules/gateway-folders/gateway-folder.module';
 import { LicensingModule } from './modules/licensing/licensing.module';
@@ -94,6 +96,8 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
     // submission-delivery.service.ts's header.
     SubmissionDeliveryModule,
     VaultTasksModule,
+    ProcessorsModule,
+    RegistersModule,
     CustomerLookupModule,
     GatewayFolderModule,
   ],

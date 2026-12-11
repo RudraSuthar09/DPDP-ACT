@@ -159,8 +159,8 @@ export class GatewayController {
   @HttpCode(HttpStatus.OK)
   async heartbeat(@Req() req: RequestWithGatewayDevice, @Body() body: unknown) {
     const deviceId = requireDevice(req);
-    const { agentVersion, localEndpoint } = parseHeartbeat(body);
-    return this.gateway.heartbeat(deviceId, agentVersion, localEndpoint);
+    const { agentVersion, localEndpoint, vault } = parseHeartbeat(body);
+    return this.gateway.heartbeat(deviceId, agentVersion, localEndpoint, vault);
   }
 
   @Post('pair/redeem')

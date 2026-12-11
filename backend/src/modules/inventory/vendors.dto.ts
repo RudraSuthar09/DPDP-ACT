@@ -11,7 +11,20 @@ export function parseVendorInput(body: unknown): VendorFields {
     contactEmail: optionalString(obj, 'contactEmail', { max: 320 }),
     dpaReference: optionalString(obj, 'dpaReference', { max: 300 }),
     country: optionalString(obj, 'country', { max: 100 }),
+    processorId: optionalProcessorId(obj),
   };
+}
+
+/** Link to a Third Party Processor Register entry: a uuid, null to unlink, or
+ *  absent to keep the current link. The tenant check is the DB's composite FK. */
+function optionalProcessorId(obj: Record<string, unknown>): string | null | undefined {
+  if (!('processorId' in obj) || obj['processorId'] === undefined) return undefined;
+  const v = obj['processorId'];
+  if (v === null || v === '') return null;
+  if (typeof v !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) {
+    throw new BadRequestException('processorId must be a processor id or null.');
+  }
+  return v.toLowerCase();
 }
 
 export function parseTombstoneInput(body: unknown): { reason: string | null } {

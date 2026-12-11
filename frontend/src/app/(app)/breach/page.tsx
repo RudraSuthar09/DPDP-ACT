@@ -11,6 +11,7 @@ import {
 } from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../lib/api';
 import { useToast } from '../../../components/Toast';
+import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 interface RegisterEntry {
   id: string;
@@ -118,6 +119,7 @@ export default function BreachRegisterPage() {
   return (
     <div>
       <h1>Breach Register</h1>
+      <RegisterWorkbookNote register="breach" />
       <p className="muted">
         Personal data breach incidents (DPDP §8(6)). Every gate&apos;s deadline runs from the moment
         the breach was <strong>discovered</strong> — not from when it was logged — and comes from a

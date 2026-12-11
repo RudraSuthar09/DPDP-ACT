@@ -113,14 +113,25 @@ export function SettingsIcon() {
   );
 }
 
+export function ProcessorsIcon() {
+  return (
+    <svg {...BASE}>
+      <rect x="3.5" y="4" width="7" height="6" rx="1.2" />
+      <rect x="13.5" y="14" width="7" height="6" rx="1.2" />
+      <path d="M7 10v4.5a1.5 1.5 0 001.5 1.5h5M17 14V9.5A1.5 1.5 0 0015.5 8h-5" />
+    </svg>
+  );
+}
+
 /** href → icon, keyed exactly as lib/nav.ts's NavItem.href values. */
 export const NAV_ICONS: Record<string, () => React.JSX.Element> = {
   '/dashboard': DashboardIcon,
   '/inventory': InventoryIcon,
-  '/consent/forms': ConsentIcon,
+  '/consent/register': ConsentIcon,
   '/grievance': GrievanceIcon,
   '/dprequest': DprIcon,
   '/breach': BreachIcon,
+  '/processors': ProcessorsIcon,
   '/team': TeamIcon,
   '/audit': AuditIcon,
   '/settings/notifications': NotificationsIcon,

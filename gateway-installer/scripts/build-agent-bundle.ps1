@@ -36,7 +36,9 @@ param(
   [string]$OutDir = ([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\build\staging'))),
   [switch]$SkipDownloads,
   [switch]$Compile,
-  [string]$IsccPath
+  [string]$IsccPath,
+  # Release builds (client-release workflow): refuse a test update-signing key.
+  [switch]$RequireProductionKey
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,11 +114,28 @@ try {
   pnpm --filter @dpdp/agent build
   if ($LASTEXITCODE -ne 0) { throw 'Building @dpdp/agent failed.' }
   $AgentStage = Join-Path $OutDir 'agent'
-  pnpm --filter @dpdp/agent deploy --prod $AgentStage
+  # HOISTED (flat) node_modules, never pnpm's default junction layout. Inno
+  # Setup installs a junction's CONTENTS as a plain folder, so in the
+  # installed copy a package can no longer see the dependencies pnpm placed
+  # beside it inside .pnpm (0.2.0: pdfkit -> '@noble/hashes/utils' was
+  # MODULE_NOT_FOUND and the service exited with code 1 on every start; pg,
+  # mysql2 and mssql were broken the same way, unnoticed because they load
+  # only when a database source is used). pnpm 9 joins an ABSOLUTE deploy
+  # target onto the repo root when hoisted, so deploy to a relative folder
+  # and move it into place.
+  $deployRel = 'gateway-installer\build\agent-deploy'
+  $deployAbs = Join-Path $RepoRoot $deployRel
+  if (Test-Path $deployAbs) { cmd /c "rmdir /s /q `"$deployAbs`"" | Out-Null }
+  pnpm --filter @dpdp/agent deploy --prod --config.node-linker=hoisted $deployRel
   if ($LASTEXITCODE -ne 0) { throw 'pnpm deploy for @dpdp/agent failed.' }
+  Move-Item -LiteralPath $deployAbs -Destination $AgentStage
 } finally {
   Pop-Location
 }
+# Command shims are never used by the service (and pnpm cannot create them
+# without symlink privilege anyway).
+$binDir = Join-Path $AgentStage 'node_modules\.bin'
+if (Test-Path $binDir) { Remove-Item -Recurse -Force $binDir }
 
 # Known pnpm-on-Windows quirk: without symlink privilege its .bin-shim
 # fallback can create a stray directory chain inside the SOURCE package
@@ -149,12 +168,14 @@ Copy-Item (Join-Path $InstallerDir 'service\DPDPGatewayAgent.xml') (Join-Path $O
 # The service scripts are staged too (setup.iss installs these copies), so
 # MANIFEST.sha256 covers them: they run elevated, and collect-diagnostics.ps1
 # verifies installed files against the manifest.
-foreach ($script in @('install-service.ps1', 'uninstall-service.ps1', 'elevated-helper.ps1', 'collect-diagnostics.ps1')) {
+foreach ($script in @('install-service.ps1', 'uninstall-service.ps1', 'elevated-helper.ps1', 'vault-acl.ps1', 'collect-diagnostics.ps1')) {
   Copy-Item (Join-Path $InstallerDir "service\$script") (Join-Path $OutDir $script) -Force
 }
 
 # --- 3. Gateway Setup app -------------------------------------------------------
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $GatewayAppDir 'scripts\package.ps1')
+# A switch cannot be forwarded as -Name:$value through powershell.exe -File.
+$keyArgs = @(); if ($RequireProductionKey) { $keyArgs += '-RequireProductionKey' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $GatewayAppDir 'scripts\package.ps1') @keyArgs
 if ($LASTEXITCODE -ne 0) { throw 'Packaging gateway-app failed.' }
 Copy-Item (Join-Path $GatewayAppDir 'dist') (Join-Path $OutDir 'gateway-app') -Recurse -Force
 Remove-Matching (Join-Path $OutDir 'gateway-app\app') @('*.test.js')
@@ -236,7 +257,33 @@ if ($leftovers.Count -gt 0) { throw "Release audit failed -- test files, fixture
 # Development-only dependencies of the agent must not ship (pnpm deploy --prod).
 $devDeps = @((Get-Content -Raw (Join-Path $RepoRoot 'agent\package.json') | ConvertFrom-Json).devDependencies.PSObject.Properties.Name)
 $devShipped = @($devDeps | Where-Object { Test-Path -LiteralPath (Join-Path $AgentStage "node_modules\$_") })
-if ($devShipped.Count -gt 0) { throw "Release audit failed -- development dependencies staged: $($devShipped -join ', ')" }
+# With the hoisted layout (0.2.1+) every TRANSITIVE runtime dependency sits at
+# the top of node_modules. A name that is also an agent devDependency is still
+# legitimate when a shipped package needs it at runtime (e.g. tedious -> the
+# '@types/node' package, which the old .pnpm layout shipped too, out of sight
+# of this check). Only a dev dependency NOTHING shipped requires is a leak.
+if ($devShipped.Count -gt 0) {
+  $runtimeNeeds = @{}
+  $pkgFiles = @(Get-ChildItem -LiteralPath (Join-Path $AgentStage 'node_modules') -Recurse -Filter package.json -File |
+      Where-Object { $_.FullName -match '\\node_modules\\(@[^\\]+\\)?[^\\]+\\package\.json$' })
+  foreach ($file in $pkgFiles) {
+    try { $pkg = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json } catch { continue }
+    if ($null -eq $pkg) { continue }
+    $owner = if ($pkg.PSObject.Properties['name']) { [string]$pkg.name } else { $file.Directory.Name }
+    foreach ($field in @('dependencies', 'optionalDependencies')) {
+      if (-not $pkg.PSObject.Properties[$field] -or $null -eq $pkg.$field) { continue }
+      foreach ($prop in @($pkg.$field.PSObject.Properties)) {
+        if (-not $runtimeNeeds.ContainsKey($prop.Name)) { $runtimeNeeds[$prop.Name] = @() }
+        $runtimeNeeds[$prop.Name] += $owner
+      }
+    }
+  }
+  $leaked = @($devShipped | Where-Object { -not $runtimeNeeds.ContainsKey($_) })
+  foreach ($d in @($devShipped | Where-Object { $runtimeNeeds.ContainsKey($_) })) {
+    Write-Host "  note: $d ships because runtime packages require it: $((@($runtimeNeeds[$d] | Select-Object -Unique)) -join ', ')"
+  }
+  if ($leaked.Count -gt 0) { throw "Release audit failed -- development dependencies staged: $($leaked -join ', ')" }
+}
 
 # The code this release is supposed to contain is actually there.
 $required = @(
@@ -250,7 +297,12 @@ $required = @(
   'agent\node_modules\pdfkit\package.json', 'gateway-app\app\src\vault.js', 'gateway-app\app\src\vault-runner.js',
   'agent\node_modules\undici\package.json', 'runtime\node.exe', 'DPDPGatewayAgent.exe', 'DPDPGatewayAgent.xml',
   'gateway-app\app\src\main.js', 'gateway-app\app\src\request-file.js', 'gateway-app\app\src\index.html',
-  'gateway-app\electron\electron.exe'
+  'gateway-app\electron\electron.exe',
+  # The shared update manager (Gateway Setup -> Software updates).
+  'gateway-app\client-updates\dpdp-update.ps1', 'gateway-app\client-updates\dpdp-update-lib.ps1',
+  'gateway-app\client-updates\update-core.js', 'gateway-app\client-updates\update-controller.js',
+  'gateway-app\client-updates\electron-updates.js', 'gateway-app\client-updates\components.json',
+  'gateway-app\client-updates\release-config.json', 'gateway-app\client-updates\release-public-key.json'
 )
 # The release must actually CONTAIN this workflow, not just the files: a build
 # from a stale tree would otherwise produce a wizard that still asks for ids.
@@ -299,6 +351,18 @@ if ($missing.Count -gt 0) { throw "Release audit failed -- expected files missin
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallerDir 'tests\validate-service-xml.ps1') -StagingDir $OutDir -AllowConfigChange
 if ($LASTEXITCODE -ne 0) { throw 'Release audit failed -- DPDPGatewayAgent.xml is not a valid WinSW configuration (see above).' }
 Write-Host 'Release audit passed (no .env, keys, certificates, Gateway state, tests, fixtures, mocks or dev dependencies staged; required files present).'
+
+# --- 4b. The agent must RUN as installed ------------------------------------------
+# The audit above proves which files ship; these prove they work once Inno
+# Setup has copied them (no links survive installation). 0.2.0 passed every
+# check above and still could not start on any machine.
+$agentLinks = @(Get-ChildItem -LiteralPath $AgentStage -Recurse -Force -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })
+if ($agentLinks.Count -gt 0) {
+  throw "Release audit failed -- the agent still contains links, which do not survive installation:`n$(($agentLinks | Select-Object -First 5 -ExpandProperty FullName) -join "`n")"
+}
+& (Join-Path $InstallerDir 'tests\validate-agent-runs.ps1') -StagingDir $OutDir
+if ($LASTEXITCODE -ne 0) { throw 'Release audit failed -- the staged agent does not start (see above).' }
 
 # --- 5. Manifest -------------------------------------------------------------------
 # One entry per file AS INSTALLED (paths relative to {app}), including files

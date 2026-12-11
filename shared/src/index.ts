@@ -20,3 +20,4 @@ export * from './dprequest';
 export * from './dpr-summary';
 export * from './breach';
 export * from './vault';
+export * from './registers';

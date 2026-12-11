@@ -11,6 +11,7 @@ import { ToastProvider } from '../../components/Toast';
 import { DialogProvider } from '../../components/Dialog';
 import { NAV_ICONS } from '../../components/NavIcons';
 import { ActivationGate } from '../../components/ActivationGate';
+import { UpdateNotice } from '../../components/UpdateNotice';
 
 /**
  * Customer installation package phase: a fresh installer-provisioned local
@@ -137,6 +138,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   signed in; this will clear itself once the connection is back.
                 </div>
               )}
+              <UpdateNotice />
               <div className="content">{children}</div>
             </div>
           </div>

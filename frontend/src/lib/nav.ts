@@ -20,10 +20,11 @@ export const OVERVIEW_NAV: NavItem[] = [{ href: '/dashboard', label: 'Dashboard'
 
 export const MODULE_NAV: NavItem[] = [
   { href: '/inventory', label: 'Data Inventory', active: true },
-  { href: '/consent/forms', label: 'Consent Register', active: true },
+  { href: '/consent/register', label: 'Consent Register', active: true },
   { href: '/grievance', label: 'Grievance Register', active: true },
   { href: '/dprequest', label: 'Data Principal Requests', active: true },
   { href: '/breach', label: 'Breach Register', active: true },
+  { href: '/processors', label: 'Third Party Processors', active: true },
 ];
 
 export const PLATFORM_NAV: NavItem[] = [

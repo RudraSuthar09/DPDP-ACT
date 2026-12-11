@@ -55,3 +55,49 @@ describe('Phase 3C — enrolment DTO refuses private keys / credentials (I1 + pr
     });
   });
 });
+
+describe('0.2.1 — heartbeat vault report', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { parseHeartbeat, parseVaultReport } =
+    require('./gateway.dto') as typeof import('./gateway.dto');
+
+  it('is optional: an older agent sends none', () => {
+    expect(parseHeartbeat({ agentVersion: '0.1.0' }).vault).toBeNull();
+  });
+
+  it('accepts a well-formed report and trims the location', () => {
+    expect(
+      parseHeartbeat({
+        agentVersion: '0.2.1',
+        vault: {
+          configured: true,
+          ready: false,
+          location: ' E:\\DPDP Vault ',
+          problem: 'NOT_WRITABLE',
+        },
+      }).vault,
+    ).toEqual({
+      configured: true,
+      ready: false,
+      location: 'E:\\DPDP Vault',
+      problem: 'NOT_WRITABLE',
+    });
+  });
+
+  it('rejects malformed reports in the strict parser', () => {
+    expect(() => parseVaultReport({ configured: 'yes' })).toThrow();
+    expect(() => parseVaultReport({ configured: true, problem: 'SOMETHING_ELSE' })).toThrow();
+    expect(() => parseVaultReport({ configured: true, location: 'a\nb' })).toThrow();
+    expect(() => parseVaultReport({ configured: true, location: 'x'.repeat(401) })).toThrow();
+    expect(() => parseVaultReport([])).toThrow();
+  });
+
+  it('never lets a malformed vault report fail the heartbeat (which would show the Gateway offline)', () => {
+    const r = parseHeartbeat({ agentVersion: '0.2.1', vault: { configured: 'yes' } });
+    expect(r).toMatchObject({ agentVersion: '0.2.1', vault: null });
+  });
+
+  it('still refuses secret-looking fields in a heartbeat', () => {
+    expect(() => parseHeartbeat({ agentVersion: '0.2.1', privateKey: 'x' })).toThrow();
+  });
+});

@@ -1,0 +1,164 @@
+/**
+ * Software updates of the locally installed DPDP software, through the
+ * installed DPDP Platform app's narrow bridge (window.dpdpUpdates —
+ * desktop/src/storage-preload.js → client-updates/electron-updates.js). The
+ * desktop main process answers only this origin's top frame; installing
+ * always goes through a Windows (UAC) permission prompt there. Absent in a
+ * plain browser tab and in desktop apps older than 1.2.0 (which predate the
+ * built-in updater), where the page explains the one-time upgrade instead.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export type ComponentName = 'desktop' | 'gateway';
+
+export interface ComponentUpdate {
+  component: ComponentName;
+  displayName: string;
+  installed: string | null;
+  latest: string | null;
+  notes: string;
+  updateAvailable: boolean;
+  required: boolean;
+}
+
+export interface UpdateBusy {
+  phase: string;
+  component?: ComponentName | null;
+  received?: number;
+  total?: number;
+  message?: string;
+}
+
+export interface UpdateResultItem {
+  component: ComponentName;
+  from?: string | null;
+  to?: string | null;
+  outcome: 'updated' | 'failed' | 'pending';
+  rolledBack?: boolean;
+  reconnected?: boolean | null;
+  rollbackError?: string;
+}
+
+export interface UpdateResult {
+  state: 'done' | 'failed' | 'rolled-back' | 'cancelled';
+  message?: string;
+  results?: UpdateResultItem[];
+  finishedAt?: string;
+}
+
+export interface UpdateState {
+  canInstall: boolean;
+  appVersion: string | null;
+  release: { version: string; notes: string; publishedAt: string } | null;
+  components: ComponentUpdate[];
+  gateway: {
+    running: boolean;
+    version: string | null;
+    enrolled: boolean;
+    connection: string | null;
+  } | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+  busy: UpdateBusy | null;
+  lastResult: UpdateResult | null;
+  updatesAvailable: boolean;
+  updateRequired: boolean;
+}
+
+interface DesktopUpdatesBridge {
+  getState(): Promise<UpdateState>;
+  check(): Promise<UpdateState>;
+  install(components: 'all' | ComponentName[]): Promise<{ ok: boolean; error?: string }>;
+}
+
+declare global {
+  interface Window {
+    dpdpUpdates?: DesktopUpdatesBridge;
+  }
+}
+
+export function desktopUpdatesBridge(): DesktopUpdatesBridge | null {
+  if (typeof window === 'undefined') return null;
+  return window.dpdpUpdates ?? null;
+}
+
+/** Whether this page runs inside the installed DPDP Platform app at all
+ *  (any version: the older apps expose only the storage bridge). */
+export function isInsideDesktopApp(): boolean {
+  return (
+    typeof window !== 'undefined' && !!(window as { electronStorage?: unknown }).electronStorage
+  );
+}
+
+export const PHASE_TEXT: Record<string, string> = {
+  downloading: 'Downloading',
+  permission: 'Waiting for Windows permission…',
+  verifying: 'Checking the update…',
+  'waiting-for-app': 'Closing DPDP Platform to update it. It reopens by itself.',
+  installing: 'Installing',
+  checking: 'Checking that everything works…',
+  'rolling-back': 'Something went wrong — restoring the previous version…',
+};
+
+export function busyText(b: UpdateBusy): string {
+  if (b.phase === 'downloading' && b.total) {
+    const pct = Math.floor((100 * (b.received ?? 0)) / b.total);
+    return `Downloading ${b.component === 'gateway' ? 'DPDP Gateway' : 'DPDP Platform'} — ${pct}%`;
+  }
+  if (b.phase === 'installing' && b.message) return b.message;
+  return PHASE_TEXT[b.phase] ?? b.message ?? 'Working…';
+}
+
+/**
+ * The bridge's state, refreshed every second while an update runs and every
+ * minute otherwise. `available` is false outside the installed app.
+ */
+export function useDesktopUpdates() {
+  const [state, setState] = useState<UpdateState | null>(null);
+  const [available] = useState(() => desktopUpdatesBridge() !== null);
+  const busyRef = useRef(false);
+
+  const refresh = useCallback(async () => {
+    const b = desktopUpdatesBridge();
+    if (!b) return;
+    try {
+      const s = await b.getState();
+      busyRef.current = !!s?.busy;
+      setState(s);
+    } catch {
+      // the main process answers with a refusal object; nothing to show
+    }
+  }, []);
+
+  const check = useCallback(async () => {
+    const b = desktopUpdatesBridge();
+    if (!b) return;
+    const s = await b.check();
+    setState(s);
+  }, []);
+
+  const install = useCallback(
+    async (components: 'all' | ComponentName[]) => {
+      const b = desktopUpdatesBridge();
+      if (!b)
+        return { ok: false, error: 'Open DPDP Platform on your computer to install updates.' };
+      const r = await b.install(components);
+      await refresh();
+      return r;
+    },
+    [refresh],
+  );
+
+  useEffect(() => {
+    if (!available) return;
+    void refresh();
+    let ticks = 0;
+    const id = setInterval(() => {
+      ticks += 1;
+      if (busyRef.current || ticks % 60 === 0) void refresh();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [available, refresh]);
+
+  return { available, state, refresh, check, install };
+}

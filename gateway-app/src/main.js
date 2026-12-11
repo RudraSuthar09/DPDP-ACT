@@ -5,7 +5,10 @@
 //      config.json (non-secret workspace URL);
 //   2. privileged: run elevated-helper.ps1 through one UAC prompt, with a
 //      fixed action and a request file (see elevated-command.js and
-//      request-file.js). There is no other privileged path.
+//      request-file.js).
+// The only other privileged path is the shared software-update manager
+// (../../client-updates): one UAC prompt runs the installed, admin-only
+// dpdp-update.ps1, which re-verifies the signed release itself.
 'use strict';
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
@@ -31,6 +34,9 @@ const { defaultConfigFilePath, resolveInstallLayout } = require('./paths');
 const { interpretStatus, parseServiceState } = require('./status-check');
 const { DEFAULT_VAULT_ROOT, buildExportArgs, validateVaultRoot } = require('./vault');
 const { runVaultCli: runVaultCliIn } = require('./vault-runner');
+// The shared DPDP update manager ({app}\gateway-app\client-updates; the same
+// relative location, ../../client-updates, in a development checkout).
+const { registerUpdates } = require('../../client-updates/electron-updates');
 
 const LAYOUT = resolveInstallLayout();
 const AGENT_HEALTH_URL = 'http://127.0.0.1:7071/health';
@@ -65,7 +71,29 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(createWindow);
+// One instance only (an update restarts this app; a second copy would just
+// focus the first).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.focus();
+  });
+}
+
+app.whenReady().then(() => {
+  // Software updates (Gateway status -> Software updates). Answers only this
+  // app's own window -- its local page -- never another frame.
+  registerUpdates({
+    callerComponent: 'gateway',
+    isTrustedSender: (event) =>
+      !!mainWindow &&
+      event.sender === mainWindow.webContents &&
+      !!event.senderFrame &&
+      event.senderFrame.parent === null,
+  });
+  createWindow();
+});
 app.on('window-all-closed', () => app.quit());
 
 // --- read-only status -------------------------------------------------------
@@ -293,11 +321,26 @@ ipcMain.handle('gateway:vault-export', (_event, request) => {
   return runVaultCli(built.args);
 });
 
-// Opens ONLY the configured vault's 05_exports folder — never a path from the renderer.
+// Opens ONLY the configured vault's exports folder — never a path from the
+// renderer: 02_Exports where this user may write (installers that grant it),
+// else the older 05_exports that vault-cli falls back to.
+function exportsFolderFor(vaultRoot) {
+  for (const name of ['02_Exports', '05_exports']) {
+    const dir = path.join(vaultRoot, name);
+    try {
+      fs.accessSync(dir, fs.constants.W_OK);
+      return dir;
+    } catch {
+      // not writable for this user
+    }
+  }
+  return path.join(vaultRoot, '02_Exports');
+}
+
 ipcMain.handle('gateway:open-exports', async () => {
   const vaultRoot = readVaultRoot();
   if (!vaultRoot) return { ok: false, error: 'No vault folder is set yet.' };
-  const err = await shell.openPath(path.join(vaultRoot, '05_exports'));
+  const err = await shell.openPath(exportsFolderFor(vaultRoot));
   return err ? { ok: false, error: 'Could not open the exports folder.' } : { ok: true };
 });
 

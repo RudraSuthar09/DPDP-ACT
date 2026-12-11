@@ -18,6 +18,7 @@ import { apiFetch, ApiError } from '../../../../lib/api';
 import { useAuth } from '../../../../lib/auth';
 import { slaBadgeClass, slaCountdownLabel, slaUrgency } from '../../../../lib/sla';
 import { PersonalDataSummaryPanel } from '../../../../components/PersonalDataSummaryPanel';
+import { RegisterFieldsPanel } from '../../../../components/RegisterFieldsPanel';
 
 const HANDLER_ROLES = new Set(['owner', 'dpo', 'compliance_officer', 'grievance_officer']);
 
@@ -315,6 +316,7 @@ export default function DPRequestDetailPage() {
           </li>
         ))}
       </ul>
+      <RegisterFieldsPanel register="dpr" recordId={id} />
     </div>
   );
 }

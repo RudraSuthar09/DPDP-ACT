@@ -40,6 +40,8 @@ export interface RopaSystem {
 }
 export interface RopaVendor {
   name: string;
+  /** Linked Third Party Processor Register entry, if any. */
+  processorId: string | null;
   country: string | null;
   transferNotes: string | null;
 }
@@ -107,12 +109,13 @@ export class RopaRepository {
          ) systems ON true
          LEFT JOIN LATERAL (
            SELECT jsonb_agg(jsonb_build_object(
-             'name', vv.name, 'country', vv.country, 'transferNotes', l.transfer_notes
+             'name', vv.name, 'country', vv.country, 'transferNotes', l.transfer_notes,
+             'processorId', vv.processor_id
            ) ORDER BY vv.name) AS data
            FROM inventory_entry_vendors l
            JOIN inventory_vendors vd ON vd.id = l.vendor_id AND vd.status = 'active'
            JOIN LATERAL (
-             SELECT name, country
+             SELECT name, country, processor_id
              FROM inventory_vendor_versions vv2
              WHERE vv2.vendor_id = vd.id ORDER BY vv2.version_number DESC LIMIT 1
            ) vv ON true

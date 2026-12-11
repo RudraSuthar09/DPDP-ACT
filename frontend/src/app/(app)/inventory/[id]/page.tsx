@@ -9,6 +9,7 @@ import { PurposesPanel } from '../../../../components/PurposesPanel';
 import { LinkedSystemsPanel } from '../../../../components/LinkedSystemsPanel';
 import { LinkedVendorsPanel } from '../../../../components/LinkedVendorsPanel';
 import { useDialog } from '../../../../components/Dialog';
+import { RegisterFieldsPanel } from '../../../../components/RegisterFieldsPanel';
 
 interface VersionEntry {
   versionNumber: number;
@@ -347,6 +348,7 @@ export default function InventoryEntryDetailPage() {
           </tbody>
         </table>
       </div>
+      <RegisterFieldsPanel register="inventory" recordId={id} />
     </div>
   );
 }

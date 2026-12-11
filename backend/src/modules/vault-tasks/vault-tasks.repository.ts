@@ -140,4 +140,14 @@ export class VaultTasksRepository {
       return rows;
     });
   }
+
+  /** Every task that has finished (for the Consent Register's deletion columns). */
+  listFinished(): Promise<VaultTaskRow[]> {
+    return this.db.withTenant(async (client) => {
+      const { rows } = await client.query<VaultTaskRow>(
+        `SELECT ${COLS} FROM vault_tasks WHERE status <> 'PENDING' ORDER BY completed_at`,
+      );
+      return rows;
+    });
+  }
 }

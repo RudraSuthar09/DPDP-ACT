@@ -18,6 +18,7 @@ export interface IncidentRow {
   closed_at: Date | null;
   closure_note: string | null;
   created_at: Date;
+  opened_by?: string | null;
 }
 
 export interface GateEventRow {
@@ -66,7 +67,7 @@ export interface BreachEscalationRow {
 const INCIDENT_COLUMNS = `
   id, reference_code, title, what_happened, discovered_at, occurred_at,
   systems_affected, estimated_affected_count, severity, current_gate, status,
-  closed_at, closure_note, created_at
+  closed_at, closure_note, created_at, opened_by
 `;
 
 /**

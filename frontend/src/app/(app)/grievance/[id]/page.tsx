@@ -20,6 +20,7 @@ import { apiFetch, downloadFile, ApiError } from '../../../../lib/api';
 import { useAuth } from '../../../../lib/auth';
 import { slaBadgeClass, slaCountdownLabel, slaUrgency } from '../../../../lib/sla';
 import { useToast } from '../../../../components/Toast';
+import { RegisterFieldsPanel } from '../../../../components/RegisterFieldsPanel';
 
 const HANDLER_ROLES = new Set(['owner', 'dpo', 'compliance_officer', 'grievance_officer']);
 
@@ -264,6 +265,7 @@ export default function GrievanceTicketDetailPage() {
           <EscalateForm ticketId={ticket.id} disabled={atTopOfLadder} onDone={load} />
         )}
       </div>
+      <RegisterFieldsPanel register="grievance" recordId={id} />
     </div>
   );
 }
