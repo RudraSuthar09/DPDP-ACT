@@ -1,5 +1,5 @@
 /**
- * Keeps the six consolidated register workbooks in <vault>\05_exports current.
+ * Keeps the seven consolidated register workbooks in <vault>\01_Registers current.
  *
  * Every refresh interval: fetch the register snapshot from DPDP (device token;
  * rows without personal values) -> regenerate each workbook whose content
@@ -31,7 +31,9 @@ export interface RegisterSyncOptions {
 }
 
 /** Starts the loop; returns a stop function. Never throws out of the loop. */
-export function startRegisterSync(options: RegisterSyncOptions): () => void {
+export function startRegisterSync(
+  options: RegisterSyncOptions,
+): (() => void) & { runNow: () => Promise<void> } {
   const lastWritten = new Map<string, string>();
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
@@ -55,7 +57,13 @@ export function startRegisterSync(options: RegisterSyncOptions): () => void {
       return;
     }
     try {
-      const outcomes = await writeRegisterWorkbooks(root, snapshot, lastWritten);
+      const outcomes = await writeRegisterWorkbooks(
+        root,
+        snapshot,
+        lastWritten,
+        new Date(),
+        options.log,
+      );
       const written = outcomes.filter((o) => o.status === 'written');
       const blocked = outcomes.filter((o) => o.status === 'locked' || o.status === 'failed');
       if (written.length > 0) {
@@ -76,8 +84,16 @@ export function startRegisterSync(options: RegisterSyncOptions): () => void {
     }
   };
 
+  // One sync at a time: a "sync now" while a tick is running waits for it,
+  // then runs once more (so it sees the change that prompted it).
+  let running: Promise<void> = Promise.resolve();
+  const runNow = (): Promise<void> => {
+    running = running.then(() => tick().catch(() => undefined));
+    return running;
+  };
+
   const run = (): void => {
-    tick()
+    runNow()
       .catch((err: unknown) => options.log(`[Registers] Unexpected error: ${describe(err)}`))
       .finally(() => {
         if (stopped) return;
@@ -87,10 +103,13 @@ export function startRegisterSync(options: RegisterSyncOptions): () => void {
   };
   run();
 
-  return () => {
-    stopped = true;
-    if (timer) clearTimeout(timer);
-  };
+  return Object.assign(
+    () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    },
+    { runNow },
+  );
 }
 
 function describe(err: unknown): string {

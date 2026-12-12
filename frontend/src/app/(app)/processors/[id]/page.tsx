@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { manualColumns, PROCESSOR_SECTIONS, type ThirdPartyProcessor } from '@dpdp/shared';
+import { manualColumns, type ThirdPartyProcessor } from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../../lib/api';
 import { useAuth } from '../../../../lib/auth';
 import { useDialog } from '../../../../components/Dialog';
@@ -171,33 +171,26 @@ export default function ProcessorPage() {
         />
       ) : (
         <div data-testid="processor-details">
-          {PROCESSOR_SECTIONS.map((section) => (
-            <div key={section} className="panel">
-              <h3 style={{ marginTop: 0 }}>{section}</h3>
-              <div className="table-wrap">
-                <table>
-                  <tbody>
-                    {section === PROCESSOR_SECTIONS[0] && (
-                      <tr>
-                        <td style={{ width: '32%' }}>Vendor ID</td>
-                        <td className="mono">{p.vendorId}</td>
-                      </tr>
-                    )}
-                    {columns
-                      .filter((c) => c.section === section)
-                      .map((c) => (
-                        <tr key={c.name}>
-                          <td style={{ width: '32%' }}>{c.name}</td>
-                          <td style={{ whiteSpace: 'pre-wrap' }}>
-                            {p.values[c.name] || <span className="muted">—</span>}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
+          <div className="panel">
+            <div className="table-wrap">
+              <table>
+                <tbody>
+                  <tr>
+                    <td style={{ width: '32%' }}>Vendor ID</td>
+                    <td className="mono">{p.vendorId}</td>
+                  </tr>
+                  {columns.map((c) => (
+                    <tr key={c.name}>
+                      <td style={{ width: '32%' }}>{c.name}</td>
+                      <td style={{ whiteSpace: 'pre-wrap' }}>
+                        {p.values[c.name] || <span className="muted">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          </div>
         </div>
       )}
     </div>

@@ -31,7 +31,20 @@ const EDITORS: Record<RegisterKey, readonly string[]> = {
   dpr: ['owner', 'dpo', 'compliance_officer', 'grievance_officer'],
   grievance: ['owner', 'dpo', 'compliance_officer', 'grievance_officer'],
   processors: ['owner', 'dpo', 'compliance_officer'],
+  checklist: ['owner', 'dpo', 'compliance_officer'],
 };
+
+/** Who may READ a register's workbook from the vault (role-gated like the module pages). */
+function canReadRegister(key: RegisterKey | 'all', role: string): boolean {
+  if (['owner', 'dpo', 'compliance_officer'].includes(role)) return true;
+  return role === 'grievance_officer' && (key === 'dpr' || key === 'grievance');
+}
+
+/** Who may CHANGE a register's workbook (add record, edit, import). */
+function canWriteRegister(key: RegisterKey | 'all', role: string): boolean {
+  if (key === 'all') return ['owner', 'dpo', 'compliance_officer'].includes(role);
+  return EDITORS[key].includes(role);
+}
 
 /** Who may open a customer's submitted values from the vault. */
 const VAULT_VIEWERS = ['owner', 'dpo', 'compliance_officer'] as const;
@@ -47,7 +60,35 @@ export class RegistersController {
     private readonly rows: RegisterRowsService,
     private readonly details: RegisterDetailsService,
     private readonly tenantContext: TenantContextService,
+    private readonly pairing: VaultPairingService,
   ) {}
+
+  /**
+   * POST /registers/:register/vault/pairing {deviceId, access}
+   * One single-use nonce for one read (or one change) of a register workbook
+   * held in the local vault. `register` may be "all" (complete template /
+   * complete-workbook import / export of every register).
+   */
+  @Post(':register/vault/pairing')
+  @Roles('owner', 'dpo', 'compliance_officer', 'grievance_officer')
+  @Audited('register.vault_access.authorised')
+  @HttpCode(HttpStatus.CREATED)
+  async vaultPairing(@Param('register') register: string, @Body() body: unknown) {
+    const key: RegisterKey | 'all' = register === 'all' ? 'all' : registerKey(register);
+    const raw = (body ?? {}) as { deviceId?: unknown; access?: unknown };
+    if (typeof raw.deviceId !== 'string' || !/^[0-9a-f-]{36}$/i.test(raw.deviceId)) {
+      throw new BadRequestException('deviceId is required.');
+    }
+    const access = raw.access === 'write' ? 'write' : raw.access === 'read' ? 'read' : null;
+    if (!access) throw new BadRequestException('access must be "read" or "write".');
+    const role = this.tenantContext.getOrThrow().role;
+    const allowed = access === 'write' ? canWriteRegister(key, role) : canReadRegister(key, role);
+    if (!allowed) throw new ForbiddenException('Your role cannot open this register.');
+    return this.pairing.create({
+      deviceId: raw.deviceId,
+      scope: { kind: 'register', register: key, access },
+    });
+  }
 
   @Get(':register/records/:recordId')
   async record(@Param('register') register: string, @Param('recordId') recordId: string) {
@@ -118,7 +159,7 @@ export class RegistersGatewayController {
     private readonly pairing: VaultPairingService,
   ) {}
 
-  /** Rows for the six consolidated workbooks. No personal value from the vault
+  /** Rows for the consolidated workbooks. No personal value from the vault
    *  is in here; the Gateway adds those locally. */
   @Get('registers/snapshot')
   @UseGuards(TenantGuard)

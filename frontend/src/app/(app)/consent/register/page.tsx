@@ -98,7 +98,10 @@ export default function ConsentRegisterPage() {
           <>
             Every consent record collected through your forms. Open a record to see exactly what the
             customer submitted. Workbook:{' '}
-            <span className="mono">{workbookLocation('consent')}</span>
+            <span className="mono">{workbookLocation('consent')}</span>{' '}
+            <Link href="/registers/consent" data-testid="open-register-consent">
+              Open the Excel register
+            </Link>
           </>
         }
       />

@@ -32,6 +32,7 @@ import {
   type StoragePlane,
 } from './storage/storage-plane';
 import {
+  VAULT_PLANE_BODY_LIMITS,
   VAULT_PLANE_PATHS,
   handleVaultPlaneRequest,
   type VaultPlaneOptions,
@@ -175,7 +176,9 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
     //    default cap; every other route, including every other storage- and
     //    data-plane operation, keeps the default MAX_CONTENT_LENGTH.
     const bodyLimit =
-      path === '/storage/write' ? STORAGE_WRITE_MAX_CONTENT_LENGTH : MAX_CONTENT_LENGTH;
+      path === '/storage/write'
+        ? STORAGE_WRITE_MAX_CONTENT_LENGTH
+        : (VAULT_PLANE_BODY_LIMITS[path] ?? MAX_CONTENT_LENGTH);
     const contentLength = Number(req.headers['content-length'] ?? 0);
     if (Number.isFinite(contentLength) && contentLength > bodyLimit) {
       sendError(res, 413, 'RATE_LIMITED');
@@ -281,7 +284,7 @@ export function createAgentServer(config: AgentConfig, options: AgentServerOptio
         sendError(res, 403, 'INVALID_ORIGIN');
         return done(403, 'vault-plane-no-origin');
       }
-      void readJsonBody(req)
+      void readJsonBody(req, bodyLimit)
         .then(async (body) => {
           const reply = await handleVaultPlaneRequest(vaultPlane, { method, path, body });
           sendJson(res, reply.status, reply.json, corsHeaders);

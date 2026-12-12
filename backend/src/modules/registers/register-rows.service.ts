@@ -4,7 +4,6 @@ import {
   DPR_RIGHT_TYPE_LABELS,
   GRIEVANCE_CATEGORY_LABELS,
   REGISTERS,
-  inventoryRegisterId,
   type RegisterFieldValues,
   type RegisterKey,
   type RegisterSnapshot,
@@ -96,6 +95,9 @@ export class RegisterRowsService {
 
   /** All rows of one register, or only the rows of one record. */
   async rows(key: RegisterKey, recordId?: string): Promise<RegisterSnapshotRow[]> {
+    // The compliance checklist has no platform records: its rows are entered
+    // (or imported) into the vault workbook and kept there by the Gateway.
+    if (key === 'checklist') return [];
     const manual = recordId
       ? new Map([[recordId, (await this.details.get(key, recordId)).values]])
       : await this.details.all(key);
@@ -112,6 +114,10 @@ export class RegisterRowsService {
         return this.grievanceRows(manual, recordId);
       case 'processors':
         return this.processorRows(manual, recordId);
+      default: {
+        const unreachable: never = key;
+        throw new NotFoundException(`Unknown register ${String(unreachable)}.`);
+      }
     }
   }
 
@@ -184,7 +190,6 @@ export class RegisterRowsService {
     return entries.slice(0, MAX_RECORDS).map((e) => ({
       id: e.id,
       cells: withManual('inventory', manual.get(e.id) ?? {}, {
-        'Inventory ID': inventoryRegisterId(e.id),
         'Application/System': joinUnique(e.systems.map((s) => s.name)),
         'Dataset Name': e.category,
         'Personal Data Elements': joinUnique([

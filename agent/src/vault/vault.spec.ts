@@ -50,7 +50,7 @@ function walk(dir: string, base = dir): string[] {
 }
 
 describe('vault layout', () => {
-  it('creates 01_Registers (six register folders + Customers), 02_Exports, 03_Backups, 04_System — idempotently', async () => {
+  it('creates 01_Registers (seven register folders + Customers), 02_Exports, 03_Backups, 04_System — idempotently', async () => {
     await ensureVaultLayout(root);
     await ensureVaultLayout(root);
     expect(readdirSync(root).sort()).toEqual([
@@ -60,6 +60,7 @@ describe('vault layout', () => {
       '04_System',
     ]);
     expect(readdirSync(path.join(root, '01_Registers')).sort()).toEqual([
+      'Compliance_Checklist',
       'Consent',
       'Data_Breach',
       'Data_Inventory',

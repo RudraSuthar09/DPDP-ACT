@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   REGISTERS,
   YES_NO,
+  YES_NO_NA,
   YES_NO_UNKNOWN,
   joinMultiValue,
   splitMultiValue,
@@ -28,6 +29,7 @@ const EDIT_ROLES: Record<RegisterKey, readonly string[]> = {
   dpr: ['owner', 'dpo', 'compliance_officer', 'grievance_officer'],
   grievance: ['owner', 'dpo', 'compliance_officer', 'grievance_officer'],
   processors: ['owner', 'dpo', 'compliance_officer'],
+  checklist: ['owner', 'dpo', 'compliance_officer'],
 };
 
 /**
@@ -284,13 +286,20 @@ export function FieldInput({
       </div>
     );
   }
-  if (column.input === 'yesno' || column.input === 'yesnounknown' || column.input === 'select') {
+  if (
+    column.input === 'yesno' ||
+    column.input === 'yesnounknown' ||
+    column.input === 'yesnona' ||
+    column.input === 'select'
+  ) {
     const options: readonly string[] =
       column.input === 'yesno'
         ? YES_NO
         : column.input === 'yesnounknown'
           ? YES_NO_UNKNOWN
-          : (column.options ?? []);
+          : column.input === 'yesnona'
+            ? YES_NO_NA
+            : (column.options ?? []);
     // A stored value that is no longer offered stays selectable as itself.
     const legacy = value && !options.includes(value) ? value : null;
     return (
@@ -310,13 +319,26 @@ export function FieldInput({
       </select>
     );
   }
+  // Free text, optionally with suggestions (typed values are kept as written).
+  const listId = column.suggestions?.length ? `${label}-suggestions` : undefined;
   return (
-    <input
-      aria-label={column.name}
-      data-testid={label}
-      value={value}
-      placeholder={column.hint}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <>
+      <input
+        aria-label={column.name}
+        data-testid={label}
+        value={value}
+        inputMode={column.input === 'number' ? 'numeric' : undefined}
+        placeholder={column.hint ?? (column.multiple ? 'Separate several with commas' : undefined)}
+        list={listId}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {listId && (
+        <datalist id={listId}>
+          {column.suggestions!.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      )}
+    </>
   );
 }

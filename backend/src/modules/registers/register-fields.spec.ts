@@ -8,23 +8,26 @@ import {
 } from '@dpdp/shared';
 
 describe('Third Party Processor Register fields', () => {
-  it('has the 21 reference columns and no Risk Rating anywhere', () => {
+  it('has the 22 artifact columns, Risk Rating restored before Status', () => {
     const names = REGISTERS.processors.columns.map((c) => c.name);
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(22);
     expect(names[0]).toBe('Vendor ID');
-    expect(names.some((n) => /risk/i.test(n))).toBe(false);
+    expect(names.slice(-3)).toEqual(['Risk Rating', 'Status', 'Remarks']);
   });
 
   it('keeps Risk Rating in the Data Inventory register (not removed from unrelated modules)', () => {
     expect(REGISTERS.inventory.columns.map((c) => c.name)).toContain('Risk Rating');
   });
 
-  it('refuses Risk Rating as an input field', () => {
-    const r = validateRegisterFields('processors', {
-      'Processor Name': 'Acme',
-      'Risk Rating': 'High',
-    });
-    expect(r).toMatchObject({ ok: false });
+  it('Risk Rating is recorded as written, never required or calculated', () => {
+    expect(
+      validateRegisterFields('processors', { 'Processor Name': 'Acme', 'Risk Rating': 'High' }),
+    ).toEqual({ ok: true, values: { 'Processor Name': 'Acme', 'Risk Rating': 'High' } });
+    expect(
+      validateRegisterFields('processors', { 'Processor Name': 'Acme', 'Risk Rating': 'Tier 2' })
+        .ok,
+    ).toBe(true);
+    expect(validateRegisterFields('processors', { 'Processor Name': 'Acme' }).ok).toBe(true);
   });
 
   it('only Processor Name is mandatory', () => {
@@ -101,10 +104,10 @@ describe('Third Party Processor Register fields', () => {
     ).toBe(true);
   });
 
-  it('editing an old record drops the retired Risk Rating instead of failing', () => {
+  it('an old record keeps its Risk Rating when edited (no longer dropped)', () => {
     const old = { 'Processor Name': 'A', 'Risk Rating': 'High', Status: 'Active' };
     const current = currentRegisterFields('processors', old);
-    expect(current).toEqual({ 'Processor Name': 'A', Status: 'Active' });
+    expect(current).toEqual(old);
     expect(validateRegisterFields('processors', current, current).ok).toBe(true);
   });
 });

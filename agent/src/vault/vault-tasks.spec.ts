@@ -206,12 +206,12 @@ describe('vault withdrawal & erasure tasks (Consent_Register.xlsx)', () => {
       ],
     };
     await writeRegisterWorkbooks(root, snapshot, new Map());
-    const reg = await readSheet(workbookPath(root), 'Consent Register', 2);
+    const reg = await readSheet(workbookPath(root), 'Consent Register', 4);
     expect(reg[0]).toMatchObject({ 'Consent ID': 'CR-7K3M9QXA', 'Data Principal Name': '' });
     const g = await readSheet(
       path.join(root, '01_Registers', 'Grievances', 'Grievance_Register.xlsx'),
-      'Register',
-      2,
+      'Grievanced register',
+      3,
     );
     expect(g[0]!['Data Principal Name']).toBe('');
   });

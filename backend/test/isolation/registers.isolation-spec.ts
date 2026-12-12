@@ -136,6 +136,7 @@ describe('registers — register details, processors, vault pairings isolation',
       userId: userA,
       deviceId: deviceA,
       scope: 'record',
+      register: null,
       consentRefId: 'CR-ABCDEFGH',
       nonceHash: `h-a-1-${A.id}`,
       expiresAt,
@@ -153,11 +154,90 @@ describe('registers — register details, processors, vault pairings isolation',
       userId: userA,
       deviceId: deviceA,
       scope: 'names',
+      register: null,
       consentRefId: null,
       nonceHash: `h-a-2-${A.id}`,
       expiresAt: new Date(Date.now() - 1000),
     });
     expect(await repoA.consume(`h-a-2-${A.id}`, deviceA)).toBeNull(); // expired
+  });
+
+  it('register workbook nonces: carry their register, single-use, device- and tenant-bound', async () => {
+    const repoA = new VaultPairingRepository(db(A.id));
+    const repoB = new VaultPairingRepository(db(B.id));
+    const expiresAt = new Date(Date.now() + 60_000);
+    await repoA.create({
+      userId: userA,
+      deviceId: deviceA,
+      scope: 'register-write',
+      register: 'breach',
+      consentRefId: null,
+      nonceHash: `h-r-1-${A.id}`,
+      expiresAt,
+    });
+    expect(await repoB.consume(`h-r-1-${A.id}`, deviceA)).toBeNull(); // other tenant
+    expect(await repoA.consume(`h-r-1-${A.id}`, deviceB)).toBeNull(); // other device
+    expect(await repoA.consume(`h-r-1-${A.id}`, deviceA)).toMatchObject({
+      scope: 'register-write',
+      register: 'breach',
+    });
+    expect(await repoA.consume(`h-r-1-${A.id}`, deviceA)).toBeNull(); // single use
+
+    // A register scope must name its register; a consent scope must not.
+    await expect(
+      repoA.create({
+        userId: userA,
+        deviceId: deviceA,
+        scope: 'register-read',
+        register: null,
+        consentRefId: null,
+        nonceHash: `h-r-2-${A.id}`,
+        expiresAt,
+      }),
+    ).rejects.toThrow(/check constraint/i);
+    await expect(
+      repoA.create({
+        userId: userA,
+        deviceId: deviceA,
+        scope: 'names',
+        register: 'consent',
+        consentRefId: null,
+        nonceHash: `h-r-3-${A.id}`,
+        expiresAt,
+      }),
+    ).rejects.toThrow(/check constraint/i);
+    await expect(
+      repoA.create({
+        userId: userA,
+        deviceId: deviceA,
+        scope: 'register-read',
+        register: 'payroll',
+        consentRefId: null,
+        nonceHash: `h-r-4-${A.id}`,
+        expiresAt,
+      }),
+    ).rejects.toThrow(/check constraint/i);
+  });
+
+  it('processors: an imported Vendor ID is unique per tenant only, never shared across tenants', async () => {
+    const repoA = new ProcessorsRepository(db(A.id));
+    const repoB = new ProcessorsRepository(db(B.id));
+    const a = await repoA.create(null, { vendorCode: 'ACME-01' });
+    const b = await repoB.create(null, { vendorCode: 'ACME-01' });
+    expect(a.vendor_code).toBe('ACME-01');
+    expect(b.vendor_code).toBe('ACME-01');
+    await expect(repoA.create(null, { vendorCode: 'acme-01' })).rejects.toThrow(/duplicate key/i);
+    expect((await repoB.list(true)).some((r) => r.id === a.id)).toBe(false);
+    // An imported VND-number is used as the number when it is free ...
+    const n = await repoA.create(null, { vendorNo: 900 });
+    expect(n.vendor_no).toBe(900);
+    expect(n.vendor_code).toBeNull();
+    // ... and a taken one falls back to the next number (never a clash).
+    const again = await repoA.create(null, { vendorNo: 900 });
+    expect(again.vendor_no).toBe(901);
+    await expect(repoA.create(null, { vendorCode: 'bad code!' })).rejects.toThrow(
+      /check constraint/i,
+    );
   });
 
   it("vault pairings: the trigger refuses another tenant's device", async () => {
@@ -166,6 +246,7 @@ describe('registers — register details, processors, vault pairings isolation',
         userId: userA,
         deviceId: deviceB,
         scope: 'names',
+        register: null,
         consentRefId: null,
         nonceHash: `h-x-${A.id}`,
         expiresAt: new Date(Date.now() + 60_000),

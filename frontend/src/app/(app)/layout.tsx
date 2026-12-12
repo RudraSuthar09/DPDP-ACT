@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/auth';
 import { apiFetch, ApiError } from '../../lib/api';
-import { MODULE_NAV, OVERVIEW_NAV, PLATFORM_NAV, type NavItem } from '../../lib/nav';
+import { MODULE_NAV, REGISTER_NAV, OVERVIEW_NAV, PLATFORM_NAV, type NavItem } from '../../lib/nav';
 import { TakeTheTourButton, TourProvider } from '../../components/ProductTour';
 import { ToastProvider } from '../../components/Toast';
 import { DialogProvider } from '../../components/Dialog';
@@ -107,6 +107,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
               <div className="nav-section">Modules</div>
               {MODULE_NAV.map((item) => (
+                <NavLink key={item.href} item={item} pathname={pathname} />
+              ))}
+
+              <div className="nav-section">Registers (Excel)</div>
+              {REGISTER_NAV.map((item) => (
                 <NavLink key={item.href} item={item} pathname={pathname} />
               ))}
 

@@ -1,17 +1,11 @@
 'use client';
 
-import {
-  currentRegisterFields,
-  manualColumns,
-  PROCESSOR_SECTIONS,
-  validateRegisterFields,
-} from '@dpdp/shared';
+import { currentRegisterFields, manualColumns, validateRegisterFields } from '@dpdp/shared';
 import { useState } from 'react';
 import { FieldInput } from './RegisterFieldsPanel';
 
 /**
- * The processor form (Vendor ID is generated), grouped into the register's
- * five sections. Nothing is pre-filled except what the record already holds:
+ * The processor form (Vendor ID is generated), in the register's column order. Nothing is pre-filled except what the record already holds:
  * a contract term or assessment nobody has checked stays empty or "Unknown".
  */
 export function ProcessorForm({
@@ -27,8 +21,8 @@ export function ProcessorForm({
   onSubmit: (values: Record<string, string>) => void;
   onCancel: () => void;
 }) {
-  // Only the register's current fields: a retired one (the old Risk Rating)
-  // stays in the record's history and is not sent back.
+  // Only the register's current fields: a retired one stays in the record's
+  // history and is not sent back.
   const [original] = useState(() => currentRegisterFields('processors', initial));
   const [form, setForm] = useState<Record<string, string>>(original);
   const [problem, setProblem] = useState<string | null>(null);
@@ -50,41 +44,34 @@ export function ProcessorForm({
       }}
     >
       {problem && <div className="error">{problem}</div>}
-      {PROCESSOR_SECTIONS.map((section) => (
-        <fieldset key={section} style={{ border: 'none', padding: 0, margin: '0 0 12px' }}>
-          <h3 style={{ margin: '8px 0 6px' }}>{section}</h3>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+          gap: '4px 16px',
+        }}
+      >
+        {columns.map((c) => (
           <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: '4px 16px',
-            }}
+            key={c.name}
+            style={
+              c.input === 'textarea' || c.input === 'multiselect'
+                ? { gridColumn: '1 / -1' }
+                : undefined
+            }
           >
-            {columns
-              .filter((c) => c.section === section)
-              .map((c) => (
-                <div
-                  key={c.name}
-                  style={
-                    c.input === 'textarea' || c.input === 'multiselect'
-                      ? { gridColumn: '1 / -1' }
-                      : undefined
-                  }
-                >
-                  <label>
-                    {c.name}
-                    {c.required && ' *'}
-                  </label>
-                  <FieldInput
-                    column={c}
-                    value={form[c.name] ?? ''}
-                    onChange={(v) => setForm((f) => ({ ...f, [c.name]: v }))}
-                  />
-                </div>
-              ))}
+            <label>
+              {c.name}
+              {c.required && ' *'}
+            </label>
+            <FieldInput
+              column={c}
+              value={form[c.name] ?? ''}
+              onChange={(v) => setForm((f) => ({ ...f, [c.name]: v }))}
+            />
           </div>
-        </fieldset>
-      ))}
+        ))}
+      </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
         <button type="button" disabled={busy} onClick={onCancel}>
           Cancel

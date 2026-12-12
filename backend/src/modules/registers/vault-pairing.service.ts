@@ -6,7 +6,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
-import { GATEWAY_PAIRING_NONCE_TTL_SECONDS, type VaultViewScope } from '@dpdp/shared';
+import {
+  GATEWAY_PAIRING_NONCE_TTL_SECONDS,
+  REGISTERS,
+  isRegisterKey,
+  type VaultViewScope,
+} from '@dpdp/shared';
 import { AuditContextService } from '../audit/audit-context.service';
 import { TenantContextService } from '../../tenancy/tenant-context.service';
 import { GatewayService } from '../gateway/gateway.service';
@@ -47,7 +52,8 @@ export class VaultPairingService {
     if (!device || device.status !== 'active') {
       throw new ForbiddenException('No active Gateway with this id in your workspace.');
     }
-    const consentRefId = input.scope.kind === 'record' ? input.scope.consentRefId : null;
+    const scope = input.scope;
+    const consentRefId = scope.kind === 'record' ? scope.consentRefId : null;
     if (consentRefId && !(await this.consentRegister.exists(consentRefId))) {
       throw new NotFoundException('Consent record not found.');
     }
@@ -56,19 +62,33 @@ export class VaultPairingService {
     const row = await this.repo.create({
       userId: ctx.userId,
       deviceId: device.id,
-      scope: input.scope.kind,
+      scope: scope.kind === 'register' ? `register-${scope.access}` : scope.kind,
+      register: scope.kind === 'register' ? scope.register : null,
       consentRefId,
       nonceHash: sha256(nonce),
       expiresAt,
     });
-    this.audit.annotate({
-      targetType: consentRefId ? 'consent_record' : 'consent_register',
-      targetId: consentRefId ?? row.id,
-      reason: consentRefId
-        ? `Viewing the submitted details of ${consentRefId} from the local vault (Gateway ${device.id}).`
-        : `Viewing customer names in the Consent Register from the local vault (Gateway ${device.id}).`,
-      afterState: { scope: input.scope.kind, consentRefId, deviceId: device.id },
-    });
+    if (scope.kind === 'register') {
+      const title = scope.register === 'all' ? 'all registers' : REGISTERS[scope.register].title;
+      this.audit.annotate({
+        targetType: 'register_workbook',
+        targetId: scope.register,
+        reason:
+          scope.access === 'write'
+            ? `Changing ${title} in the local vault (Gateway ${device.id}).`
+            : `Viewing ${title} from the local vault (Gateway ${device.id}).`,
+        afterState: { register: scope.register, access: scope.access, deviceId: device.id },
+      });
+    } else {
+      this.audit.annotate({
+        targetType: consentRefId ? 'consent_record' : 'consent_register',
+        targetId: consentRefId ?? row.id,
+        reason: consentRefId
+          ? `Viewing the submitted details of ${consentRefId} from the local vault (Gateway ${device.id}).`
+          : `Viewing customer names in the Consent Register from the local vault (Gateway ${device.id}).`,
+        afterState: { scope: scope.kind, consentRefId, deviceId: device.id },
+      });
+    }
     return { nonce, expiresAt: expiresAt.toISOString(), deviceId: device.id };
   }
 
@@ -79,9 +99,16 @@ export class VaultPairingService {
     }
     const row = await this.repo.consume(sha256(nonce), deviceId);
     if (!row) throw new UnauthorizedException('INVALID_NONCE');
-    return row.scope === 'record'
-      ? { kind: 'record', consentRefId: row.consent_ref_id! }
-      : { kind: 'names' };
+    if (row.scope === 'record') return { kind: 'record', consentRefId: row.consent_ref_id! };
+    if (row.scope === 'names') return { kind: 'names' };
+    const register = row.register;
+    if (register !== 'all' && !isRegisterKey(register))
+      throw new UnauthorizedException('INVALID_NONCE');
+    return {
+      kind: 'register',
+      register,
+      access: row.scope === 'register-write' ? 'write' : 'read',
+    };
   }
 }
 

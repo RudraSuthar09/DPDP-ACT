@@ -15,7 +15,7 @@
           S2 the field failure: an older vault on another drive whose
              01_consent_records\consent_events.jsonl is owned by the service
              with no Administrators entry. The PREVIOUS vault-acl.ps1 (from
-             git HEAD) is first shown to fail on an identical copy with
+             294cc35, -PreviousAclRef) is first shown to fail on an identical copy with
              "Access is denied"; then the fixed helper must succeed, keep the
              file's content, and not delete the old layout
           S3 switching back to the S1 vault (existing data untouched)
@@ -35,7 +35,9 @@ param(
   [ValidateSet('driver', 'elevated')][string]$Mode = 'driver',
   [string]$WorkDir,
   [string]$StagingDir = (Join-Path $PSScriptRoot '..\build\staging'),
-  [string]$SecondDrive = 'E:'
+  [string]$SecondDrive = 'E:',
+  # The last commit whose vault-acl.ps1 still had the "Access is denied" bug.
+  [string]$PreviousAclRef = '294cc35'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
@@ -87,7 +89,7 @@ if ($Mode -eq 'driver') {
     $manifest.requests[$k] = $file
   }
   # The PREVIOUS vault-acl.ps1, to prove the field failure is reproduced.
-  $old = & git -C (Join-Path $PSScriptRoot '..\..') show 'HEAD:gateway-installer/service/vault-acl.ps1'
+  $old = & git -C (Join-Path $PSScriptRoot '..\..') show "${PreviousAclRef}:gateway-installer/service/vault-acl.ps1"
   [System.IO.File]::WriteAllText((Join-Path $WorkDir 'old-vault-acl.ps1'), ($old -join "`r`n"), $Utf8)
   [System.IO.File]::WriteAllText((Join-Path $WorkDir 'manifest.json'), (ConvertTo-Json $manifest -Depth 5), $Utf8)
 

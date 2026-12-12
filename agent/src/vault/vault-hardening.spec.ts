@@ -27,7 +27,9 @@ import {
   loadOrCreateBackupKey,
   setBackupKey,
 } from './backup-crypto';
+import * as XLSX from 'xlsx';
 import { loadConsentStoreReadOnly, workbookPath } from './consent-workbook';
+
 import { exportRegister, exportSubject } from './vault-export';
 import { migrateLegacyVault, rollbackMigration } from './vault-migrate';
 import { writeVaultSubmission } from './vault-submission';
@@ -41,6 +43,12 @@ import {
   readSheet,
   writeLegacyVaultSubmission,
 } from './vault-test-support';
+
+/** Every cell of every sheet as text (the .xlsx itself is compressed). */
+function workbookText(bytes: Buffer): string {
+  const wb = XLSX.read(bytes, { type: 'buffer' });
+  return wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n]!)).join('\n');
+}
 
 const SUBJECT = 'a'.repeat(64);
 const T1 = '77777777-7777-4777-8777-777777777777';
@@ -218,7 +226,7 @@ describe('restoring a backup never brings erased data back', () => {
     rmSync(backupDir(), { recursive: true });
     mkdirSync(backupDir(), { recursive: true });
     copyFileSync(old, path.join(backupDir(), 'Consent_Register_20991231-235959999.xlsx.enc'));
-    expect(decryptBackup(readFileSync(old)).includes(Buffer.from('Asha'))).toBe(true);
+    expect(workbookText(decryptBackup(readFileSync(old))).includes('Asha')).toBe(true);
     // Corrupt the main workbook.
     writeFileSync(workbookPath(root), 'not a workbook');
 
@@ -230,7 +238,7 @@ describe('restoring a backup never brings erased data back', () => {
       root,
       hotelRecord('CR-7K3M9QXC', { subjectKey: 'c'.repeat(64), name: 'Kiran Rao' }),
     );
-    expect(readFileSync(workbookPath(root)).includes(Buffer.from('Asha'))).toBe(false);
+    expect(workbookText(readFileSync(workbookPath(root))).includes('Asha')).toBe(false);
     const sub = (await readSheet(workbookPath(root), 'Submissions')).find(
       (s) => s['Consent ID'] === 'CR-7K3M9QXA',
     );
@@ -241,7 +249,7 @@ describe('restoring a backup never brings erased data back', () => {
     });
     for (const n of readdirSync(backupDir())) {
       expect(
-        decryptBackup(readFileSync(path.join(backupDir(), n))).includes(Buffer.from('Asha')),
+        workbookText(decryptBackup(readFileSync(path.join(backupDir(), n)))).includes('Asha'),
       ).toBe(false);
     }
   });
@@ -280,7 +288,7 @@ describe('restoring a backup never brings erased data back', () => {
     expect(allText(path.join(root, '03_purpose_records'))).not.toContain('WhatsApp');
     // The next start's migration copy cannot re-add the person either.
     await migrateLegacyVault(root);
-    expect(readFileSync(workbookPath(root)).includes(Buffer.from('Asha'))).toBe(false);
+    expect(workbookText(readFileSync(workbookPath(root))).includes('Asha')).toBe(false);
   });
 });
 
@@ -293,7 +301,7 @@ describe('acknowledged submissions survive a lost workbook', () => {
       );
       const newest = backups().at(-1)!;
       const store = decryptBackup(readFileSync(path.join(backupDir(), newest)));
-      expect(store.includes(Buffer.from(ref))).toBe(true);
+      expect(workbookText(store).includes(ref)).toBe(true);
     }
   });
 
@@ -304,8 +312,8 @@ describe('acknowledged submissions survive a lost workbook', () => {
     expect(again.alreadyWritten).toBe(true);
     expect(backups()).toHaveLength(1);
     expect(
-      decryptBackup(readFileSync(path.join(backupDir(), backups()[0]!))).includes(
-        Buffer.from('CR-7K3M9QXA'),
+      workbookText(decryptBackup(readFileSync(path.join(backupDir(), backups()[0]!)))).includes(
+        'CR-7K3M9QXA',
       ),
     ).toBe(true);
   });

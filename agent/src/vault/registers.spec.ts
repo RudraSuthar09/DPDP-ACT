@@ -112,14 +112,25 @@ function snapshot(extraConsentRows = 0, breachBU = 'Front office'): RegisterSnap
   };
 }
 
-function readSheet(file: string, sheet = 'Register'): string[][] {
+function readSheet(file: string, sheet: string): string[][] {
   const wb = XLSX.read(readFileSync(file));
-  return XLSX.utils.sheet_to_json<string[]>(wb.Sheets[sheet]!, { header: 1, defval: '' });
+  return XLSX.utils.sheet_to_json<string[]>(wb.Sheets[sheet]!, {
+    header: 1,
+    defval: '',
+    blankrows: true,
+  });
 }
 
 const reg = (key: keyof typeof REGISTERS) =>
   path.join(root, '01_Registers', REGISTERS[key].folder, REGISTERS[key].fileName);
-const consentSheet = () => readSheet(reg('consent'), 'Consent Register');
+/** A register's main sheet: [header row, ...data rows] (title rows dropped). */
+const sheetOf = (key: keyof typeof REGISTERS): string[][] => {
+  const all = readSheet(reg(key), REGISTERS[key].sheetName);
+  return all
+    .slice(REGISTERS[key].headerRow - 1)
+    .filter((r, i) => i === 0 || r.some((c) => c !== ''));
+};
+const consentSheet = () => sheetOf('consent');
 
 let root: string;
 beforeEach(async () => {
@@ -153,12 +164,14 @@ describe('register workbooks', () => {
       readFileSync(path.join(root, '02_Exports', 'consent_register_20261201-100000.xlsx'), 'utf8'),
     ).toBe('keep me');
 
+    const titled = readSheet(reg('consent'), 'Consent Register');
+    expect(titled[0]![0]).toBe('Consent Register');
+    expect(titled[1]![0]).toBe('Sea View Hotel');
     const consent = consentSheet();
-    expect(consent[0]![0]).toBe('Consent Register — Sea View Hotel');
-    expect(consent[2]).toEqual(REGISTERS.consent.columns.map((c) => c.name));
-    expect(consent[2]).toHaveLength(26);
-    const nameCol = consent[2]!.indexOf('Data Principal Name');
-    expect(consent.slice(3).map((r) => [r[0], r[nameCol]])).toEqual([
+    expect(consent[0]).toEqual(REGISTERS.consent.columns.map((c) => c.name));
+    expect(consent[0]).toHaveLength(26);
+    const nameCol = consent[0]!.indexOf('Data Principal Name');
+    expect(consent.slice(1).map((r) => [r[0], r[nameCol]])).toEqual([
       ['CR-AAAAAAAA', 'Asha Verma'],
       ['CR-BBBBBBBB', 'Ravi Kumar'],
     ]);
@@ -169,17 +182,31 @@ describe('register workbooks', () => {
       'Asha Verma street 1',
     );
 
-    const dpr = readSheet(reg('dpr'));
-    expect(dpr[2]).toHaveLength(30);
-    expect(dpr[3]![dpr[2]!.indexOf('Data Principal Name')]).toBe('Ravi Kumar'); // matched by subject key
-    expect(dpr[3]![dpr[2]!.indexOf('Employee/Customer/Vendor ID')]).toBe('FOLIO-BBB');
+    const dpr = sheetOf('dpr');
+    expect(dpr[0]).toHaveLength(30);
+    expect(dpr[1]![dpr[0]!.indexOf('Data Principal Name')]).toBe('Ravi Kumar'); // matched by subject key
+    expect(dpr[1]![dpr[0]!.indexOf('Employee/Customer/Vendor ID')]).toBe('FOLIO-BBB');
 
-    expect(readSheet(reg('breach'))[2]).toHaveLength(27);
-    expect(readSheet(reg('grievance'))[2]).toHaveLength(24);
-    // 21 processor columns: the reference workbook's 22 without Risk Rating.
-    expect(readSheet(reg('processors'))[2]).toHaveLength(21);
-    expect(readSheet(reg('processors'))[2]).not.toContain('Risk Rating');
-    expect(readSheet(reg('inventory'))[2]).toHaveLength(27);
+    // Every main sheet: the reference sheet name, header row and exact columns.
+    const counts = {
+      consent: 26,
+      inventory: 28,
+      breach: 27,
+      dpr: 30,
+      grievance: 24,
+      processors: 22,
+      checklist: 11,
+    };
+    for (const [key, n] of Object.entries(counts) as Array<[keyof typeof REGISTERS, number]>) {
+      expect(sheetOf(key)[0]).toEqual(REGISTERS[key].columns.map((c) => c.name));
+      expect(sheetOf(key)[0]).toHaveLength(n);
+    }
+    // The checklist starts with its 15 predefined controls, no status filled in.
+    const checklist = sheetOf('checklist');
+    expect(checklist.slice(1).map((r) => r[0])).toEqual(
+      Array.from({ length: 15 }, (_, i) => `C-${String(i + 1).padStart(3, '0')}`),
+    );
+    expect(checklist.slice(1).every((r) => r[checklist[0]!.indexOf('Status')] === '')).toBe(true);
   });
 
   it('an edited processor updates its own row (keyed by Vendor ID) — never a second row', async () => {
@@ -197,10 +224,10 @@ describe('register workbooks', () => {
       },
     ];
     await writeRegisterWorkbooks(root, edited, new Map());
-    const sheet = readSheet(reg('processors'));
-    const header = sheet[2]!;
+    const sheet = sheetOf('processors');
+    const header = sheet[0]!;
     const rows = sheet
-      .slice(3)
+      .slice(1)
       .map((r) => [
         r[header.indexOf('Vendor ID')],
         r[header.indexOf('Processor Name')],
@@ -224,9 +251,9 @@ describe('register workbooks', () => {
   it('a contact shared by two different people is ambiguous: no name, no reference (never the wrong person)', async () => {
     await writeVaultSubmission(root, submission('CR-DDDDDDDD', 'Meera Kumar', 'b'.repeat(64))); // same subject key as Ravi
     await writeRegisterWorkbooks(root, snapshot(), new Map());
-    const dpr = readSheet(reg('dpr'));
-    expect(dpr[3]![dpr[2]!.indexOf('Data Principal Name')]).toBe('');
-    expect(dpr[3]![dpr[2]!.indexOf('Employee/Customer/Vendor ID')]).toBe('');
+    const dpr = sheetOf('dpr');
+    expect(dpr[1]![dpr[0]!.indexOf('Data Principal Name')]).toBe('');
+    expect(dpr[1]![dpr[0]!.indexOf('Employee/Customer/Vendor ID')]).toBe('');
   });
 
   it('the same person submitting twice is not ambiguous', async () => {
@@ -235,8 +262,8 @@ describe('register workbooks', () => {
       localReference: 'FOLIO-BBB',
     });
     await writeRegisterWorkbooks(root, snapshot(), new Map());
-    const dpr = readSheet(reg('dpr'));
-    expect(dpr[3]![dpr[2]!.indexOf('Data Principal Name')]).toBe('Ravi Kumar');
+    const dpr = sheetOf('dpr');
+    expect(dpr[1]![dpr[0]!.indexOf('Data Principal Name')]).toBe('Ravi Kumar');
   });
 
   it('an edit updates the row in place; a retry writes nothing and never duplicates', async () => {
@@ -248,14 +275,14 @@ describe('register workbooks', () => {
     const edited = await writeRegisterWorkbooks(root, snapshot(0, 'Housekeeping'), last);
     expect(edited.find((o) => o.key === 'breach')?.status).toBe('written');
     expect(edited.find((o) => o.key === 'consent')?.status).toBe('unchanged');
-    const breach = readSheet(reg('breach'));
-    expect(breach.slice(3)).toHaveLength(1);
-    expect(breach[3]![breach[2]!.indexOf('Business Unit')]).toBe('Housekeeping');
+    const breach = sheetOf('breach');
+    expect(breach.slice(1)).toHaveLength(1);
+    expect(breach[1]![breach[0]!.indexOf('Business Unit')]).toBe('Housekeeping');
 
     await writeRegisterWorkbooks(root, snapshot(2), last);
     expect(
       consentSheet()
-        .slice(3)
+        .slice(1)
         .map((r) => r[0]),
     ).toEqual(['CR-AAAAAAAA', 'CR-BBBBBBBB', 'CR-CCCCCCC0', 'CR-CCCCCCC1']);
   });

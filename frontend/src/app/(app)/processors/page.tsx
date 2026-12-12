@@ -24,8 +24,8 @@ function statusBadge(status: string): string {
 
 /**
  * Third Party Processor Register: external service providers that process
- * personal data on the organisation's behalf, recorded by hand (21 reference
- * columns, no risk rating). The table shows a summary; everything else is on
+ * personal data on the organisation's behalf, recorded by hand or imported
+ * from Excel (22 artifact columns). The table shows a summary; everything else is on
  * the record's page.
  */
 export default function ProcessorsPage() {
@@ -84,7 +84,10 @@ export default function ProcessorsPage() {
         subtitle={
           <>
             External service providers that process personal data on your behalf. Workbook:{' '}
-            <span className="mono">{workbookLocation('processors')}</span>
+            <span className="mono">{workbookLocation('processors')}</span>{' '}
+            <Link href="/registers/processors" data-testid="open-register-processors">
+              Open the Excel register
+            </Link>
           </>
         }
         actions={

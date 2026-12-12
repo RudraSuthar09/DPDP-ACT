@@ -405,7 +405,7 @@ async function main(): Promise<void> {
             : null,
   });
   let stopDeliveryPoller: (() => Promise<void>) | undefined;
-  let stopRegisterSync: (() => void) | undefined;
+  let stopRegisterSync: ((() => void) & { runNow: () => Promise<void> }) | undefined;
   // Folders removed in DPDP. Both registries below consult this on every
   // lookup, so a removal takes effect in this running process rather than at
   // the next restart. It only ever grows, and only with ids DPDP itself
@@ -668,6 +668,8 @@ async function main(): Promise<void> {
       ? {
           vaultRoot,
           redeem: (nonce) => client.redeemVaultPairing!(credential.deviceToken, nonce),
+          syncRegistersNow: () => stopRegisterSync?.runNow() ?? Promise.resolve(),
+          log,
         }
       : undefined;
 

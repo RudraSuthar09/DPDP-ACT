@@ -43,6 +43,18 @@ export class ProcessorsController {
     return { processor: await this.processors.create(fieldsOf(body)) };
   }
 
+  /** POST /processors/import {rows:[{row, values}], mode:'skip'|'update'} — rows the
+   *  Gateway parsed from an Excel file; validated again here. */
+  @Post('import')
+  @Roles(...PROCESSOR_EDITORS)
+  @Audited('processor.imported')
+  @HttpCode(HttpStatus.OK)
+  async import(@Body() body: unknown) {
+    const raw = (body ?? {}) as { rows?: unknown; mode?: unknown };
+    const mode = raw.mode === 'update' ? 'update' : 'skip';
+    return { result: await this.processors.importRows(raw.rows, mode) };
+  }
+
   @Put(':id')
   @Roles(...PROCESSOR_EDITORS)
   @Audited('processor.updated')

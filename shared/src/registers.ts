@@ -1,26 +1,33 @@
 /**
- * The six compliance registers, with the column layout of the reference
- * workbook "DPDP Artifacts (2).xlsx" (same names, same order).
+ * The seven compliance registers, exactly as the reference workbook
+ * "DPDP Artifacts (4).xlsx" defines them: the same sheet names, header
+ * positions, column names and column order (26 + 28 + 27 + 30 + 24 + 22 + 11
+ * = 168 columns). This file is the ONE definition every part uses: the
+ * platform's forms, tables and record views, validation, Excel templates,
+ * import, export, and the Gateway's register workbooks.
  *
- * Every column has a SOURCE:
- *   - 'record' : derived from what the platform module already records
- *                (incident reference, SLA dates, statuses…). Read-only here;
- *                change it in the module itself.
- *   - 'manual' : a register field the module does not model. Kept as an
- *                append-only, versioned "register details" record per item
- *                (register_record_details) and edited on the record's page.
- *   - 'vault'  : a personal value that stays in the business's own local
- *                vault (I1). The platform never stores it; the Gateway fills
- *                it in when it writes the register workbook, and the browser
- *                reads it live from the Gateway for display.
+ * A register row comes from one of two places:
  *
- * One consolidated workbook per register lives in its own register folder,
- * <vault>\01_Registers\<folder>\<fileName> (permanent registers are kept
- * apart from on-demand exports in 02_Exports). The Gateway regenerates the
- * register sheet from the source of truth, so a record that is edited (or a
- * sync that is retried) can never produce a duplicate row: rows are keyed by
- * the record's generated ID. The Consent workbook additionally holds the
- * customers' submitted answers (see agent/src/vault/consent-workbook.ts).
+ *   PLATFORM ROWS — records created by a DPDP workflow (a consent form
+ *   submission, a reported incident, a request or grievance ticket, an
+ *   inventory entry, a processor). Each column then has a SOURCE:
+ *     - 'record' : derived from what the module records. Read-only in the
+ *                  register; change it in the module itself.
+ *     - 'manual' : a register field the module does not model, versioned in
+ *                  register_record_details and edited in the register.
+ *     - 'vault'  : a personal value kept only in the local vault (I1); the
+ *                  Gateway fills it in when it writes the workbook.
+ *
+ *   REGISTER ENTRIES — records added directly to a register (Add Record, or
+ *   an imported Excel row). Every column is the business user's own value.
+ *   They are kept ONLY in the register workbook in the business's own vault,
+ *   written by its Gateway; DPDP never stores their values. Adding or
+ *   importing an entry records information — it never sends a notification,
+ *   erases data, or creates consent evidence.
+ *
+ * Third Party Processors are the exception: a processor is business metadata
+ * that other modules link to (Data Inventory vendors), so Add Record and
+ * import create real processor records in DPDP.
  */
 
 export const REGISTER_KEYS = [
@@ -30,6 +37,7 @@ export const REGISTER_KEYS = [
   'dpr',
   'grievance',
   'processors',
+  'checklist',
 ] as const;
 export type RegisterKey = (typeof REGISTER_KEYS)[number];
 
@@ -39,58 +47,79 @@ export function isRegisterKey(value: unknown): value is RegisterKey {
 
 export type RegisterColumnSource = 'record' | 'manual' | 'vault';
 export type RegisterFieldInput =
-  'text' | 'textarea' | 'date' | 'yesno' | 'yesnounknown' | 'select' | 'multiselect';
+  | 'text'
+  | 'textarea'
+  | 'date'
+  | 'number'
+  | 'yesno'
+  | 'yesnona'
+  | 'yesnounknown'
+  | 'select'
+  | 'multiselect';
 
 export interface RegisterColumn {
   name: string;
   source: RegisterColumnSource;
-  /** Manual columns only: how the field is edited. Defaults to 'text'. */
+  /** How the field is entered and stored. Defaults to 'text'. */
   input?: RegisterFieldInput;
+  /** 'select' / 'multiselect': the ONLY accepted values (processors). */
   options?: readonly string[];
   /** Values no longer offered but still accepted when a record that already
    *  holds one is saved unchanged (so an old record stays editable). */
   legacyOptions?: readonly string[];
-  /** Manual columns only: must be filled in (processors: name). */
+  /** Typical values offered to pick from; any other text is accepted too. */
+  suggestions?: readonly string[];
+  /** Several values in one cell ("Name, Mobile, Email"). */
+  multiple?: boolean;
+  /** Must be filled in (processors: name). */
   required?: boolean;
-  /** Form grouping (processors) and a short input hint. */
-  section?: string;
+  /** A short input hint. */
   hint?: string;
 }
 
 export interface RegisterDefinition {
   key: RegisterKey;
+  /** Name shown in DPDP (correct spelling). */
   title: string;
   /** Register folder inside <vault>\01_Registers\. */
   folder: string;
   /** Fixed file name inside that folder. */
   fileName: string;
-  /** The column that carries the record's generated ID. */
-  idColumn: string;
+  /** The reference workbook's sheet name, written exactly as it is there. */
+  sheetName: string;
+  /** Other sheet names accepted on import (compared without case/extra spaces). */
+  sheetAliases: readonly string[];
+  /** 1-based row of the column headers; data starts on the next row. */
+  headerRow: number;
+  /** The column holding the record's identifier, if the register has one. */
+  idColumn: string | null;
+  /** Columns that identify a record — duplicate detection and editing. */
+  keyColumns: readonly string[];
+  /** Prefix of identifiers generated for new entries left blank (e.g. INC-2026-0001). */
+  idPrefix: string | null;
   columns: readonly RegisterColumn[];
 }
 
-const r = (name: string): RegisterColumn => ({ name, source: 'record' });
-const v = (name: string): RegisterColumn => ({ name, source: 'vault' });
-const m = (
-  name: string,
-  input: RegisterFieldInput = 'text',
-  extra: Partial<RegisterColumn> = {},
-): RegisterColumn => ({ name, source: 'manual', input, ...extra });
+const r = (name: string, input: RegisterFieldInput = 'text', extra: Partial<RegisterColumn> = {}) =>
+  ({ name, source: 'record', input, ...extra }) as RegisterColumn;
+const v = (name: string, input: RegisterFieldInput = 'text', extra: Partial<RegisterColumn> = {}) =>
+  ({ name, source: 'vault', input, ...extra }) as RegisterColumn;
+const m = (name: string, input: RegisterFieldInput = 'text', extra: Partial<RegisterColumn> = {}) =>
+  ({ name, source: 'manual', input, ...extra }) as RegisterColumn;
 
-/** Data Inventory only (its reference column). The processor register has no
- *  risk rating — removed by decision on 2026-12-11. */
+/** Data Inventory's platform register field (strict, as before). */
 export const RISK_RATINGS = ['Low', 'Medium', 'High', 'Critical'] as const;
 /** Operational status of a processor. */
 export const PROCESSOR_STATUSES = ['Active', 'Inactive'] as const;
 /** Statuses offered before 2026-12-11; still accepted on existing records. */
 export const PROCESSOR_LEGACY_STATUSES = ['Under review', 'Suspended', 'Terminated'] as const;
-/** Processor fields that are no longer part of the register. Kept in the
- *  record's earlier versions (history), never shown or written again. */
-export const PROCESSOR_RETIRED_FIELDS = ['Risk Rating'] as const;
 export const YES_NO = ['Yes', 'No'] as const;
+export const YES_NO_NA = ['Yes', 'No', 'Not Applicable'] as const;
 export const YES_NO_UNKNOWN = ['Yes', 'No', 'Unknown'] as const;
-/** Separator of a multiple-choice value as stored (and shown in Excel). */
+/** Separator of a processor's multiple-choice value as stored (and in Excel). */
 export const MULTI_VALUE_SEPARATOR = '; ';
+/** Separator of every other several-values cell ("Name, Mobile, Email"). */
+export const LIST_SEPARATOR = ', ';
 export const PROCESSOR_DATA_SUBJECTS = [
   'Customers',
   'Guests',
@@ -108,19 +137,20 @@ export const PROCESSING_BASES = [
   'Not yet determined',
 ] as const;
 
-const PROC_BASIC = 'Basic information';
-const PROC_DATA = 'Data processing information';
-const PROC_CONTRACT = 'Contractual safeguards';
-const PROC_REVIEW = 'Security assessment and review information';
-const PROC_STATUS = 'Operational status and remarks';
-/** The processor form's sections, in order. */
-export const PROCESSOR_SECTIONS = [
-  PROC_BASIC,
-  PROC_DATA,
-  PROC_CONTRACT,
-  PROC_REVIEW,
-  PROC_STATUS,
-] as const;
+const SUBJECT_CATEGORIES = ['Customer', 'Employee', 'Vendor', 'Visitor', 'Student', 'Contractor'];
+const DATA_ELEMENTS = [
+  'Name',
+  'Mobile',
+  'Email',
+  'Address',
+  'PAN',
+  'Aadhaar',
+  'DOB',
+  'Bank Details',
+  'Passport',
+];
+const CHANNELS = ['Email', 'Website', 'Phone', 'Letter', 'In person', 'Mobile App'];
+const LMH = ['Low', 'Medium', 'High'];
 
 /** Relative path of a register workbook inside the vault (Windows separators). */
 export function registerWorkbookPath(key: RegisterKey): string {
@@ -134,26 +164,34 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
     title: 'Consent Register',
     folder: 'Consent',
     fileName: 'Consent_Register.xlsx',
+    sheetName: 'Consent Register',
+    sheetAliases: [],
+    headerRow: 5,
     idColumn: 'Consent ID',
+    // One platform consent reference has a row per purpose.
+    keyColumns: ['Consent ID', 'Purpose of Processing'],
+    idPrefix: 'CON',
     columns: [
       r('Consent ID'),
       r('Data Principal ID'),
       v('Data Principal Name'),
-      m('Data Subject Category'),
+      m('Data Subject Category', 'text', { suggestions: SUBJECT_CATEGORIES }),
       r('Purpose of Processing'),
-      r('Personal Data Collected'),
-      r('Processing Basis'),
+      r('Personal Data Collected', 'text', { multiple: true, suggestions: DATA_ELEMENTS }),
+      r('Processing Basis', 'text', { suggestions: ['Consent', 'Legitimate Use'] }),
       r('Privacy Notice Version'),
-      r('Consent Obtained'),
-      r('Consent Date'),
-      r('Consent Method'),
+      r('Consent Obtained', 'yesno'),
+      r('Consent Date', 'date'),
+      r('Consent Method', 'text', {
+        suggestions: ['Website', 'Mobile App', 'Paper Form', 'Email', 'SMS', 'API'],
+      }),
       r('Consent Language'),
       r('Proof of Consent'),
-      r('Processing Status'),
-      r('Withdrawal Date'),
+      r('Processing Status', 'text', { suggestions: ['Active', 'Withdrawn', 'Expired'] }),
+      r('Withdrawal Date', 'date'),
       r('Withdrawal Method'),
-      r('Deletion Completed'),
-      r('Deletion Date'),
+      r('Deletion Completed', 'yesnona'),
+      r('Deletion Date', 'date'),
       r('Retention exception'),
       m('Third Party Sharing', 'yesno'),
       m('Third Party Name'),
@@ -169,24 +207,33 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
     title: 'Data Inventory',
     folder: 'Data_Inventory',
     fileName: 'Data_Inventory.xlsx',
-    // The reference sheet has no ID column; the generated ID is added first
-    // so every row stays identifiable (all 26 reference columns follow).
-    idColumn: 'Inventory ID',
+    sheetName: 'Data Inventory',
+    sheetAliases: [],
+    headerRow: 5,
+    // No visible ID column in the reference: a record is identified by these.
+    idColumn: null,
+    keyColumns: ['Department', 'Business Process', 'Application/System', 'Dataset Name'],
+    idPrefix: null,
     columns: [
-      r('Inventory ID'),
       m('Department'),
       m('Business Process'),
       m('Process Owner'),
       r('Application/System'),
       m('Application Owner'),
-      m('Data Subject Category'),
+      m('Data Subject Category', 'text', { suggestions: SUBJECT_CATEGORIES }),
       r('Dataset Name'),
-      r('Personal Data Elements'),
+      r('Personal Data Elements', 'text', { multiple: true, suggestions: DATA_ELEMENTS }),
       r('Purpose of Processing'),
-      r('Legal Basis'),
+      r('Legal Basis', 'text', {
+        suggestions: ['Consent', 'Legitimate Use', 'Legal Obligation', 'Contract'],
+      }),
       m('Source of Data'),
       r('Storage Location'),
-      r('Hosting'),
+      m('Collection Method', 'text', {
+        multiple: true,
+        suggestions: ['Email', 'Business Application', 'Hard Copy', 'WhatsApp', 'Website'],
+      }),
+      r('Hosting', 'text', { suggestions: ['On-premises', 'Cloud', 'Hybrid'] }),
       m('Country'),
       r('Third Party Processor'),
       m('Cross-border Transfer', 'yesno'),
@@ -195,6 +242,7 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
       m('Disposal Method'),
       m('Security Controls', 'textarea'),
       r('Access Roles'),
+      m('Consent required?', 'yesno'),
       m('Risk Rating', 'select', { options: RISK_RATINGS }),
       m('Volume'),
       m('Last Review Date', 'date'),
@@ -207,32 +255,47 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
     title: 'Data Breach Tracker',
     folder: 'Data_Breach',
     fileName: 'Data_Breach_Tracker.xlsx',
+    sheetName: 'Data Breach Tracker',
+    sheetAliases: [],
+    headerRow: 4,
     idColumn: 'Incident ID',
+    keyColumns: ['Incident ID'],
+    idPrefix: 'INC',
     columns: [
       r('Incident ID'),
-      r('Date Reported'),
+      r('Date Reported', 'date'),
       r('Reported By'),
       m('Business Unit'),
       m('Incident Owner'),
-      m('Discovery Method'),
-      r('Incident Description'),
-      r('Personal Data Involved'),
-      m('Data Subjects Affected'),
-      r('Categories of Personal Data'),
-      r('Estimated Records Affected'),
+      m('Discovery Method', 'text', {
+        suggestions: [
+          'Internal monitoring',
+          'Employee report',
+          'Customer complaint',
+          'Third-party notification',
+          'Audit',
+        ],
+      }),
+      r('Incident Description', 'textarea'),
+      r('Personal Data Involved', 'text', { suggestions: ['Yes', 'No'] }),
+      m('Data Subjects Affected', 'text', { suggestions: SUBJECT_CATEGORIES }),
+      r('Categories of Personal Data', 'text', { multiple: true, suggestions: DATA_ELEMENTS }),
+      r('Estimated Records Affected', 'number'),
       r('Systems Affected'),
-      r('Root Cause'),
+      r('Root Cause', 'textarea'),
       m('Third Party Involved', 'yesno'),
       m('Third Party Name'),
       m('Containment Date', 'date'),
-      r('Risk Severity'),
+      r('Risk Severity', 'text', { suggestions: [...LMH, 'Critical'] }),
       m('Regulatory Notification Required', 'yesno'),
-      r('Board Notification Date'),
+      r('Board Notification Date', 'date'),
       m('Data Principal Notification Required', 'yesno'),
-      r('Investigation Status'),
-      r('Corrective Actions'),
+      r('Investigation Status', 'text', {
+        suggestions: ['Open', 'In Progress', 'Contained', 'Closed'],
+      }),
+      r('Corrective Actions', 'textarea'),
       m('Target Closure Date', 'date'),
-      r('Actual Closure Date'),
+      r('Actual Closure Date', 'date'),
       m('Lessons Learned', 'textarea'),
       r('Evidence Location'),
       m('Remarks', 'textarea'),
@@ -243,34 +306,43 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
     title: 'Data Principal Request Register',
     folder: 'Data_Principal_Requests',
     fileName: 'Data_Principal_Request_Register.xlsx',
+    sheetName: 'Data Principla request Register',
+    sheetAliases: ['Data Principal Request Register', 'Data Principal Requests'],
+    headerRow: 3,
     idColumn: 'Request ID',
+    keyColumns: ['Request ID'],
+    idPrefix: 'DPR',
     columns: [
       r('Request ID'),
-      r('Date Received'),
-      r('Request Channel'),
+      r('Date Received', 'date'),
+      r('Request Channel', 'text', { suggestions: [...CHANNELS, 'Online request portal'] }),
       v('Data Principal Name'),
       v('Employee/Customer/Vendor ID'),
-      m('Data Subject Category'),
+      m('Data Subject Category', 'text', { suggestions: SUBJECT_CATEGORIES }),
       r('Contact Details'),
-      r('Identity Verification Completed'),
+      r('Identity Verification Completed', 'yesno'),
       r('Verification Method'),
-      r('Request Type'),
-      r('Request Description'),
+      r('Request Type', 'text', {
+        suggestions: ['Access', 'Correction', 'Erasure', 'Nomination', 'Withdrawal of consent'],
+      }),
+      r('Request Description', 'textarea'),
       m('Systems to be Searched'),
       m('Business Owner'),
       r('Privacy Officer Assigned'),
       m('Date Acknowledged', 'date'),
-      r('Target Response Date'),
-      r('Status'),
+      r('Target Response Date', 'date'),
+      r('Status', 'text', {
+        suggestions: ['Open', 'In Progress', 'Completed', 'Rejected', 'Closed'],
+      }),
       m('Data Located', 'yesno'),
       m('Exceptions Applied'),
       m('Date Response Sent', 'date'),
-      m('Response Method'),
+      m('Response Method', 'text', { suggestions: CHANNELS }),
       r('Request Outcome'),
       m('Reason for Rejection'),
-      r('Date Closed'),
+      r('Date Closed', 'date'),
       m('Customer Satisfaction'),
-      r('Escalated to Grievance Officer'),
+      r('Escalated to Grievance Officer', 'yesno'),
       m('Complaint to Data Protection Board', 'yesno'),
       m('Supporting Evidence'),
       m('Reviewer'),
@@ -282,29 +354,36 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
     title: 'Grievance Register',
     folder: 'Grievances',
     fileName: 'Grievance_Register.xlsx',
+    sheetName: 'Grievanced register',
+    sheetAliases: ['Grievance Register'],
+    headerRow: 4,
     idColumn: 'Grievance ID',
+    keyColumns: ['Grievance ID'],
+    idPrefix: 'GRV',
     columns: [
       r('Grievance ID'),
-      r('Date Received'),
-      r('Received Through'),
+      r('Date Received', 'date'),
+      r('Received Through', 'text', { suggestions: [...CHANNELS, 'Online grievance portal'] }),
       v('Data Principal Name'),
       v('ID/Reference'),
-      m('Data Subject Category'),
+      m('Data Subject Category', 'text', { suggestions: SUBJECT_CATEGORIES }),
       r('Contact Details'),
       r('Grievance Category'),
-      r('Grievance Description'),
+      r('Grievance Description', 'textarea'),
       m('Business Unit'),
       r('Assigned To'),
       m('Acknowledgement Date', 'date'),
-      r('Target Resolution Date'),
-      r('Investigation Status'),
-      m('Root Cause'),
-      m('Corrective Action'),
+      r('Target Resolution Date', 'date'),
+      r('Investigation Status', 'text', {
+        suggestions: ['Open', 'In Progress', 'Resolved', 'Closed'],
+      }),
+      m('Root Cause', 'textarea'),
+      m('Corrective Action', 'textarea'),
       m('Response Sent Date', 'date'),
-      r('Resolution'),
-      r('Escalated to Grievance Officer'),
+      r('Resolution', 'textarea'),
+      r('Escalated to Grievance Officer', 'yesno'),
       m('Escalated to Data Protection Board', 'yesno'),
-      r('Closure Date'),
+      r('Closure Date', 'date'),
       m('Evidence Reference'),
       m('Reviewer'),
       m('Remarks', 'textarea'),
@@ -315,63 +394,127 @@ export const REGISTERS: Record<RegisterKey, RegisterDefinition> = {
     title: 'Third Party Processor Register',
     folder: 'Third_Party_Processors',
     fileName: 'Third_Party_Processor_Register.xlsx',
+    sheetName: 'Third Party Processor Register',
+    sheetAliases: ['Third Party Processors'],
+    headerRow: 5,
     idColumn: 'Vendor ID',
+    keyColumns: ['Vendor ID'],
+    idPrefix: null, // DPDP numbers processors itself (VND-001…)
     columns: [
-      // 21 columns: the reference workbook's 22 without "Risk Rating"
-      // (removed 2026-12-11). Yes/No/Unknown: nothing is assumed — a
-      // contract term nobody has checked is "Unknown", not "No".
+      // Yes/No/Unknown: nothing is assumed — a contract term nobody has
+      // checked is "Unknown", not "No".
       r('Vendor ID'),
-      m('Processor Name', 'text', { required: true, section: PROC_BASIC }),
-      m('Service Provided', 'text', {
-        section: PROC_BASIC,
-        hint: 'e.g. Cloud hosting, payroll, booking engine',
-      }),
-      m('Business Owner', 'text', { section: PROC_BASIC }),
-      m('Contract Owner', 'text', { section: PROC_BASIC }),
-      m('Data Subjects', 'multiselect', { options: PROCESSOR_DATA_SUBJECTS, section: PROC_DATA }),
-      m('Personal Data Processed', 'textarea', {
-        section: PROC_DATA,
-        hint: 'Categories, e.g. name, mobile, ID proof',
-      }),
-      m('Purpose of Processing', 'textarea', { section: PROC_DATA }),
-      m('Processing Basis', 'select', { options: PROCESSING_BASES, section: PROC_DATA }),
-      m('Countries of Processing', 'text', {
-        section: PROC_DATA,
-        hint: 'Comma-separated, e.g. India, Singapore',
-      }),
-      m('Cross-border Transfer', 'yesnounknown', { section: PROC_DATA }),
-      m('Security Assessment Completed', 'yesnounknown', { section: PROC_REVIEW }),
-      m('Last Due Diligence Date', 'date', { section: PROC_REVIEW }),
-      m('Next Review Date', 'date', { section: PROC_REVIEW }),
-      m('DPA Signed', 'yesnounknown', { section: PROC_CONTRACT }),
-      m('Confidentiality Clause', 'yesnounknown', { section: PROC_CONTRACT }),
-      m('Sub-processors Used', 'text', { section: PROC_DATA, hint: 'Names, or No / Unknown' }),
-      m('Incident Notification Clause', 'yesnounknown', { section: PROC_CONTRACT }),
-      m('Audit Rights', 'yesnounknown', { section: PROC_CONTRACT }),
+      m('Processor Name', 'text', { required: true }),
+      m('Service Provided', 'text', { hint: 'e.g. Cloud hosting, payroll, booking engine' }),
+      m('Business Owner'),
+      m('Contract Owner'),
+      m('Data Subjects', 'multiselect', { options: PROCESSOR_DATA_SUBJECTS }),
+      m('Personal Data Processed', 'textarea', { hint: 'Categories, e.g. name, mobile, ID proof' }),
+      m('Purpose of Processing', 'textarea'),
+      m('Processing Basis', 'select', { options: PROCESSING_BASES }),
+      m('Countries of Processing', 'text', { hint: 'Comma-separated, e.g. India, Singapore' }),
+      m('Cross-border Transfer', 'yesnounknown'),
+      m('Security Assessment Completed', 'yesnounknown'),
+      m('Last Due Diligence Date', 'date'),
+      m('Next Review Date', 'date'),
+      m('DPA Signed', 'yesnounknown'),
+      m('Confidentiality Clause', 'yesnounknown'),
+      m('Sub-processors Used', 'text', { hint: 'Names, or No / Unknown' }),
+      m('Incident Notification Clause', 'yesnounknown'),
+      m('Audit Rights', 'yesnounknown'),
+      // As recorded by the business — DPDP never calculates or requires it.
+      m('Risk Rating', 'text', { suggestions: LMH }),
       m('Status', 'select', {
         options: PROCESSOR_STATUSES,
         legacyOptions: PROCESSOR_LEGACY_STATUSES,
-        section: PROC_STATUS,
       }),
-      m('Remarks', 'textarea', { section: PROC_STATUS }),
+      m('Remarks', 'textarea'),
+    ],
+  },
+  checklist: {
+    key: 'checklist',
+    title: 'DPDP Compliance Checklist',
+    folder: 'Compliance_Checklist',
+    fileName: 'DPDP_Compliance_Checklist.xlsx',
+    sheetName: 'DPDP Compliance Checklist',
+    sheetAliases: ['Compliance Checklist'],
+    headerRow: 1,
+    idColumn: 'Control ID',
+    keyColumns: ['Control ID'],
+    idPrefix: 'C',
+    columns: [
+      m('Control ID'),
+      m('DPDP Section'),
+      m('Compliance Requirement'),
+      m('Control Objective', 'textarea'),
+      m('Status', 'text', {
+        suggestions: ['Not Started', 'In Progress', 'Implemented', 'Not Applicable'],
+      }),
+      m('Evidence Required'),
+      m('Control Owner'),
+      m('Priority', 'text', { suggestions: LMH }),
+      m('Target Date', 'date'),
+      m('Review Date', 'date'),
+      m('Remarks', 'textarea'),
     ],
   },
 };
+
+/**
+ * The 15 predefined controls of the reference checklist (C-001…C-015). These
+ * are template DEFINITIONS, not the business's compliance status: Status,
+ * owner, priority, dates and remarks start empty, and DPDP Section / Control
+ * Objective are left for the business to confirm (the reference values were
+ * not supplied).
+ */
+export const CHECKLIST_CONTROLS: ReadonlyArray<{
+  'Control ID': string;
+  'Compliance Requirement': string;
+  'Evidence Required': string;
+}> = [
+  ['C-001', 'Privacy Notice issued', 'Privacy Notice'],
+  ['C-002', 'Consent obtained', 'Consent Register'],
+  ['C-003', 'Consent withdrawal', 'Portal/SOP'],
+  ['C-004', 'Legitimate use documented', 'Process Docs'],
+  ['C-005', 'Security safeguards', 'Security Controls'],
+  ['C-006', 'Data breach process', 'IR Plan'],
+  ['C-007', 'Retention schedule', 'Retention Policy'],
+  ['C-008', 'Rights management', 'Request Register'],
+  ['C-009', 'Grievance process', 'Grievance Register'],
+  ['C-010', 'Third-party governance', 'Processor Register'],
+  ['C-011', 'Data Inventory', 'Inventory'],
+  ['C-012', 'Record of processing activity', 'RoPA'],
+  ['C-013', 'Training', 'Training Logs'],
+  ['C-014', 'Internal Audit', 'Audit Report'],
+  ['C-015', 'Management Review', 'Minutes'],
+].map(([id, requirement, evidence]) => ({
+  'Control ID': id!,
+  'Compliance Requirement': requirement!,
+  'Evidence Required': evidence!,
+}));
+
+/** Registers whose entries the Gateway keeps in the vault (all but processors). */
+export function registerKeptInVault(key: RegisterKey): boolean {
+  return key !== 'processors';
+}
 
 export function manualColumns(key: RegisterKey): RegisterColumn[] {
   return REGISTERS[key].columns.filter((c) => c.source === 'manual');
 }
 
-/** Longest value accepted for one manual field. */
+/** Longest value accepted for one field. */
 export const REGISTER_FIELD_MAX_LENGTH = 2000;
+/** Longest value of a long-text (textarea) field of a register entry. */
+export const REGISTER_LONG_FIELD_MAX_LENGTH = 8000;
 
-/** Values of the manual fields of one record, keyed by column name. */
+/** Values of the fields of one record, keyed by column name. */
 export type RegisterFieldValues = Record<string, string>;
 
 /**
- * Checks a manual-field update against the register definition. Returns the
- * cleaned values (trimmed; empty strings dropped) or a human-readable problem.
- * Shared so the browser shows exactly the rule the API enforces.
+ * Checks a platform record's register-field update (its 'manual' columns)
+ * against the register definition. Returns the cleaned values (trimmed; empty
+ * strings dropped) or a human-readable problem. Shared so the browser shows
+ * exactly the rule the API enforces.
  */
 export function validateRegisterFields(
   key: RegisterKey,
@@ -406,11 +549,17 @@ export function validateRegisterFields(
     if (column.input === 'date' && !isIsoDate(value)) {
       return { ok: false, problem: `"${name}" must be a date (YYYY-MM-DD).` };
     }
-    if (column.input === 'yesno' && !(YES_NO as readonly string[]).includes(value)) {
-      return { ok: false, problem: `"${name}" must be Yes or No.` };
+    if (column.input === 'number' && !/^-?\d+(\.\d+)?$/.test(value)) {
+      return { ok: false, problem: `"${name}" must be a number.` };
     }
-    if (column.input === 'yesnounknown' && !(YES_NO_UNKNOWN as readonly string[]).includes(value)) {
-      return { ok: false, problem: `"${name}" must be Yes, No or Unknown.` };
+    for (const [input, allowed] of [
+      ['yesno', YES_NO],
+      ['yesnona', YES_NO_NA],
+      ['yesnounknown', YES_NO_UNKNOWN],
+    ] as const) {
+      if (column.input === input && !(allowed as readonly string[]).includes(value)) {
+        return { ok: false, problem: `"${name}" must be ${listOr(allowed)}.` };
+      }
     }
     // A retired option (legacyOptions) is NOT accepted as a new value: it only
     // survives on a record that already had it and leaves it unchanged (above).
@@ -442,8 +591,8 @@ export function joinMultiValue(values: readonly string[]): string {
   return [...new Set(values.map((v) => v.trim()).filter(Boolean))].join(MULTI_VALUE_SEPARATOR);
 }
 
-/** Only the fields that are part of the register now (drops retired ones such
- *  as the processors' old Risk Rating), e.g. before editing an old record. */
+/** Only the fields that are part of the register now, e.g. before editing an
+ *  old record (drops anything no longer a register field). */
 export function currentRegisterFields(
   key: RegisterKey,
   values: RegisterFieldValues,
@@ -458,12 +607,226 @@ function isIsoDate(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+function listOr(values: readonly string[]): string {
+  return values.length <= 2
+    ? values.join(' or ')
+    : `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`;
+}
+
+// --- Dates as the reference workbook shows them -------------------------------
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** 'YYYY-MM-DD' -> '16-Jul-2026'. Anything else is returned unchanged. */
+export function formatRegisterDate(value: string | null | undefined): string {
+  if (!value) return '';
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!iso) return value;
+  return `${iso[3]}-${MONTHS[Number(iso[2]) - 1]}-${iso[1]}`;
+}
+
+/** An Excel date serial (1900 system) as 'YYYY-MM-DD'. */
+export function excelSerialToIsoDate(serial: number): string | null {
+  if (!Number.isFinite(serial) || serial < 1 || serial > 2958465) return null;
+  const ms = Math.round((serial - 25569) * 86_400_000);
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * Reads a date typed as text: 2026-07-16, 16-Jul-2026, 16 Jul 2026,
+ * 16/07/2026, 16-07-2026, 16.07.2026 (day first, as in India). Returns
+ * 'YYYY-MM-DD', or null when it is not a real calendar date.
+ */
+export function parseRegisterDate(text: string): string | null {
+  const s = text.trim();
+  let y: number;
+  let mo: number;
+  let d: number;
+  let match: RegExpExecArray | null;
+  if ((match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(s))) {
+    [y, mo, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  } else if ((match = /^(\d{1,2})[-\s/.]([A-Za-z]{3,9})[-\s/.,]+(\d{4})$/.exec(s))) {
+    const idx = MONTHS.findIndex(
+      (name) => name.toLowerCase() === match![2]!.slice(0, 3).toLowerCase(),
+    );
+    if (idx < 0) return null;
+    [y, mo, d] = [Number(match[3]), idx + 1, Number(match[1])];
+  } else if ((match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s))) {
+    [y, mo, d] = [Number(match[3]), Number(match[2]), Number(match[1])];
+  } else {
+    return null;
+  }
+  const iso = `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return isIsoDate(iso) ? iso : null;
+}
+
+// --- Register entries: one row's values, checked the same everywhere ----------
+
+export interface RegisterValueProblem {
+  column: string;
+  problem: string;
+}
+
+const YES_WORDS = new Set(['yes', 'y', 'true']);
+const NO_WORDS = new Set(['no', 'n', 'false']);
+const NA_WORDS = new Set(['not applicable', 'n/a', 'na', 'not-applicable']);
+
+/**
+ * Cleans one register row as typed or imported: trims, normalises Yes/No,
+ * dates ('YYYY-MM-DD'), numbers and choice values, and reports every problem
+ * by column. Lenient where the business's own wording is valid: suggestion
+ * lists are only suggestions. Values in columns that are not part of the
+ * register are refused, never silently dropped.
+ */
+export function normaliseRegisterRow(
+  key: RegisterKey,
+  input: Record<string, unknown>,
+): { values: RegisterFieldValues; problems: RegisterValueProblem[] } {
+  const def = REGISTERS[key];
+  const byName = new Map(def.columns.map((c) => [c.name, c]));
+  const values: RegisterFieldValues = {};
+  const problems: RegisterValueProblem[] = [];
+  for (const [name, raw] of Object.entries(input)) {
+    const column = byName.get(name);
+    if (!column) {
+      problems.push({ column: name, problem: 'is not a column of this register.' });
+      continue;
+    }
+    if (raw === null || raw === undefined) continue;
+    if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'boolean') {
+      problems.push({ column: name, problem: 'must be text.' });
+      continue;
+    }
+    const outcome = normaliseRegisterValue(column, String(raw));
+    if ('problem' in outcome) problems.push({ column: name, problem: outcome.problem });
+    else if (outcome.value) values[name] = outcome.value;
+  }
+  for (const c of def.columns) {
+    if (c.required && !values[c.name]) problems.push({ column: c.name, problem: 'is required.' });
+  }
+  return { values, problems };
+}
+
+export function normaliseRegisterValue(
+  column: RegisterColumn,
+  raw: string,
+): { value: string } | { problem: string } {
+  // Control characters other than line breaks/tabs have no place in a register.
+  // eslint-disable-next-line no-control-regex
+  const controlChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+  const value = raw.replace(/\r\n?/g, '\n').replace(controlChars, '').trim();
+  if (!value) return { value: '' };
+  const max =
+    column.input === 'textarea' ? REGISTER_LONG_FIELD_MAX_LENGTH : REGISTER_FIELD_MAX_LENGTH;
+  if (value.length > max) return { problem: `is longer than ${max} characters.` };
+  const lower = value.toLowerCase();
+  switch (column.input) {
+    case 'date': {
+      const iso = parseRegisterDate(value);
+      return iso ? { value: iso } : { problem: `"${value}" is not a date (e.g. 16-Jul-2026).` };
+    }
+    case 'number': {
+      const n = value.replace(/[,\s]/g, '');
+      return /^-?\d+(\.\d+)?$/.test(n) ? { value: n } : { problem: `"${value}" is not a number.` };
+    }
+    case 'yesno':
+    case 'yesnona':
+    case 'yesnounknown': {
+      if (YES_WORDS.has(lower)) return { value: 'Yes' };
+      if (NO_WORDS.has(lower)) return { value: 'No' };
+      if (column.input === 'yesnona' && NA_WORDS.has(lower)) return { value: 'Not Applicable' };
+      if (column.input === 'yesnounknown' && lower === 'unknown') return { value: 'Unknown' };
+      const allowed =
+        column.input === 'yesno' ? YES_NO : column.input === 'yesnona' ? YES_NO_NA : YES_NO_UNKNOWN;
+      return { problem: `must be ${listOr(allowed)} (found "${value}").` };
+    }
+    case 'select': {
+      const allowed = [...(column.options ?? []), ...(column.legacyOptions ?? [])];
+      const hit = allowed.find((o) => o.toLowerCase() === lower);
+      return hit
+        ? { value: hit }
+        : { problem: `must be one of: ${(column.options ?? []).join(', ')} (found "${value}").` };
+    }
+    case 'multiselect': {
+      const parts = value
+        .split(/[;,]/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const out: string[] = [];
+      for (const part of parts) {
+        const hit = (column.options ?? []).find((o) => o.toLowerCase() === part.toLowerCase());
+        if (!hit) {
+          return {
+            problem: `may only contain: ${(column.options ?? []).join(', ')} (found "${part}").`,
+          };
+        }
+        out.push(hit);
+      }
+      return { value: joinMultiValue(out) };
+    }
+    default:
+      if (column.multiple) {
+        return {
+          value: [
+            ...new Set(
+              value
+                .split(/[;,]/)
+                .map((p) => p.trim())
+                .filter(Boolean),
+            ),
+          ].join(LIST_SEPARATOR),
+        };
+      }
+      return { value };
+  }
+}
+
+/**
+ * The identity of a row: its key columns, normalised (case, spacing). Two
+ * rows with the same identity are the same record. Empty when every key
+ * column is blank.
+ */
+export function registerRowIdentity(key: RegisterKey, values: RegisterFieldValues): string {
+  const parts = REGISTERS[key].keyColumns.map((c) =>
+    (values[c] ?? '').trim().replace(/\s+/g, ' ').toLowerCase(),
+  );
+  return parts.every((p) => !p) ? '' : parts.join('␟');
+}
+
+/** Sheet name / header text compared without case, outer or repeated spaces. */
+export function normaliseSheetText(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** Whether a worksheet name is this register's (reference name or alias). */
+export function sheetIsRegister(sheetName: string, key: RegisterKey): boolean {
+  const def = REGISTERS[key];
+  const name = normaliseSheetText(sheetName);
+  return [def.sheetName, def.title, ...def.sheetAliases].some(
+    (n) => normaliseSheetText(n) === name,
+  );
+}
+
+/** Excel's column letter (0 -> A, 27 -> AB). */
+export function columnLetter(index: number): string {
+  let n = index + 1;
+  let s = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
 /** The record ID format of each register's ID column. */
 export const VENDOR_ID_RE = /^VND-\d{3,}$/;
 export function formatVendorId(vendorNo: number): string {
   return `VND-${String(vendorNo).padStart(3, '0')}`;
 }
-/** Inventory has no reference ID; the entry UUID's first 8 hex, upper-case. */
+/** A Vendor ID the business brought with an imported processor (kept as is). */
+export const VENDOR_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,39}$/;
+/** Internal short id of an inventory entry (not a register column). */
 export function inventoryRegisterId(entryId: string): string {
   return `INV-${entryId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 }
@@ -513,6 +876,14 @@ export interface ThirdPartyProcessor {
   updatedAt: string | null;
 }
 
+/** POST /processors/import — rows already checked by the Gateway's preview. */
+export interface ProcessorImportResult {
+  added: number;
+  updated: number;
+  skipped: number;
+  rejected: Array<{ row: number; problem: string }>;
+}
+
 // --- Consent Register (platform list + detail) ---------------------------------
 
 export interface ConsentRegisterPurpose {
@@ -556,7 +927,11 @@ export interface ConsentRegisterItem {
 
 // --- What the Gateway returns to the browser (live; never stored centrally) ----
 
-export type VaultViewScope = { kind: 'record'; consentRefId: string } | { kind: 'names' };
+/** What one single-use nonce lets the browser do at the Gateway. */
+export type VaultViewScope =
+  | { kind: 'record'; consentRefId: string }
+  | { kind: 'names' }
+  | { kind: 'register'; register: RegisterKey | 'all'; access: 'read' | 'write' };
 
 export interface VaultNamesView {
   names: Array<{
@@ -615,4 +990,102 @@ export interface VaultRecordView {
   businessName: string | null;
   purposes: VaultRecordPurposeView[];
   events: Array<{ status: string; purposeKey: string; occurredAt: string; captureChannel: string }>;
+}
+
+// --- Register workbook view (Gateway -> browser, live) ------------------------
+
+/**
+ * Where a row came from:
+ *   platform — a DPDP workflow record (some columns managed by its module)
+ *   entry    — added in the register (Add Record) or imported from Excel
+ *   template — a predefined checklist control
+ *   external — a row typed straight into the workbook, not yet confirmed
+ */
+export type RegisterRowOrigin = 'platform' | 'entry' | 'template' | 'external';
+
+export interface RegisterViewRow {
+  /** Opaque, stable within the workbook: identifies the row for edits. */
+  rowKey: string;
+  origin: RegisterRowOrigin;
+  /** Platform rows: the DPDP record id (for its register fields / module page). */
+  platformId: string | null;
+  /** How the entry was created: 'manual' | 'import' (entries only). */
+  addedBy: 'manual' | 'import' | null;
+  /** The row's values differ from what DPDP last wrote (edited in Excel). */
+  changedOutsideDpdp: boolean;
+  /** 1-based worksheet row. */
+  sheetRow: number;
+  /** Hash of the values as read (sent back with an edit to detect a concurrent change). */
+  contentHash: string;
+  values: RegisterFieldValues;
+}
+
+export interface RegisterViewPage {
+  register: RegisterKey;
+  total: number;
+  /** Rows matching the search/filter. */
+  matched: number;
+  page: number;
+  pageSize: number;
+  rows: RegisterViewRow[];
+  workbook: {
+    fileName: string;
+    exists: boolean;
+    updatedAt: string | null;
+  };
+}
+
+export interface RegisterImportSheetPreview {
+  register: RegisterKey;
+  sheetName: string;
+  total: number;
+  valid: number;
+  invalid: number;
+  /** identical + conflicts + rows repeated inside the file. */
+  duplicates: number;
+  /** Rows exactly like a record already in the register (always skipped). */
+  identical: number;
+  /** Rows with the same key as an existing record but different values. */
+  conflicts: number;
+  /** Which existing row each conflict matches and which columns differ. */
+  conflictRows: Array<{
+    row: number;
+    existingRow: number;
+    existingCount: number;
+    columns: string[];
+  }>;
+  /** A conflict may be added as a separate record (registers without an ID column). */
+  canAddAsNew: boolean;
+  /** Rows matching a record kept by its DPDP module (never overwritten). */
+  platformDuplicates: number;
+  errors: Array<{ row: number; column: string; problem: string }>;
+  /** Problems with the sheet itself (wrong headers, missing sheet). */
+  sheetProblem: string | null;
+}
+
+export interface RegisterImportPreview {
+  importId: string;
+  fileName: string;
+  sheets: RegisterImportSheetPreview[];
+  expiresAt: string;
+  /** Processors only: the checked rows, which the browser sends to DPDP. */
+  processorRows?: Array<{ row: number; values: RegisterFieldValues; duplicate: boolean }>;
+}
+
+/**
+ * What happens to a conflict (same key, different values) on commit:
+ * skip = keep the register as it is; update = replace the matching entry;
+ * add = keep both (only registers without an ID column). Identical rows are
+ * always skipped.
+ */
+export type RegisterImportMode = 'skip' | 'update' | 'add';
+
+export interface RegisterImportResult {
+  sheets: Array<{
+    register: RegisterKey;
+    added: number;
+    updated: number;
+    skipped: number;
+    invalid: number;
+  }>;
 }

@@ -215,7 +215,7 @@ begin
     SuppressibleMsgBox('DPDP Platform was installed, but the DPDP Enterprise Gateway was NOT installed correctly.' + #13#10#13#10 +
       GatewayError + #13#10#13#10 +
       'Logs: ' + GatewayLog + #13#10 + '      ' + ExpandConstant('{autopf}\DPDP Gateway\install-service.log') + #13#10 +
-      '      ' + ExpandConstant('{commonappdata}\DPDP Gateway\state\logs') + ' (administrators only)' + #13#10#13#10 +
+      '      ' + '%ProgramData%\DPDP Gateway\state\logs (administrators only)' + #13#10#13#10 +
       'You can retry later with the standalone DPDP Gateway installer.', mbCriticalError, MB_OK, IDOK);
   end
   else

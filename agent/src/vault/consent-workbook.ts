@@ -36,8 +36,9 @@
  * 10,000 by the platform; longer text is refused, never truncated).
  */
 import { appendFile, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
+import type ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
-import { REGISTERS } from '@dpdp/shared';
+import { REGISTERS, type RegisterFieldValues } from '@dpdp/shared';
 import {
   backupKeyAvailable,
   decryptBackup,
@@ -57,6 +58,14 @@ import {
   vaultPath,
   writeFileAtomically,
 } from './vault-store';
+import {
+  addAboutSheet,
+  addRegisterSheet,
+  newWorkbook,
+  noteTime,
+  readRegisterSheet,
+  workbookBytes,
+} from './register-book';
 
 export const CONSENT_WORKBOOK = REGISTERS.consent.fileName;
 export const BACKUP_GENERATIONS = 10;
@@ -146,8 +155,10 @@ export type DecisionRow = Columns<typeof DECISION_COLUMNS>;
 export type HistoryRow = Columns<typeof HISTORY_COLUMNS>;
 
 export interface ConsentStore {
-  /** The Consent Register sheet as rows (title, blank, header, data). */
-  register: string[][];
+  /** The Consent Register sheet's records (26 columns; dates 'YYYY-MM-DD'). */
+  register: RegisterFieldValues[];
+  /** Organisation name shown above the register (as last written). */
+  organisation: string;
   submissions: SubmissionRow[];
   answers: AnswerRow[];
   decisions: DecisionRow[];
@@ -155,7 +166,14 @@ export interface ConsentStore {
 }
 
 export function emptyStore(): ConsentStore {
-  return { register: [], submissions: [], answers: [], decisions: [], history: [] };
+  return {
+    register: [],
+    organisation: '',
+    submissions: [],
+    answers: [],
+    decisions: [],
+    history: [],
+  };
 }
 
 export function blankRow<T extends readonly string[]>(columns: T): Columns<T> {
@@ -174,54 +192,40 @@ function probePath(root: string): string {
 
 // --- sheet <-> rows ----------------------------------------------------------------
 
-/** A sheet where every cell is an explicit text cell. */
-function textSheet(matrix: string[][]): XLSX.WorkSheet {
-  const ws: XLSX.WorkSheet = {};
-  let maxC = 0;
-  matrix.forEach((row, r) => {
-    row.forEach((value, c) => {
-      const text = value ?? '';
-      if (text.length > MAX_CELL_CHARS) throw new Error('CONSENT_VALUE_TOO_LONG');
-      if (text === '') return;
-      ws[XLSX.utils.encode_cell({ r, c })] = { t: 's', v: text };
-      if (c > maxC) maxC = c;
-    });
-    if (row.length - 1 > maxC) maxC = row.length - 1;
-  });
-  ws['!ref'] = XLSX.utils.encode_range({
-    s: { r: 0, c: 0 },
-    e: { r: Math.max(0, matrix.length - 1), c: Math.max(0, maxC) },
-  });
-  return ws;
-}
-
-function tableSheet<T extends readonly string[]>(
+/** A supporting sheet: one header row, then every value as TEXT. */
+function addTableSheet<T extends readonly string[]>(
+  wb: ExcelJS.Workbook,
+  name: string,
   columns: T,
   rows: Array<Columns<T>>,
-): XLSX.WorkSheet {
+): void {
   if (rows.length + 1 > MAX_SHEET_ROWS) throw new Error('CONSENT_SHEET_FULL');
-  const matrix = [
-    [...columns] as string[],
-    ...rows.map((r) => columns.map((c) => r[c as T[number]] ?? '')),
-  ];
-  const ws = textSheet(matrix);
-  ws['!cols'] = columns.map((h) => ({ wch: Math.max(12, Math.min(h.length + 4, 40)) }));
-  ws['!autofilter'] = {
-    ref: XLSX.utils.encode_range({
-      s: { r: 0, c: 0 },
-      e: { r: Math.max(0, rows.length), c: columns.length - 1 },
-    }),
+  const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
+  const header = ws.getRow(1);
+  columns.forEach((c, i) => {
+    const cell = header.getCell(i + 1);
+    cell.value = c;
+    cell.font = { bold: true, size: 10 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDDE7F3' } };
+    cell.alignment = { vertical: 'middle', wrapText: true };
+    ws.getColumn(i + 1).width = Math.max(12, Math.min(c.length + 4, 40));
+  });
+  rows.forEach((r, n) => {
+    const row = ws.getRow(n + 2);
+    columns.forEach((c, i) => {
+      const text = r[c as T[number]] ?? '';
+      if (text.length > MAX_CELL_CHARS) throw new Error('CONSENT_VALUE_TOO_LONG');
+      if (!text) return;
+      const cell = row.getCell(i + 1);
+      cell.value = text;
+      cell.numFmt = '@';
+    });
+  });
+  ws.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: Math.max(1, rows.length + 1), column: columns.length },
   };
-  return ws;
 }
-
-function sheetMatrix(ws: XLSX.WorkSheet | undefined): string[][] {
-  if (!ws) return [];
-  return (XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }) as unknown[][]).map(
-    (r) => r.map((c) => (c === null || c === undefined ? '' : String(c))),
-  );
-}
-
 /** Columns added after the first workbooks were written: a workbook without
  *  them is still valid (they read as blank and are added on the next save). */
 const ADDED_COLUMNS: ReadonlySet<string> = new Set(['Form Last Edited At']);
@@ -252,57 +256,32 @@ function readTable<T extends readonly string[]>(
     });
 }
 
-export function buildConsentWorkbook(store: ConsentStore, updatedAt: string): Buffer {
-  const wb = XLSX.utils.book_new();
-  const register =
-    store.register.length > 0
-      ? store.register
-      : [[REGISTERS.consent.title], [], REGISTERS.consent.columns.map((c) => c.name)];
-  const regSheet = textSheet(register);
-  const header = register[2] ?? [];
-  regSheet['!cols'] = header.map((h, i) => ({
-    wch: Math.max(
-      12,
-      Math.min(
-        Math.max(h.length, ...register.slice(3).map((r) => Math.min((r[i] ?? '').length, 60))) + 2,
-        62,
-      ),
-    ),
-  }));
-  if (header.length > 0) {
-    regSheet['!autofilter'] = {
-      ref: XLSX.utils.encode_range({
-        s: { r: 2, c: 0 },
-        e: { r: Math.max(2, register.length - 1), c: header.length - 1 },
-      }),
-    };
-  }
-  XLSX.utils.book_append_sheet(wb, regSheet, SHEET_REGISTER);
-  XLSX.utils.book_append_sheet(wb, tableSheet(ANSWER_COLUMNS, store.answers), SHEET_ANSWERS);
-  XLSX.utils.book_append_sheet(
+export async function buildConsentWorkbook(
+  store: ConsentStore,
+  updatedAt: string,
+): Promise<Buffer> {
+  const wb = newWorkbook();
+  addRegisterSheet(wb, 'consent', {
+    organisation: store.organisation,
+    rows: store.register,
+    note: `Maintained by the DPDP Gateway. Last updated ${noteTime(new Date(updatedAt))}.`,
+  });
+  addTableSheet(wb, SHEET_ANSWERS, ANSWER_COLUMNS, store.answers);
+  addTableSheet(wb, SHEET_SUBMISSIONS, SUBMISSION_COLUMNS, store.submissions);
+  addTableSheet(wb, SHEET_DECISIONS, DECISION_COLUMNS, store.decisions);
+  addTableSheet(wb, SHEET_HISTORY, HISTORY_COLUMNS, store.history);
+  addAboutSheet(
     wb,
-    tableSheet(SUBMISSION_COLUMNS, store.submissions),
-    SHEET_SUBMISSIONS,
-  );
-  XLSX.utils.book_append_sheet(wb, tableSheet(DECISION_COLUMNS, store.decisions), SHEET_DECISIONS);
-  XLSX.utils.book_append_sheet(wb, tableSheet(HISTORY_COLUMNS, store.history), SHEET_HISTORY);
-  const about = textSheet([
-    ['About this file'],
-    [],
     [
-      'Consent Register: the compliance register, kept up to date by the DPDP Gateway from your DPDP workspace.',
-    ],
-    [
+      'Consent Register: the 26 register columns. Records collected through your DPDP consent forms are kept up to date automatically; records added or imported in DPDP are kept here as entered.',
       'Submitted Form Data, Submissions, Purpose Decisions, Status History: what your customers submitted — the original record. Do not edit.',
+      'Uploaded documents and consent receipts are in the Customers folder next to this file.',
+      'Make changes in DPDP (Consent Register): edits typed directly into this file are not treated as recorded consent or withdrawal.',
     ],
-    ['Uploaded documents and consent receipts are in the Customers folder next to this file.'],
-    ['Last updated', updatedAt],
-  ]);
-  about['!cols'] = [{ wch: 20 }, { wch: 60 }];
-  XLSX.utils.book_append_sheet(wb, about, 'About');
-  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    updatedAt,
+  );
+  return workbookBytes(wb);
 }
-
 /** Parses and validates a workbook; throws CONSENT_WORKBOOK_INVALID. */
 export function parseConsentWorkbook(bytes: Buffer): ConsentStore {
   let wb: XLSX.WorkBook;
@@ -311,8 +290,13 @@ export function parseConsentWorkbook(bytes: Buffer): ConsentStore {
   } catch {
     throw new Error('CONSENT_WORKBOOK_INVALID');
   }
+  const registerSheet = wb.Sheets[SHEET_REGISTER];
+  const read = registerSheet ? readRegisterSheet(registerSheet, 'consent') : null;
   return {
-    register: sheetMatrix(wb.Sheets[SHEET_REGISTER]),
+    // A sheet in the earlier layout (headers on row 3) held only rows DPDP
+    // regenerates; it is rewritten in the current layout at the next update.
+    register: read && !read.problem ? read.rows.map((r) => r.values) : [],
+    organisation: registerSheet ? String(registerSheet['A2']?.v ?? '').trim() : '',
     submissions: readTable(wb, SHEET_SUBMISSIONS, SUBMISSION_COLUMNS),
     answers: readTable(wb, SHEET_ANSWERS, ANSWER_COLUMNS),
     decisions: readTable(wb, SHEET_DECISIONS, DECISION_COLUMNS),
@@ -320,9 +304,18 @@ export function parseConsentWorkbook(bytes: Buffer): ConsentStore {
   };
 }
 
-async function tryParse(file: string): Promise<ConsentStore | null> {
+async function tryParse(file: string, rethrowLocked = false): Promise<ConsentStore | null> {
+  let bytes: Buffer;
   try {
-    return parseConsentWorkbook(await readFile(file));
+    bytes = await readFile(file);
+  } catch (err) {
+    // Before a write: open in a program that blocks reading is "locked", not
+    // damaged — never restore a backup over a workbook someone is working in.
+    if (rethrowLocked && isLockedError(err)) throw err;
+    return null;
+  }
+  try {
+    return parseConsentWorkbook(bytes);
   } catch {
     return null;
   }
@@ -605,7 +598,7 @@ export async function loadConsentStoreForWrite(
   const main = workbookPath(root);
   const present = await exists(main);
   if (present) {
-    const store = await tryParse(main);
+    const store = await tryParse(main, true);
     if (store) return { store, source: 'file' };
   }
   const backup = await newestValidBackup(root);
@@ -688,7 +681,7 @@ export async function saveConsentStore(
   options: { purgeBackups?: boolean; now?: Date } = {},
 ): Promise<void> {
   const now = options.now ?? new Date();
-  const bytes = buildConsentWorkbook(store, now.toISOString());
+  const bytes = await buildConsentWorkbook(store, now.toISOString());
   const sealed = encryptBackup(bytes); // fails before anything is written when no key
   await mkdir(vaultPath(root, ...CONSENT_DIR), { recursive: true });
   await writeFileAtomically(workbookPath(root), bytes);

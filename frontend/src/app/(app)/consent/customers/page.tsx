@@ -10,6 +10,7 @@ import { useToast } from '../../../../components/Toast';
 import { PageHeader } from '../../../../components/PageHeader';
 import { CustomerMatchPanel, type CustomerMatch } from '../../../../components/CustomerMatchPanel';
 import { formatDate, readVaultNames, VaultReadError } from '../../../../lib/registers';
+import { ImportedConsentCustomers } from '../../../../components/ImportedConsentCustomers';
 
 const DIRECTORY_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
 const PAGE_SIZE = 25;
@@ -414,6 +415,8 @@ export default function CustomerDirectoryPage() {
           onErase={(k) => void requestErasure(k)}
         />
       ))}
+
+      <ImportedConsentCustomers />
     </div>
   );
 }

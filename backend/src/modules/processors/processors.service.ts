@@ -1,8 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   currentRegisterFields,
   formatVendorId,
   PROCESSOR_STATUSES,
+  VENDOR_CODE_RE,
+  validateRegisterFields,
+  type ProcessorImportResult,
   type ThirdPartyProcessor,
 } from '@dpdp/shared';
 import { AuditContextService } from '../audit/audit-context.service';
@@ -12,9 +15,9 @@ import { ProcessorsRepository, type ProcessorRow } from './processors.repository
 
 /**
  * Third Party Processor Register. A processor is an identity (Vendor ID
- * VND-001, VND-002… per tenant) plus its register fields (21 reference
- * columns; Risk Rating was removed 2026-12-11 and survives only in a record's
- * earlier versions), which are
+ * VND-001, VND-002… per tenant, or the Vendor ID an Excel import brought)
+ * plus its register fields (the 21 columns after Vendor ID — Risk Rating is
+ * recorded by the business, never calculated or required), which are
  * versioned in register_record_details like every register's own fields.
  * Never hard-deleted: "remove" is a tombstone with a reason.
  *
@@ -45,25 +48,113 @@ export class ProcessorsService {
   }
 
   async create(fields: unknown): Promise<ThirdPartyProcessor> {
-    const ctx = this.tenantContext.getOrThrow();
-    let row: ProcessorRow;
-    try {
-      row = await this.repo.create(ctx.userId);
-    } catch (err) {
-      if ((err as { code?: string }).code !== '23505') throw err;
-      row = await this.repo.create(ctx.userId);
-    }
-    // Validates (Processor Name required) — a failure rolls back the whole
-    // request, so no processor without fields is ever left behind.
-    const d = await this.details.save('processors', row.id, fields, 'Processor added.');
+    const { row, values, version } = await this.insert(fields, null, 'Processor added.');
     this.audit.annotate({
       targetType: 'third_party_processor',
       targetId: row.id,
-      reason: `Processor ${formatVendorId(row.vendor_no)} added.`,
+      reason: `Processor ${vendorIdOf(row)} added.`,
       beforeState: null,
-      afterState: { vendorId: formatVendorId(row.vendor_no), fields: d.values },
+      afterState: { vendorId: vendorIdOf(row), fields: values },
     });
-    return toProcessor(row, d.values, d.version);
+    return toProcessor(row, values, version);
+  }
+
+  /**
+   * Bulk import of processor rows parsed by the Gateway from an Excel file
+   * (the browser relays them; the platform validates them again here).
+   * Duplicates are found by Vendor ID: skipped by default, or their fields
+   * updated as a new version when `mode` is 'update'. A removed processor is
+   * never revived or changed. Retrying the same file adds nothing twice.
+   */
+  async importRows(input: unknown, mode: 'skip' | 'update'): Promise<ProcessorImportResult> {
+    if (!Array.isArray(input) || input.length === 0) {
+      throw new BadRequestException('rows must be a non-empty list.');
+    }
+    if (input.length > 5000) throw new BadRequestException('At most 5000 rows per import.');
+    const existing = new Map(
+      (await this.repo.list(true)).map((r) => [vendorIdOf(r).toLowerCase(), r]),
+    );
+    const result: ProcessorImportResult = { added: 0, updated: 0, skipped: 0, rejected: [] };
+    const seen = new Set<string>();
+    for (const [i, item] of input.entries()) {
+      const raw = (item ?? {}) as { row?: unknown; values?: unknown };
+      const rowNo = typeof raw.row === 'number' && Number.isInteger(raw.row) ? raw.row : i + 1;
+      const values = { ...((raw.values ?? {}) as Record<string, unknown>) };
+      const vendorId = typeof values['Vendor ID'] === 'string' ? values['Vendor ID'].trim() : '';
+      delete values['Vendor ID'];
+      if (!vendorId) {
+        result.rejected.push({ row: rowNo, problem: 'Vendor ID is required to import a row.' });
+        continue;
+      }
+      if (!VENDOR_CODE_RE.test(vendorId)) {
+        result.rejected.push({ row: rowNo, problem: `Vendor ID "${vendorId}" is not valid.` });
+        continue;
+      }
+      const key = vendorId.toLowerCase();
+      if (seen.has(key)) {
+        result.rejected.push({ row: rowNo, problem: `Vendor ID ${vendorId} appears twice.` });
+        continue;
+      }
+      seen.add(key);
+      const checked = validateRegisterFields('processors', values);
+      if (!checked.ok) {
+        result.rejected.push({ row: rowNo, problem: checked.problem });
+        continue;
+      }
+      const found = existing.get(key);
+      if (found) {
+        if (mode !== 'update' || found.status !== 'active') {
+          result.skipped += 1;
+          continue;
+        }
+        await this.details.save('processors', found.id, checked.values, 'Updated by Excel import.');
+        await this.repo.touch(found.id);
+        result.updated += 1;
+        continue;
+      }
+      const { row } = await this.insert(checked.values, vendorId, 'Added by Excel import.');
+      existing.set(vendorIdOf(row).toLowerCase(), row);
+      result.added += 1;
+    }
+    this.audit.annotate({
+      targetType: 'third_party_processor_register',
+      targetId: 'processors',
+      reason: `Excel import: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped, ${result.rejected.length} rejected.`,
+      beforeState: null,
+      afterState: {
+        mode,
+        added: result.added,
+        updated: result.updated,
+        skipped: result.skipped,
+        rejected: result.rejected.length,
+      },
+    });
+    return result;
+  }
+
+  /** New identity + its first field version (validation failure rolls back the request). */
+  private async insert(
+    fields: unknown,
+    vendorId: string | null,
+    reason: string,
+  ): Promise<{ row: ProcessorRow; values: Record<string, string>; version: number }> {
+    const ctx = this.tenantContext.getOrThrow();
+    const asNumber = vendorId ? /^VND-(\d{1,6})$/i.exec(vendorId) : null;
+    const opts =
+      vendorId && asNumber && formatVendorId(Number(asNumber[1])) === vendorId.toUpperCase()
+        ? { vendorNo: Number(asNumber[1]) }
+        : vendorId
+          ? { vendorCode: vendorId }
+          : {};
+    let row: ProcessorRow;
+    try {
+      row = await this.repo.create(ctx.userId, opts);
+    } catch (err) {
+      if ((err as { code?: string }).code !== '23505') throw err;
+      row = await this.repo.create(ctx.userId, opts);
+    }
+    const d = await this.details.save('processors', row.id, fields, reason);
+    return { row, values: d.values, version: d.version };
   }
 
   async update(id: string, fields: unknown, reason: string | null): Promise<ThirdPartyProcessor> {
@@ -98,7 +189,7 @@ export class ProcessorsService {
     this.audit.annotate({
       targetType: 'third_party_processor',
       targetId: id,
-      reason: reason ?? `Processor ${formatVendorId(row.vendor_no)} marked ${status}.`,
+      reason: reason ?? `Processor ${vendorIdOf(row)} marked ${status}.`,
       beforeState: { status: before },
       afterState: { status },
     });
@@ -128,6 +219,10 @@ export class ProcessorsService {
   }
 }
 
+function vendorIdOf(row: ProcessorRow): string {
+  return row.vendor_code ?? formatVendorId(row.vendor_no);
+}
+
 function toProcessor(
   row: ProcessorRow,
   values: Record<string, string>,
@@ -135,7 +230,7 @@ function toProcessor(
 ): ThirdPartyProcessor {
   return {
     id: row.id,
-    vendorId: formatVendorId(row.vendor_no),
+    vendorId: vendorIdOf(row),
     status: row.status,
     values,
     version,
