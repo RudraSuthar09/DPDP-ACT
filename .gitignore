@@ -58,3 +58,23 @@ installer/dist/
 # (gateway-installer/scripts/build-agent-bundle.ps1 and `iscc`).
 gateway-installer/build/
 gateway-installer/dist/
+
+# Client-release signing material: the manifest signing PRIVATE key (lives
+# only in the GitHub environment secret CLIENT_RELEASE_SIGNING_KEY) and any
+# Authenticode certificate. client-updates/release-public-key.json (public)
+# stays tracked. Existing test fixtures (agent/src/__fixtures__/tls) are
+# already tracked and unaffected.
+*.pfx
+*.p12
+*signing*.pem
+*signing*.key
+*private*.pem
+# Terraform state, variables and saved plans, wherever terraform is run
+# (deploy/single-server/terraform/.gitignore also covers its own folder).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+terraform.tfvars
+*.auto.tfvars

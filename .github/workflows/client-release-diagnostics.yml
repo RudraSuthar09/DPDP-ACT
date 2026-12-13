@@ -1,0 +1,149 @@
+# Client release diagnostics: checks, WITHOUT building or publishing anything,
+# that the credentials client-release.yml uses can publish to the release
+# bucket and that what they publish is publicly downloadable over HTTPS.
+#
+# Started only by hand (Actions -> Client release diagnostics -> Run workflow).
+# Runs in the same "client-release" environment, with the same credential
+# expression, as client-release.yml, so a pass here means the release job's
+# AWS access works. It touches ONE object only:
+#   s3://<bucket>/client-releases/diagnostics/upload-test.txt
+# (harmless text, overwritten on every run; old versions expire with the
+# bucket's 90-day noncurrent-version rule). It never deletes anything (the
+# publisher policy has no delete permission), never touches stable/,
+# manifests/, packages/ or installers/, and needs no signing key.
+#
+# The repository is public, so its Actions logs are public: this workflow
+# prints the AWS error text and the caller ARN, never a secret.
+name: Client release diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-release
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  RELEASE_BUCKET: dpdp-client-releases-160895053784
+  RELEASE_PREFIX: client-releases
+
+jobs:
+  diagnose:
+    name: Check release-bucket access
+    runs-on: ubuntu-latest
+    environment: client-release
+    timeout-minutes: 10
+    steps:
+      - name: Configure AWS credentials (same as client-release.yml)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.CLIENT_RELEASE_AWS_ACCESS_KEY_ID || secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.CLIENT_RELEASE_AWS_SECRET_ACCESS_KEY || secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Diagnose
+        shell: bash
+        env:
+          USING_DEDICATED_KEYS: ${{ secrets.CLIENT_RELEASE_AWS_ACCESS_KEY_ID != '' }}
+        run: |
+          set -u
+          failures=0
+          uploaded=0
+          summary="$GITHUB_STEP_SUMMARY"
+          key="$RELEASE_PREFIX/diagnostics/upload-test.txt"
+          url="https://$RELEASE_BUCKET.s3.$AWS_REGION.amazonaws.com/$key"
+          echo "## Client release diagnostics" >> "$summary"
+          if [ "$USING_DEDICATED_KEYS" = "true" ]; then
+            echo "Credentials: CLIENT_RELEASE_AWS_* secrets" | tee -a "$summary"
+          else
+            echo "Credentials: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (the ci.yml deployer)" | tee -a "$summary"
+          fi
+
+          # Explain an AWS error in one line. The text is AWS's own; the hint
+          # names the smallest change that fixes that kind of denial.
+          explain() {
+            local err="$1"
+            echo "AWS error: $err"
+            echo "- AWS error: \`$(echo "$err" | tr '\n' ' ' | cut -c1-600)\`" >> "$summary"
+            local hint=""
+            case "$err" in
+              *"service control policy"*) hint="An AWS Organizations SCP denies this. Ask the organization's management account to exempt s3:PutObject/s3:GetObject/s3:ListBucket on arn:aws:s3:::$RELEASE_BUCKET(/client-releases/*) for this user, or use a separate account/user outside that SCP. IAM policy changes alone cannot override an SCP." ;;
+              *"permissions boundary"*) hint="The user's permissions boundary denies this. Add the same three actions on the release bucket to the boundary policy." ;;
+              *"resource control policy"*) hint="An AWS Organizations RCP denies this. Exempt the release bucket in the RCP." ;;
+              *"resource-based policy"*) hint="The bucket policy denies this request. Compare it with releases.tf (only the HttpsOnly deny should exist)." ;;
+              *"identity-based policy"*|*"no identity-based policy allows"*) hint="No IAM policy allows it: attach deploy/single-server/iam/client-release-publisher-policy.json (DPDPClientReleasePublisher) to the user shown above." ;;
+              *NoSuchBucket*) hint="The bucket does not exist under this name/region." ;;
+              *InvalidAccessKeyId*|*SignatureDoesNotMatch*|*InvalidClientTokenId*) hint="The access key secret is wrong, inactive or for another account." ;;
+              *AccessDenied*|*Forbidden*|*403*) hint="Denied without a reason in the message. Check, in order: an Organizations SCP, a permissions boundary, the bucket policy, and that DPDPClientReleasePublisher is attached to the user shown above." ;;
+            esac
+            if [ -n "$hint" ]; then echo "Hint: $hint"; echo "  - Hint: $hint" >> "$summary"; fi
+          }
+
+          echo "### 1. AWS identity" >> "$summary"
+          if out=$(aws sts get-caller-identity --query Arn --output text 2>&1); then
+            echo "Caller: $out" | tee -a "$summary"
+          else
+            explain "$out"; failures=$((failures+1))
+          fi
+
+          echo "### 2. Upload a test file" >> "$summary"
+          body="DPDP client release diagnostic. Run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT, commit $GITHUB_SHA, $(date -u +%Y-%m-%dT%H:%M:%SZ). Harmless; safe to delete."
+          printf '%s\n' "$body" > upload-test.txt
+          if out=$(aws s3 cp upload-test.txt "s3://$RELEASE_BUCKET/$key" --content-type text/plain --cache-control no-cache 2>&1); then
+            echo "PASS: uploaded s3://$RELEASE_BUCKET/$key" | tee -a "$summary"
+            uploaded=1
+          else
+            echo "FAIL: upload (s3:PutObject)" | tee -a "$summary"
+            explain "$out"; failures=$((failures+1))
+          fi
+
+          echo "### 3. Read it back with the same credentials" >> "$summary"
+          # client-release.yml uses head-object to refuse overwriting a
+          # published version; a missing key must answer 404 (needs
+          # s3:ListBucket), not 403, or that check is blind.
+          if out=$(aws s3api head-object --bucket "$RELEASE_BUCKET" --key "$key" --query ContentLength --output text 2>&1); then
+            echo "PASS: head-object on the test file ($out bytes)" | tee -a "$summary"
+          else
+            echo "FAIL: head-object (s3:GetObject)" | tee -a "$summary"
+            explain "$out"; failures=$((failures+1))
+          fi
+          out=$(aws s3api head-object --bucket "$RELEASE_BUCKET" --key "$RELEASE_PREFIX/diagnostics/does-not-exist-$GITHUB_RUN_ID" 2>&1)
+          case "$out" in
+            *"Not Found"*|*404*) echo "PASS: a missing key answers 404 (the release's never-overwrite check works)" | tee -a "$summary" ;;
+            *) echo "FAIL: a missing key did not answer 404 (s3:ListBucket on the client-releases/ prefix is missing, so the release's never-overwrite check cannot see existing files)" | tee -a "$summary"; explain "$out"; failures=$((failures+1)) ;;
+          esac
+
+          echo "### 4. Public download over HTTPS (no credentials)" >> "$summary"
+          if [ "$uploaded" -eq 0 ]; then
+            echo "SKIPPED: nothing was uploaded, so there is nothing to download (a missing object answers 403 publicly, which would be misleading)" | tee -a "$summary"
+            code=skipped
+          else
+            code=$(curl -sS -o downloaded.txt -w '%{http_code}' -H 'Cache-Control: no-cache' "$url" || echo "curl-error")
+          fi
+          if [ "$code" = "skipped" ]; then
+            :
+          elif [ "$code" = "200" ] && cmp -s upload-test.txt downloaded.txt; then
+            echo "PASS: $url is public and matches what was uploaded" | tee -a "$summary"
+          elif [ "$code" = "200" ]; then
+            echo "FAIL: $url answered 200 but the content differs (stale copy or wrong object)" | tee -a "$summary"; failures=$((failures+1))
+          else
+            echo "FAIL: $url answered HTTP $code" | tee -a "$summary"
+            explain "$(head -c 600 downloaded.txt 2>/dev/null)"
+            echo "  - Hint: public read comes from the bucket policy statement PublicReadOfSignedClientReleases (s3:GetObject on client-releases/*) and needs BlockPublicPolicy/RestrictPublicBuckets off at bucket AND account level." >> "$summary"
+            failures=$((failures+1))
+          fi
+          # The bucket policy denies plain HTTP; this is a check, not a requirement to pass the job.
+          hcode=$(curl -s -o /dev/null -w '%{http_code}' "http://$RELEASE_BUCKET.s3.$AWS_REGION.amazonaws.com/$key" || true)
+          echo "Info: plain HTTP answered $hcode (403 expected: HttpsOnly)" | tee -a "$summary"
+
+          echo "### Result" >> "$summary"
+          if [ "$failures" -eq 0 ]; then
+            echo "All checks passed: client-release.yml can publish to this bucket." | tee -a "$summary"
+          else
+            echo "$failures check(s) failed." | tee -a "$summary"
+            exit 1
+          fi
