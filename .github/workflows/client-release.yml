@@ -284,8 +284,12 @@ jobs:
         run: |
           foreach ($e in (Get-Content release-work/entries/*.json -Raw | ForEach-Object { $_ | ConvertFrom-Json })) {
             $key = "$env:RELEASE_PREFIX/$($e.entry.package.file)"
-            aws s3api head-object --bucket $env:RELEASE_BUCKET --key $key 2>$null | Out-Null
+            # Upload only when S3 positively answers 404 (absent). Any other
+            # failure (403, throttling, network) could hide an existing file, so
+            # it stops the release instead of risking an overwrite.
+            $head = & { $ErrorActionPreference = 'Continue'; aws s3api head-object --bucket $env:RELEASE_BUCKET --key $key 2>&1 } | Out-String
             if ($LASTEXITCODE -eq 0) { throw "$key already exists: published versions are immutable. Raise the version." }
+            if ($head -notmatch '404|Not Found') { throw "Could not confirm that $key is unpublished, so nothing was uploaded: $head" }
             $local = if ($e.component -eq 'gateway') { "gateway-installer/dist/" } else { "installer/dist/" }
             aws s3 cp ($local + (Split-Path -Leaf $e.entry.package.file)) "s3://$env:RELEASE_BUCKET/$key" --content-type application/octet-stream --cache-control "public, max-age=31536000, immutable"
             if ($LASTEXITCODE -ne 0) { throw "upload failed: $key" }

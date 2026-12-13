@@ -50,7 +50,10 @@ jobs:
         env:
           USING_DEDICATED_KEYS: ${{ secrets.CLIENT_RELEASE_AWS_ACCESS_KEY_ID != '' }}
         run: |
-          set -u
+          # GitHub runs bash steps with -e; this script expects some AWS calls
+          # to fail (the missing-object check exits 254 by design) and counts
+          # failures itself, so it must not stop at the first non-zero exit.
+          set +e -u
           failures=0
           uploaded=0
           summary="$GITHUB_STEP_SUMMARY"
