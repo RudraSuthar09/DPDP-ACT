@@ -61,7 +61,14 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
     sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -130,7 +137,9 @@ textarea {
   background: var(--panel);
   color: var(--text);
   font: inherit;
-  transition: border-color var(--transition), box-shadow var(--transition);
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
 }
 input::placeholder,
 textarea::placeholder {
@@ -148,7 +157,10 @@ button {
   background: var(--panel);
   color: var(--text);
   cursor: pointer;
-  transition: background var(--transition), border-color var(--transition), box-shadow var(--transition),
+  transition:
+    background var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition),
     color var(--transition);
 }
 button:hover:not(:disabled) {
@@ -291,7 +303,9 @@ button.danger:hover:not(:disabled) {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   color: var(--text);
-  transition: background var(--transition), color var(--transition);
+  transition:
+    background var(--transition),
+    color var(--transition);
 }
 .nav-item:hover {
   text-decoration: none;
@@ -470,7 +484,9 @@ td.mono {
   border-radius: var(--radius);
   padding: 16px 18px;
   box-shadow: var(--shadow-sm);
-  transition: box-shadow var(--transition), border-color var(--transition);
+  transition:
+    box-shadow var(--transition),
+    border-color var(--transition);
 }
 .stat-tile:hover {
   box-shadow: var(--shadow-md);
@@ -711,7 +727,11 @@ td.mono {
   border-radius: 8px;
   box-shadow: 0 0 0 9999px rgba(26, 26, 30, 0.45);
   pointer-events: none;
-  transition: top 0.15s ease, left 0.15s ease, width 0.15s ease, height 0.15s ease;
+  transition:
+    top 0.15s ease,
+    left 0.15s ease,
+    width 0.15s ease,
+    height 0.15s ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .tour-ring {
@@ -944,7 +964,9 @@ td.mono {
   font-weight: 500;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
-  transition: color var(--transition), border-color var(--transition);
+  transition:
+    color var(--transition),
+    border-color var(--transition);
 }
 .subtab:hover {
   color: var(--text);
@@ -1010,7 +1032,9 @@ button.link-button:hover:not(:disabled) {
   border-radius: var(--radius);
   padding: 16px 18px;
   box-shadow: var(--shadow-sm);
-  transition: box-shadow var(--transition), border-color var(--transition);
+  transition:
+    box-shadow var(--transition),
+    border-color var(--transition);
 }
 .entry-card:hover {
   box-shadow: var(--shadow-md);
@@ -1055,4 +1079,360 @@ button.link-button:hover:not(:disabled) {
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+}
+
+/* --- Gateway status (one indicator in the header, shared by every module) --- */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.gateway-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--panel);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.gateway-pill:hover {
+  border-color: var(--border-strong);
+  text-decoration: none;
+}
+.gateway-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b8bbc4;
+}
+.gateway-pill.ok .gateway-dot {
+  background: var(--ok);
+}
+.gateway-pill.warn .gateway-dot {
+  background: #d08a1e;
+}
+.gateway-pill.bad .gateway-dot {
+  background: var(--danger);
+}
+
+/* --- Module register: Add Records / View Data --- */
+.module-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 4px 0 24px;
+}
+.module-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+.module-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+  text-decoration: none;
+}
+.module-card.current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.module-card-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--accent);
+}
+.module-card.current .module-card-icon {
+  background: var(--panel);
+}
+.module-card-title {
+  font-size: 1.02rem;
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+.module-card-text {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.module-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.module-secondary a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.module-secondary a:hover {
+  border-color: var(--muted);
+  text-decoration: none;
+}
+.module-secondary a.current {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.module-back {
+  display: inline-block;
+  margin-bottom: 12px;
+  font-size: 0.88rem;
+}
+
+.action-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.action-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+.action-tile h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+.action-tile p {
+  margin: 0;
+  flex: 1;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.action-tile button,
+.action-tile select {
+  width: 100%;
+}
+.action-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 20px 0 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.action-steps b {
+  color: var(--text);
+}
+
+.register-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #f1c7c2;
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius);
+  background: #fdf3f2;
+  font-size: 0.9rem;
+}
+.register-alert button {
+  flex: none;
+}
+
+/* --- Excel-style register grid --- */
+.sheet-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sheet-toolbar input,
+.sheet-toolbar select {
+  width: auto;
+}
+.sheet-count {
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sheet-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 300px);
+  min-height: 220px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+.sheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  table-layout: fixed;
+  font-size: 0.84rem;
+}
+.sheet th,
+.sheet td {
+  padding: 6px 10px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f1f2f5;
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: inset 0 -1px 0 var(--border-strong);
+}
+.sheet tbody tr:hover td {
+  background: #fbf6f3;
+}
+.sheet .sheet-rownum,
+.sheet .sheet-actions {
+  position: sticky;
+  z-index: 1;
+  background: #f7f8fa;
+  color: var(--muted);
+}
+.sheet th.sheet-rownum,
+.sheet th.sheet-actions {
+  z-index: 3;
+  background: #eceef2;
+}
+.sheet .sheet-rownum {
+  left: 0;
+  width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sheet .sheet-actions {
+  left: 52px;
+  width: 104px;
+  box-shadow: inset -1px 0 0 var(--border-strong);
+}
+.sheet .sheet-actions button {
+  padding: 0;
+  margin-right: 10px;
+  font-size: 0.82rem;
+}
+.sheet-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.sheet-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.sheet-pager select {
+  width: auto;
+}
+
+@media (max-width: 760px) {
+  .module-cards {
+    grid-template-columns: 1fr;
+  }
+  .sheet-wrap {
+    max-height: none;
+  }
+}
+
+/* --- Download menu (e.g. the Data Inventory report) --- */
+.download-menu {
+  position: relative;
+}
+.download-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.download-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.download-menu > summary::after {
+  content: ' ▾';
+}
+.button-like {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.button-like:hover {
+  border-color: var(--muted);
+}
+.download-menu-items {
+  position: absolute;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  margin-top: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-md);
+}
+.download-menu-items button {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 8px 10px;
+}
+.download-menu-items button:hover {
+  background: var(--accent-soft);
 }

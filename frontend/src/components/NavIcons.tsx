@@ -124,6 +124,18 @@ export function ProcessorsIcon() {
 }
 
 /** Compliance Checklist: a list with ticks. */
+/** Sources & Storage: a database cylinder beside a folder. */
+export function SourcesIcon() {
+  return (
+    <svg {...BASE}>
+      <ellipse cx="8" cy="6" rx="5" ry="2.2" />
+      <path d="M3 6v8c0 1.2 2.2 2.2 5 2.2" />
+      <path d="M3 10c0 1.2 2.2 2.2 5 2.2" />
+      <path d="M12 12h3l1.5 1.6H21v6.2a1.2 1.2 0 0 1-1.2 1.2h-6.6a1.2 1.2 0 0 1-1.2-1.2z" />
+    </svg>
+  );
+}
+
 export function ChecklistIcon() {
   return (
     <svg {...BASE}>
@@ -144,6 +156,7 @@ export const NAV_ICONS: Record<string, () => React.JSX.Element> = {
   '/processors': ProcessorsIcon,
   '/checklist': ChecklistIcon,
   '/team': TeamIcon,
+  '/data-sources': SourcesIcon,
   '/audit': AuditIcon,
   '/settings/notifications': NotificationsIcon,
   '/settings': SettingsIcon,

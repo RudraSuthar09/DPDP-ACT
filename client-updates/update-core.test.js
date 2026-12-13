@@ -584,3 +584,68 @@ test('controller: a development copy (no installed applier) never starts an inst
     f.server.close();
   }
 });
+
+test('a failed manifest fetch says what actually happened (not always "check the internet")', async () => {
+  const reply = (status) => async () => new Response('', { status });
+  const failWith = async (fetchImpl) =>
+    core.fetchManifestText(fetchImpl, 'https://x.invalid/r/stable/manifest.json').then(
+      () => null,
+      (err) => err.code,
+    );
+  // S3 NoSuchBucket / nothing published yet / no read access.
+  assert.equal(await failWith(reply(404)), 'UPDATE_SERVICE_NOT_CONFIGURED');
+  assert.equal(await failWith(reply(403)), 'UPDATE_SERVICE_NOT_CONFIGURED');
+  assert.equal(await failWith(reply(503)), 'UPDATE_SERVICE_UNAVAILABLE');
+  assert.equal(await failWith(reply(429)), 'UPDATE_SERVICE_UNAVAILABLE');
+  // No HTTP answer at all: offline, DNS, TLS, proxy.
+  assert.equal(
+    await failWith(async () => {
+      throw new TypeError('fetch failed');
+    }),
+    'NETWORK_UNREACHABLE',
+  );
+});
+
+test('controller: the check result is reported truthfully (up to date only after a verified manifest)', async () => {
+  const p = payload({ components: { gateway: { version: '0.2.0', bytes: GW } } });
+  const installed = { desktop: null, gateway: '0.2.0' };
+  const f = await controllerFixture({ envelope: sign(p), p, installed });
+  try {
+    const base = `http://127.0.0.1:${f.server.address().port}/`;
+    // Nothing published at this address (the server answers 404).
+    const missing = createUpdateController({ ...baseOpts(f, `${base}missing/`) });
+    let s = await missing.check();
+    assert.equal(s.lastError, 'UPDATE_SERVICE_NOT_CONFIGURED');
+    assert.equal(s.lastCheckOk, false);
+    assert.match(s.lastErrorText, /no release information/);
+    assert.equal(s.releaseTrust, 'test');
+    assert.equal(s.updatesAvailable, false);
+
+    // A manifest signed by a key this build does not trust.
+    const foreign = makeKey('test', 'k-other');
+    const routes = { '/r/stable/manifest.json': sign(p, foreign, 'k-other') };
+    const other = await startServer(routes);
+    try {
+      const untrusted = createUpdateController({ ...baseOpts(f, other.base) });
+      s = await untrusted.check();
+      assert.ok(['MANIFEST_UNKNOWN_KEY', 'MANIFEST_SIGNATURE_INVALID'].includes(s.lastError));
+      assert.equal(s.lastCheckOk, false);
+      assert.match(s.lastErrorText, /not signed by DPDP/);
+    } finally {
+      other.server.close();
+    }
+
+    // A valid, trusted manifest with nothing newer: up to date, and only now.
+    const good = createUpdateController({
+      ...baseOpts(f, `${base}r/`),
+      readInstalled: () => installed,
+    });
+    s = await good.check();
+    assert.equal(s.lastError, null);
+    assert.equal(s.lastErrorText, null);
+    assert.equal(s.lastCheckOk, true);
+    assert.equal(s.updatesAvailable, false);
+  } finally {
+    f.server.close();
+  }
+});

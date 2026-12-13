@@ -19,5 +19,5 @@ export default async function RegisterRedirect({
 }) {
   const { register } = await params;
   const target = MODULE_ROUTE[register];
-  redirect(target ? (target === '/checklist' ? target : `${target}?view=records`) : '/dashboard');
+  redirect(target ? `${target}?view=data` : '/dashboard');
 }

@@ -182,10 +182,15 @@ export default function ConsentRegisterModule() {
     <ModuleRegisterViews
       register="consent"
       title="Consent Register"
-      subtitle="Consent collected from your customers: your register records and the consent receipts behind them."
-      workflowView="receipts"
-      workflowLabel="Consent receipts"
-      workflow={<ConsentRegisterPage />}
+      subtitle="Consent given by your customers, for each purpose."
+      workflows={[
+        {
+          view: 'receipts',
+          label: 'Consent receipts',
+          content: <ConsentRegisterPage />,
+          hidden: true,
+        },
+      ]}
     />
   );
 }

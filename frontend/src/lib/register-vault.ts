@@ -21,6 +21,11 @@ import type {
   RegisterViewRow,
 } from '@dpdp/shared';
 import { apiFetch, ApiError } from './api';
+import {
+  getActiveGatewayDevice,
+  reportGatewayReachable,
+  reportGatewayUnreachable,
+} from './gateway-state';
 
 export type RegisterTarget = RegisterKey | 'all';
 
@@ -55,13 +60,9 @@ interface ActiveDevice {
   status: string;
 }
 
+/** The tenant's Gateway, from the app-wide connection state (looked up once, shared). */
 async function activeDevice(): Promise<ActiveDevice & { endpoint: string }> {
-  let device: ActiveDevice | null;
-  try {
-    device = (await apiFetch<{ device: ActiveDevice | null }>('/gateway/devices/active')).device;
-  } catch {
-    device = null;
-  }
+  const device: ActiveDevice | null = await getActiveGatewayDevice();
   if (!device || device.status !== 'active') {
     throw new RegisterVaultError(
       'NO_GATEWAY',
@@ -159,6 +160,7 @@ async function gatewayPost<T>(
     clearTimeout(timer);
   }
   if (!res) {
+    reportGatewayUnreachable();
     if (timedOut) {
       throw new RegisterVaultError(
         'TIMEOUT',
@@ -170,6 +172,7 @@ async function gatewayPost<T>(
       'This browser could not reach the Gateway. Registers are read from the local vault, so open DPDP on the computer (or network) where the DPDP Gateway is installed.',
     );
   }
+  reportGatewayReachable();
   const json = (await res.json().catch(() => ({}))) as {
     error?: string;
     message?: string;

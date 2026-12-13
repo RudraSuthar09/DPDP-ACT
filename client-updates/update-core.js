@@ -372,10 +372,30 @@ async function downloadPackage({ fetchImpl, url, dest, size, sha256, onProgress,
   }
 }
 
-/** Fetches the manifest text with a size cap. */
+/**
+ * Fetches the manifest text with a size cap. Failures are told apart, so the
+ * screen can say what actually happened instead of blaming the connection:
+ *   - NETWORK_UNREACHABLE: no HTTP answer at all (offline, DNS, TLS, proxy);
+ *   - UPDATE_SERVICE_NOT_CONFIGURED: the server answered that there is no
+ *     release information at this address (404/403/410 — e.g. S3
+ *     NoSuchBucket, or nothing published yet);
+ *   - UPDATE_SERVICE_UNAVAILABLE: the server answered with an error (5xx,
+ *     429, anything else).
+ */
 async function fetchManifestText(fetchImpl, url) {
-  const res = await fetchImpl(url, { redirect: 'error', cache: 'no-store' });
-  if (!res.ok) throw new UpdateError('MANIFEST_UNAVAILABLE', `HTTP ${res.status}`);
+  let res;
+  try {
+    res = await fetchImpl(url, { redirect: 'error', cache: 'no-store' });
+  } catch (err) {
+    throw new UpdateError('NETWORK_UNREACHABLE', err && err.message);
+  }
+  if (!res.ok) {
+    const notThere = res.status === 404 || res.status === 403 || res.status === 410;
+    throw new UpdateError(
+      notThere ? 'UPDATE_SERVICE_NOT_CONFIGURED' : 'UPDATE_SERVICE_UNAVAILABLE',
+      `HTTP ${res.status}`,
+    );
+  }
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > MAX_MANIFEST_BYTES) throw new UpdateError('MANIFEST_INVALID');
   return buf.toString('utf8');

@@ -59,10 +59,46 @@ export interface UpdateState {
   } | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** Newer apps: the reason in plain language, and whether the last check verified a manifest. */
+  lastErrorText?: string | null;
+  lastCheckOk?: boolean;
+  /** 'test' builds accept only test-signed releases. */
+  releaseTrust?: 'test' | 'production';
   busy: UpdateBusy | null;
   lastResult: UpdateResult | null;
   updatesAvailable: boolean;
   updateRequired: boolean;
+}
+
+/**
+ * What a failed update check means. Installed apps report a code; older ones
+ * (Platform 1.2.x, Gateway 0.2.x) report MANIFEST_UNAVAILABLE for every HTTP
+ * failure, which cannot tell "nothing published" from "offline", so it is
+ * described as exactly that rather than blamed on the internet connection.
+ */
+export function updateCheckErrorText(state: UpdateState): string {
+  if (state.lastErrorText) return state.lastErrorText;
+  switch (state.lastError) {
+    case 'NETWORK_UNREACHABLE':
+      return 'Could not connect to the DPDP update server. Check this computer’s internet connection (or proxy) and try again.';
+    case 'UPDATE_SERVICE_NOT_CONFIGURED':
+      return 'The update server has no release information for this application yet. Updates have not been published, so nothing can be installed from here.';
+    case 'UPDATE_SERVICE_UNAVAILABLE':
+      return 'The DPDP update server is temporarily unavailable. Try again later.';
+    case 'MANIFEST_UNAVAILABLE':
+      return 'The DPDP update server did not provide release information. Either no update has been published yet or this computer cannot reach the server.';
+    case 'MANIFEST_SIGNATURE_INVALID':
+    case 'MANIFEST_UNKNOWN_KEY':
+      return 'The release information is not signed with a key this application trusts, so it was ignored.';
+    case 'MANIFEST_EXPIRED':
+      return 'The published release information has expired. Try again later.';
+    case 'MANIFEST_REPLAYED':
+      return 'The release information is older than what this computer has already seen and was ignored.';
+    case 'MANIFEST_INVALID':
+      return 'The release information could not be read and was ignored.';
+    default:
+      return 'The update check failed. Try again later.';
+  }
 }
 
 interface DesktopUpdatesBridge {

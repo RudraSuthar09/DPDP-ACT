@@ -300,10 +300,8 @@ export default function DPRequestQueueModule() {
     <ModuleRegisterViews
       register="dpr"
       title="Data Principal Requests"
-      subtitle="Rights requests from data principals: your register records and the request queue."
-      workflowView="queue"
-      workflowLabel="Request queue"
-      workflow={<DPRequestQueuePage />}
+      subtitle="Requests from people exercising their rights under the DPDP Act."
+      workflows={[{ view: 'queue', label: 'Request queue', content: <DPRequestQueuePage /> }]}
     />
   );
 }

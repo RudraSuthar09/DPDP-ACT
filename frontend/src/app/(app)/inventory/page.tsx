@@ -159,10 +159,10 @@ export default function InventoryModule() {
     <ModuleRegisterViews
       register="inventory"
       title="Data Inventory"
-      subtitle="What personal data you hold, why, where and for how long: your register records and your data elements."
-      workflowView="elements"
-      workflowLabel="Data elements"
-      workflow={<InventoryPage />}
+      subtitle="What personal data you hold, why, where, and for how long."
+      workflows={[
+        { view: 'elements', label: 'Data elements', content: <InventoryPage />, hidden: true },
+      ]}
     />
   );
 }

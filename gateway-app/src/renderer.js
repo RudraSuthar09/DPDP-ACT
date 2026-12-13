@@ -810,6 +810,9 @@ function renderUpdates(state) {
     if (b.phase === 'downloading' && b.total)
       text += ` ${b.component === 'desktop' ? 'DPDP Platform' : 'DPDP Gateway'}: ${Math.floor((100 * (b.received || 0)) / b.total)}%`;
     if (b.phase === 'installing' && b.message) text = b.message;
+  } else if (state.lastCheckOk && !state.updatesAvailable && !state.lastResult) {
+    // Only after a signed release manifest was fetched AND verified.
+    text = 'You are up to date.';
   } else if (state.lastResult) {
     const r = state.lastResult;
     const lines = (r.results || []).map(
@@ -822,8 +825,12 @@ function renderUpdates(state) {
   progress.classList.toggle('show', !!text);
 
   const err = document.getElementById('updates-error');
+  const trustNote =
+    state.releaseTrust === 'test'
+      ? ' This is a test build: it accepts only test-signed releases, not production updates.'
+      : '';
   err.textContent = state.lastError
-    ? 'Could not check for updates. Check the internet connection and try again.'
+    ? (state.lastErrorText || 'Could not check for updates. Try again later.') + trustNote
     : '';
   err.classList.toggle('show', !!state.lastError);
 

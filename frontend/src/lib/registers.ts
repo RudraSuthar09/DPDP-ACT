@@ -17,6 +17,7 @@ import type {
 } from '@dpdp/shared';
 import { registerWorkbookPath } from '@dpdp/shared';
 import { apiFetch, ApiError } from './api';
+import { getActiveGatewayDevice, reportGatewayUnreachable } from './gateway-state';
 
 export interface RegisterRecordResponse {
   register: RegisterKey;
@@ -66,16 +67,8 @@ async function gatewayCall<T>(
   path: '/vault/record' | '/vault/names',
   pairingBody: Record<string, string>,
 ): Promise<T> {
-  let device: { id: string; endpoint: string | null; status: string } | null;
-  try {
-    device = (
-      await apiFetch<{ device: { id: string; endpoint: string | null; status: string } | null }>(
-        '/gateway/devices/active',
-      )
-    ).device;
-  } catch {
-    device = null;
-  }
+  // The tenant's Gateway from the app-wide connection state (shared, not re-fetched per call).
+  const device = await getActiveGatewayDevice();
   if (!device || device.status !== 'active') {
     throw new VaultReadError('NO_GATEWAY', 'No DPDP Gateway is connected to this workspace.');
   }
@@ -107,6 +100,7 @@ async function gatewayCall<T>(
     body: JSON.stringify({ nonce }),
   }).catch(() => null);
   if (!res) {
+    reportGatewayUnreachable();
     throw new VaultReadError(
       'UNREACHABLE',
       'This browser could not reach the Gateway. Customer details are read from the local vault, so open DPDP on the computer (or network) where the DPDP Gateway is installed.',

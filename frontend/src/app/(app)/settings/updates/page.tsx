@@ -9,6 +9,7 @@ import { classifyGatewayConnection } from '../../../../lib/gateway-connection';
 import {
   busyText,
   isInsideDesktopApp,
+  updateCheckErrorText,
   useDesktopUpdates,
   type ComponentName,
   type ComponentUpdate,
@@ -276,9 +277,15 @@ export default function SoftwareUpdatesPage() {
           )}
           {!busy && state.lastResult && <ResultPanel result={state.lastResult} />}
           {state.lastError && (
-            <div className="error" style={{ marginTop: 12 }}>
-              Could not check for updates. Check this computer&apos;s internet connection and try
-              again.
+            <div className="error" style={{ marginTop: 12 }} data-testid="update-check-error">
+              {updateCheckErrorText(state)}
+              {state.releaseTrust === 'test' &&
+                ' This is a test build: it accepts only test-signed releases, not production updates.'}
+            </div>
+          )}
+          {!state.lastError && state.lastCheckOk && !state.updatesAvailable && !busy && (
+            <div className="notice" style={{ marginTop: 12 }} data-testid="update-up-to-date">
+              You are up to date.
             </div>
           )}
           {actionError && (

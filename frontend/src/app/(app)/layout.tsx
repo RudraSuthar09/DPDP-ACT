@@ -12,6 +12,7 @@ import { DialogProvider } from '../../components/Dialog';
 import { NAV_ICONS } from '../../components/NavIcons';
 import { ActivationGate } from '../../components/ActivationGate';
 import { UpdateNotice } from '../../components/UpdateNotice';
+import { GatewayConnectionProvider, GatewayStatusIndicator } from '../../components/GatewayStatus';
 
 /**
  * Customer installation package phase: a fresh installer-provisioned local
@@ -97,51 +98,60 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <ToastProvider>
       <DialogProvider>
         <TourProvider>
-          <div className="shell">
-            <aside className="sidebar">
-              <div className="brand">DPDP Platform</div>
+          <GatewayConnectionProvider>
+            <div className="shell">
+              <aside className="sidebar">
+                <div className="brand">DPDP Platform</div>
 
-              {OVERVIEW_NAV.map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} />
-              ))}
+                {OVERVIEW_NAV.map((item) => (
+                  <NavLink key={item.href} item={item} pathname={pathname} />
+                ))}
 
-              <div className="nav-section">Modules</div>
-              {MODULE_NAV.map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} />
-              ))}
+                <div className="nav-section">Modules</div>
+                {MODULE_NAV.map((item) => (
+                  <NavLink key={item.href} item={item} pathname={pathname} />
+                ))}
 
-              <div className="nav-section">Platform</div>
-              {PLATFORM_NAV.map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} />
-              ))}
-            </aside>
+                <div className="nav-section">Platform</div>
+                {PLATFORM_NAV.map((item) => (
+                  <NavLink key={item.href} item={item} pathname={pathname} />
+                ))}
+              </aside>
 
-            <div className="main">
-              <header className="topbar">
-                <div>
-                  <strong>{user.organisationName}</strong>
-                </div>
-                <div className="who">
-                  {user.fullName} · {user.email} · <span className="mono">{user.role}</span>{' '}
-                  <TakeTheTourButton className="link-button" />
-                  <button className="link-button" style={{ marginLeft: 12 }} onClick={onSignOut}>
-                    Sign out
-                  </button>
-                </div>
-              </header>
-              {connectionError && (
-                <div
-                  className="notice"
-                  style={{ margin: '0 24px', marginTop: 12, borderRadius: 6 }}
-                >
-                  Lost the connection to the server — retrying in the background. You&apos;re still
-                  signed in; this will clear itself once the connection is back.
-                </div>
-              )}
-              <UpdateNotice />
-              <div className="content">{children}</div>
+              <div className="main">
+                <header className="topbar">
+                  <div>
+                    <strong>{user.organisationName}</strong>
+                  </div>
+                  <div className="topbar-right">
+                    <GatewayStatusIndicator />
+                    <div className="who">
+                      {user.fullName} · {user.email} · <span className="mono">{user.role}</span>{' '}
+                      <TakeTheTourButton className="link-button" />
+                      <button
+                        className="link-button"
+                        style={{ marginLeft: 12 }}
+                        onClick={onSignOut}
+                      >
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                </header>
+                {connectionError && (
+                  <div
+                    className="notice"
+                    style={{ margin: '0 24px', marginTop: 12, borderRadius: 6 }}
+                  >
+                    Lost the connection to the server — retrying in the background. You&apos;re
+                    still signed in; this will clear itself once the connection is back.
+                  </div>
+                )}
+                <UpdateNotice />
+                <div className="content">{children}</div>
+              </div>
             </div>
-          </div>
+          </GatewayConnectionProvider>
         </TourProvider>
       </DialogProvider>
     </ToastProvider>

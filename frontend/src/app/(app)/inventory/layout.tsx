@@ -5,12 +5,12 @@ import { usePathname } from 'next/navigation';
 import { RopaExportButton } from '../../../components/RopaExportButton';
 
 const TABS = [
-  { href: '/inventory', label: 'Register' },
-  { href: '/inventory/systems', label: 'Systems & assets' },
-  { href: '/inventory/vendors', label: 'Vendors & processors' },
-  { href: '/inventory/data-flows', label: 'Data flow' },
+  { href: '/inventory', label: 'Records' },
+  { href: '/inventory/systems', label: 'Systems & Assets' },
+  { href: '/inventory/vendors', label: 'Vendors & Processors' },
+  { href: '/inventory/data-flows', label: 'Data Flow' },
   // Sector templates (Hotel / CA starters among them) — visible again.
-  { href: '/inventory/templates', label: 'Sector templates' },
+  { href: '/inventory/templates', label: 'Sector Templates' },
 ];
 
 /**

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import {
   REGISTERS,
   REGISTER_KEYS,
+  registerWorkbookPath,
   type ProcessorImportResult,
   type RegisterColumn,
   type RegisterFieldValues,
@@ -31,8 +32,7 @@ import {
   type RegisterTarget,
   type VaultState,
 } from '../lib/register-vault';
-import { PageHeader } from './PageHeader';
-import { RegisterWorkbookNote } from './RegisterWorkbookNote';
+import { GatewayWarning } from './GatewayStatus';
 import { FieldInput } from './RegisterFieldsPanel';
 import { useToast } from './Toast';
 
@@ -72,7 +72,7 @@ function entryColumn(c: RegisterColumn): RegisterColumn {
   return c.source === 'manual' ? c : { ...c, source: 'manual', required: false };
 }
 
-interface BannerState {
+interface LoadState {
   kind: 'loading' | 'syncing' | 'ready' | 'error';
   state?: VaultState;
   message?: string;
@@ -84,108 +84,54 @@ const STATE_TITLE: Record<VaultState, string> = {
   UNREACHABLE: 'Gateway not reachable from this browser',
   NOT_ALLOWED: 'Not allowed',
   VAULT_UNAVAILABLE: 'Vault unavailable',
-  LOCKED: 'Workbook locked',
+  LOCKED: 'Workbook in use',
   TIMEOUT: 'Gateway did not answer',
   INVALID: 'Check the values',
   CHANGED: 'Record changed',
   FAILED: 'Something went wrong',
 };
 
-/**
- * The columns shown in the register table: a readable summary per register
- * (every column stays available through "Show all columns", View and Edit).
- * Names must match shared/src/registers.ts exactly; unknown names are dropped.
- */
-const SUMMARY_COLUMNS: Record<RegisterKey, readonly string[]> = {
-  consent: [
-    'Consent ID',
-    'Data Principal ID',
-    'Data Principal Name',
-    'Purpose of Processing',
-    'Consent Obtained',
-    'Consent Date',
-    'Processing Status',
-    'Withdrawal Date',
-  ],
-  inventory: [
-    'Department',
-    'Business Process',
-    'Application/System',
-    'Dataset Name',
-    'Personal Data Elements',
-    'Purpose of Processing',
-    'Retention Period',
-    'Risk Rating',
-  ],
-  breach: [
-    'Incident ID',
-    'Date Reported',
-    'Business Unit',
-    'Incident Description',
-    'Risk Severity',
-    'Investigation Status',
-    'Target Closure Date',
-  ],
-  dpr: [
-    'Request ID',
-    'Date Received',
-    'Data Principal Name',
-    'Request Type',
-    'Status',
-    'Target Response Date',
-    'Date Closed',
-  ],
-  grievance: [
-    'Grievance ID',
-    'Date Received',
-    'Data Principal Name',
-    'Grievance Category',
-    'Investigation Status',
-    'Target Resolution Date',
-    'Closure Date',
-  ],
-  processors: [
-    'Vendor ID',
-    'Processor Name',
-    'Service Provided',
-    'Business Owner',
-    'DPA Signed',
-    'Risk Rating',
-    'Status',
-    'Next Review Date',
-  ],
-  checklist: [
-    'Control ID',
-    'DPDP Section',
-    'Compliance Requirement',
-    'Status',
-    'Evidence Required',
-    'Control Owner',
-    'Priority',
-    'Target Date',
-  ],
-};
+/** Readable widths for the register grid (every column is shown). */
+function columnWidth(c: RegisterColumn): number {
+  const n = c.name.toLowerCase();
+  if (
+    /description|details|purpose|remarks|comments|measures|notes|requirement|summary|action|elements|safeguards|objective/.test(
+      n,
+    )
+  )
+    return 260;
+  if (/date|deadline|time/.test(n)) return 130;
+  if (/\bid\b|^id |status|priority|severity|rating|yes|signed|count|volume/.test(n)) return 140;
+  return Math.min(240, Math.max(150, c.name.length * 8 + 28));
+}
+
+export type RegisterSection = 'add' | 'data';
 
 /**
- * One register, read from and written to the business's local vault through
- * its Gateway. `embedded`: shown inside an existing module page (that page
- * owns the title); otherwise a page of its own.
+ * One module's artifact register, read from and written to the business's
+ * local vault through its Gateway. Two sections, chosen by the module page:
+ *   - 'add': add a record, import Excel, download the template, export;
+ *   - 'data': the complete register as a spreadsheet — every artifact column
+ *     in its original order — with search, filters, paging, view and edit.
+ * The Gateway connection itself is shared app-wide (GatewayStatus); this page
+ * only reads the current records when View Data is open, each read with its
+ * own single-use permission.
  */
 export function RegisterPage({
   registerKey,
-  embedded = false,
+  section,
 }: {
   registerKey: RegisterKey;
-  embedded?: boolean;
+  section: RegisterSection;
 }) {
   const def = REGISTERS[registerKey];
   const { user } = useAuth();
   const { showToast } = useToast();
   const canRead = canReadRegister(registerKey, user?.role);
   const canWrite = canWriteRegister(registerKey, user?.role);
-  const canAll = canWriteRegister('all', user?.role);
+  const isChecklist = registerKey === 'checklist';
 
-  const [banner, setBanner] = useState<BannerState>({ kind: 'loading' });
+  const [loadState, setLoadState] = useState<LoadState>({ kind: 'loading' });
   const [page, setPage] = useState<RegisterViewPage | null>(null);
   const [stale, setStale] = useState(false);
   const [search, setSearch] = useState('');
@@ -202,14 +148,18 @@ export function RegisterPage({
   const [editing, setEditing] = useState<'create' | RegisterViewRow | null>(null);
   const [importTarget, setImportTarget] = useState<RegisterTarget | null>(null);
   const [busyFile, setBusyFile] = useState<string | null>(null);
-  const [allColumns, setAllColumns] = useState(false);
+  const [controls, setControls] = useState<RegisterViewRow[] | null>(null);
+  const [controlKey, setControlKey] = useState('');
   const loadSeq = useRef(0);
+  // A change made in Add Records: the next View Data read rebuilds the
+  // workbook from DPDP first, so DPDP-kept records show their new values.
+  const pendingRefresh = useRef(false);
 
   const load = useCallback(
     async (refresh = false) => {
       if (!canRead) return;
       const seq = ++loadSeq.current;
-      setBanner({ kind: refresh ? 'syncing' : 'loading' });
+      setLoadState({ kind: refresh ? 'syncing' : 'loading' });
       try {
         const result = await readRegister(registerKey, {
           search: appliedSearch || undefined,
@@ -222,13 +172,13 @@ export function RegisterPage({
         if (seq !== loadSeq.current) return;
         setPage(result);
         setStale(false);
-        setBanner({ kind: 'ready' });
+        setLoadState({ kind: 'ready' });
       } catch (err) {
         if (seq !== loadSeq.current) return;
         // Keep whatever was shown before, marked as not current: never
         // replace it with an empty register because the Gateway went away.
         setStale(true);
-        setBanner({
+        setLoadState({
           kind: 'error',
           state: err instanceof RegisterVaultError ? err.state : 'FAILED',
           message: err instanceof Error ? err.message : 'The register could not be read.',
@@ -239,13 +189,44 @@ export function RegisterPage({
   );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (section !== 'data') return;
+    const refresh = pendingRefresh.current;
+    pendingRefresh.current = false;
+    void load(refresh);
+  }, [section, load]);
+
+  // Compliance Checklist: Add Records manages the predefined controls.
+  const loadControls = useCallback(async () => {
+    try {
+      const view = await readRegister('checklist', { page: 1, pageSize: 200 });
+      setControls(view.rows);
+    } catch {
+      setControls(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (isChecklist && section === 'add' && canRead) void loadControls();
+  }, [isChecklist, section, canRead, loadControls]);
+
+  const changed = (refresh: boolean) => {
+    if (section === 'data') void load(refresh);
+    else {
+      pendingRefresh.current = pendingRefresh.current || refresh;
+      if (isChecklist) void loadControls();
+    }
+  };
 
   const download = async (target: RegisterTarget, kind: 'template' | 'export') => {
     const label = `${kind}-${target}`;
     setBusyFile(label);
     try {
+      // Records DPDP keeps (processors, register fields of DPDP records) reach
+      // the workbook at the Gateway's next sync: after such a change, sync
+      // first so the export contains it.
+      if (kind === 'export' && pendingRefresh.current) {
+        await readRegister(registerKey, { page: 1, pageSize: 1, refresh: true });
+        pendingRefresh.current = false;
+      }
       const name = await downloadRegisterFile(target, kind);
       showToast(`Downloaded ${name}.`);
     } catch (err) {
@@ -255,100 +236,210 @@ export function RegisterPage({
     }
   };
 
-  const summary = SUMMARY_COLUMNS[registerKey];
-  const summaryColumns = def.columns.filter((c) => summary.includes(c.name));
-  const columns =
-    allColumns || summaryColumns.length === 0 || summaryColumns.length === def.columns.length
-      ? def.columns
-      : summaryColumns;
   const totalPages = page ? Math.max(1, Math.ceil(page.matched / page.pageSize)) : 1;
+  const firstRow = page ? (page.page - 1) * page.pageSize + 1 : 0;
+  const busy = loadState.kind === 'loading' || loadState.kind === 'syncing';
 
   if (!canRead) {
+    return <div className="notice">Your role cannot open this register.</div>;
+  }
+
+  const dialogs = (
+    <>
+      {selected && (
+        <DetailsDrawer
+          registerKey={registerKey}
+          row={selected}
+          canEdit={canWrite}
+          onClose={() => setSelected(null)}
+          onEdit={() => {
+            setEditing(selected);
+            setSelected(null);
+          }}
+        />
+      )}
+      {editing && (
+        <RecordEditor
+          registerKey={registerKey}
+          row={editing === 'create' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message, refresh) => {
+            setEditing(null);
+            showToast(message);
+            changed(refresh);
+          }}
+        />
+      )}
+      {importTarget && (
+        <ImportDialog
+          target={importTarget}
+          onClose={(didChange) => {
+            setImportTarget(null);
+            if (didChange) changed(true);
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (section === 'add') {
+    const chosenControl = controls?.find((r) => r.rowKey === controlKey) ?? null;
     return (
-      <div>
-        {!embedded && <PageHeader title={def.title} />}
-        <div className="notice">Your role cannot open this register.</div>
+      <div data-testid={`register-page-${registerKey}`} data-section="add">
+        <GatewayWarning />
+        <div className="action-tiles" data-testid="register-actions">
+          {canWrite && isChecklist && (
+            <div className="action-tile">
+              <h3>Update a control</h3>
+              <p>
+                Record the status, owner, evidence and dates for one of your checklist controls.
+              </p>
+              <select
+                value={controlKey}
+                onChange={(e) => setControlKey(e.target.value)}
+                aria-label="Control"
+                data-testid="register-control-select"
+              >
+                <option value="">
+                  {controls === null ? 'Loading controls…' : 'Choose a control…'}
+                </option>
+                {(controls ?? []).map((r) => (
+                  <option key={r.rowKey} value={r.rowKey}>
+                    {[r.values['Control ID'], r.values['Compliance Requirement']]
+                      .filter(Boolean)
+                      .join(' — ') || `Row ${r.sheetRow}`}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="primary"
+                type="button"
+                disabled={!chosenControl}
+                onClick={() => chosenControl && setEditing(chosenControl)}
+                data-testid="register-add"
+              >
+                Update control
+              </button>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => setEditing('create')}
+                data-testid="register-add-custom"
+                style={{ width: 'auto', alignSelf: 'flex-start' }}
+              >
+                Add a custom control
+              </button>
+            </div>
+          )}
+          {canWrite && !isChecklist && (
+            <div className="action-tile">
+              <h3>Add Record</h3>
+              <p>Fill in a new {def.title} record, field by field.</p>
+              <button
+                className="primary"
+                type="button"
+                onClick={() => setEditing('create')}
+                data-testid="register-add"
+              >
+                Add Record
+              </button>
+            </div>
+          )}
+          {canWrite && (
+            <div className="action-tile">
+              <h3>Import Excel</h3>
+              <p>Upload a filled-in template. You see a preview before anything is saved.</p>
+              <button
+                type="button"
+                onClick={() => setImportTarget(registerKey)}
+                data-testid="register-import"
+              >
+                Import Excel
+              </button>
+            </div>
+          )}
+          <div className="action-tile">
+            <h3>Download Template</h3>
+            <p>The blank {def.title} workbook, with the exact columns DPDP expects.</p>
+            <button
+              type="button"
+              disabled={busyFile !== null}
+              onClick={() => void download(registerKey, 'template')}
+              data-testid="register-template"
+            >
+              {busyFile === `template-${registerKey}` ? 'Preparing…' : 'Download Template'}
+            </button>
+          </div>
+          <div className="action-tile">
+            <h3>Export Excel</h3>
+            <p>Download every record in this register as an Excel workbook.</p>
+            <button
+              type="button"
+              disabled={busyFile !== null}
+              onClick={() => void download(registerKey, 'export')}
+              data-testid="register-export"
+            >
+              {busyFile === `export-${registerKey}` ? 'Preparing…' : 'Export Excel'}
+            </button>
+          </div>
+        </div>
+        {canWrite && (
+          <div className="action-steps">
+            <span>
+              <b>1.</b> Download the template
+            </span>
+            <span>
+              <b>2.</b> Fill it in with Excel
+            </span>
+            <span>
+              <b>3.</b> Import it and check the preview
+            </span>
+            <span>
+              <b>4.</b> Open View Data to see the records
+            </span>
+          </div>
+        )}
+        {dialogs}
       </div>
     );
   }
 
+  const applyFilters = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPageNo(1);
+    setAppliedSearch(search.trim());
+    setAppliedFilter({ column: filterColumn, value: filterValue.trim() });
+  };
+  const filtered = !!(appliedSearch || appliedFilter.column);
+
   return (
-    <div data-testid={`register-page-${registerKey}`}>
-      {!embedded && (
-        <PageHeader
-          title={def.title}
-          subtitle={`The ${def.columns.length}-column register kept in your local vault, read and updated through your Gateway.`}
-        />
+    <div data-testid={`register-page-${registerKey}`} data-section="data">
+      {loadState.kind === 'error' && (
+        <div
+          className="register-alert"
+          data-testid="register-status"
+          data-state={loadState.state}
+          role="alert"
+        >
+          <div>
+            <strong>{STATE_TITLE[loadState.state ?? 'FAILED']}.</strong> {loadState.message}
+          </div>
+          <button type="button" onClick={() => void load(false)} data-testid="register-retry">
+            Retry
+          </button>
+        </div>
+      )}
+      {loadState.kind !== 'error' && (
+        <span hidden data-testid="register-status" data-state={loadState.kind} />
       )}
 
-      <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8 }} data-testid="register-actions">
-        {canWrite && (
-          <>
-            <button
-              className="primary"
-              type="button"
-              onClick={() => setEditing('create')}
-              data-testid="register-add"
-            >
-              Add record
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportTarget(registerKey)}
-              data-testid="register-import"
-            >
-              Import Excel
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          disabled={busyFile !== null}
-          onClick={() => void download(registerKey, 'template')}
-          data-testid="register-template"
-        >
-          {busyFile === `template-${registerKey}` ? 'Preparing…' : 'Download template'}
-        </button>
-        <button
-          type="button"
-          disabled={busyFile !== null}
-          onClick={() => void download(registerKey, 'export')}
-          data-testid="register-export"
-        >
-          {busyFile === `export-${registerKey}` ? 'Preparing…' : 'Export Excel'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void load(true)}
-          disabled={banner.kind === 'loading' || banner.kind === 'syncing'}
-          data-testid="register-refresh"
-          style={{ marginLeft: 'auto' }}
-        >
-          {banner.kind === 'syncing' ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </div>
-
-      <StatusBanner
-        banner={banner}
-        page={page}
-        onRetry={() => void load(banner.kind === 'error' ? false : true)}
-      />
-
-      <form
-        className="toolbar"
-        style={{ flexWrap: 'wrap', gap: 8 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPageNo(1);
-          setAppliedSearch(search.trim());
-          setAppliedFilter({ column: filterColumn, value: filterValue.trim() });
-        }}
-      >
+      <form className="sheet-toolbar" onSubmit={applyFilters}>
         <input
-          placeholder="Search every column…"
+          type="search"
+          placeholder="Search all columns…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ maxWidth: 320 }}
+          style={{ width: 260 }}
           data-testid="register-search"
         />
         <select
@@ -356,10 +447,10 @@ export function RegisterPage({
           onChange={(e) => setFilterColumn(e.target.value)}
           aria-label="Filter column"
           data-testid="register-filter-column"
-          style={{ maxWidth: 240 }}
+          style={{ maxWidth: 220 }}
         >
-          <option value="">Filter: any column</option>
-          {columns.map((c) => (
+          <option value="">Filter by column…</option>
+          {def.columns.map((c) => (
             <option key={c.name} value={c.name}>
               {c.name}
             </option>
@@ -370,13 +461,13 @@ export function RegisterPage({
           value={filterValue}
           disabled={!filterColumn}
           onChange={(e) => setFilterValue(e.target.value)}
-          style={{ maxWidth: 200 }}
+          style={{ width: 170 }}
           data-testid="register-filter-value"
         />
         <button type="submit" data-testid="register-apply">
           Apply
         </button>
-        {(appliedSearch || appliedFilter.column) && (
+        {filtered && (
           <button
             type="button"
             className="link-button"
@@ -392,205 +483,208 @@ export function RegisterPage({
             Clear
           </button>
         )}
-        {summaryColumns.length > 0 && summaryColumns.length < def.columns.length && (
-          <label
-            style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 0 0 auto' }}
-            className="muted"
-          >
-            <input
-              type="checkbox"
-              style={{ width: 'auto' }}
-              checked={allColumns}
-              onChange={(e) => setAllColumns(e.target.checked)}
-              data-testid="register-all-columns"
-            />
-            Show all {def.columns.length} columns
-          </label>
-        )}
-        {page && (
-          <span
-            className="muted"
-            style={{ marginLeft: summaryColumns.length < def.columns.length ? 12 : 'auto' }}
-            data-testid="register-count"
-          >
-            {page.matched} of {page.total} records
-          </span>
-        )}
+        <span className="sheet-count" data-testid="register-count">
+          {page
+            ? filtered
+              ? `${page.matched} of ${page.total} records`
+              : `${page.total} record${page.total === 1 ? '' : 's'}`
+            : busy
+              ? 'Loading…'
+              : ''}
+        </span>
+        <button
+          type="button"
+          onClick={() => void load(true)}
+          disabled={busy}
+          data-testid="register-refresh"
+        >
+          {loadState.kind === 'syncing' ? 'Refreshing…' : 'Refresh'}
+        </button>
       </form>
 
-      {page && (
-        <div style={{ opacity: stale ? 0.55 : 1 }}>
-          {stale && (
-            <p className="muted" data-testid="register-stale">
-              Showing the rows last read from the vault — they may not be current.
-            </p>
-          )}
-          {page.rows.length === 0 ? (
-            <p className="muted" data-testid="register-empty">
-              {page.total === 0
-                ? 'This register has no records yet. Add one, or import an Excel file.'
-                : 'No record matches this search.'}
-            </p>
-          ) : (
-            <div className="table-wrap" style={{ overflowX: 'auto' }}>
-              <table data-testid="register-table" style={{ minWidth: columns.length * 140 }}>
-                <thead>
-                  <tr>
-                    <th style={{ position: 'sticky', left: 0, background: 'var(--panel)' }} />
-                    {columns.map((c) => (
-                      <th key={c.name} style={{ whiteSpace: 'nowrap' }}>
-                        {c.name}
-                      </th>
-                    ))}
-                    <th style={{ whiteSpace: 'nowrap' }}>Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.rows.map((r) => (
-                    <tr key={r.rowKey} data-testid="register-row">
-                      <td style={{ position: 'sticky', left: 0, background: 'var(--panel)' }}>
-                        <button
-                          type="button"
-                          className="link-button"
-                          onClick={() => setSelected(r)}
-                          data-testid="register-view"
-                        >
-                          View
-                        </button>
-                      </td>
-                      {columns.map((c) => (
-                        <td
-                          key={c.name}
-                          style={{
-                            maxWidth: 280,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                          title={r.values[c.name] ?? ''}
-                        >
-                          {r.values[c.name] || <span className="muted">—</span>}
-                        </td>
-                      ))}
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className="badge neutral">
-                          {r.addedBy === 'import' ? 'Imported' : ORIGIN_LABEL[r.origin]}
-                        </span>
-                      </td>
-                    </tr>
+      {stale && page && (
+        <p className="muted" data-testid="register-stale" style={{ margin: '0 0 8px' }}>
+          Showing the records last read from the vault — they may not be current.
+        </p>
+      )}
+
+      {(page || busy) && (
+        <div className="sheet-wrap" style={{ opacity: stale ? 0.55 : 1 }} aria-busy={busy}>
+          <table className="sheet" data-testid="register-table">
+            <colgroup>
+              <col style={{ width: 52 }} />
+              <col style={{ width: 104 }} />
+              {def.columns.map((c) => (
+                <col key={c.name} style={{ width: columnWidth(c) }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                <th className="sheet-rownum" scope="col" aria-label="Row" />
+                <th className="sheet-actions" scope="col" aria-label="Actions" />
+                {def.columns.map((c) => (
+                  <th key={c.name} scope="col" title={c.name} data-testid="register-column">
+                    {c.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {page?.rows.map((r, i) => (
+                <tr key={r.rowKey} data-testid="register-row">
+                  <td className="sheet-rownum">{firstRow + i}</td>
+                  <td className="sheet-actions">
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => setSelected(r)}
+                      data-testid="register-view"
+                    >
+                      View
+                    </button>
+                    {canWrite && (
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setEditing(r)}
+                        data-testid="register-row-edit"
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </td>
+                  {def.columns.map((c) => (
+                    <td key={c.name} title={r.values[c.name] ?? ''}>
+                      {r.values[c.name] ?? ''}
+                    </td>
                   ))}
-                </tbody>
-              </table>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(!page || page.rows.length === 0) && (
+            <div className="sheet-empty" data-testid={page ? 'register-empty' : 'register-loading'}>
+              {!page
+                ? 'Loading records from your vault…'
+                : page.total === 0
+                  ? 'No records yet. Use Add Records to add one or import an Excel file.'
+                  : 'No record matches this search.'}
             </div>
           )}
-          <div className="toolbar" style={{ gap: 8 }}>
-            <button
-              type="button"
-              disabled={pageNo <= 1}
-              onClick={() => setPageNo((p) => Math.max(1, p - 1))}
-              data-testid="register-prev"
-            >
-              Previous
-            </button>
-            <span className="muted">
-              Page {page.page} of {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={pageNo >= totalPages}
-              onClick={() => setPageNo((p) => p + 1)}
-              data-testid="register-next"
-            >
-              Next
-            </button>
-            <select
-              aria-label="Rows per page"
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setPageNo(1);
-              }}
-              style={{ maxWidth: 140 }}
-            >
-              {PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n} per page
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
       )}
 
-      {canAll && (
-        <details style={{ marginTop: 16 }} data-testid="register-all-registers">
-          <summary className="muted">All seven registers in one workbook</summary>
-          <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-            <button
-              type="button"
-              disabled={busyFile !== null}
-              onClick={() => void download('all', 'template')}
-              data-testid="register-template-all"
-              title="One workbook with all seven register sheets"
-            >
-              {busyFile === 'template-all' ? 'Preparing…' : 'Download complete template'}
-            </button>
-            <button
-              type="button"
-              disabled={busyFile !== null}
-              onClick={() => void download('all', 'export')}
-              data-testid="register-export-all"
-            >
-              {busyFile === 'export-all' ? 'Preparing…' : 'Export all registers'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportTarget('all')}
-              data-testid="register-import-all"
-            >
-              Import complete workbook
-            </button>
-          </div>
-        </details>
+      {page && page.matched > 0 && (
+        <div className="sheet-pager">
+          <span>
+            Rows {firstRow}–{firstRow + page.rows.length - 1} of {page.matched}
+          </span>
+          <button
+            type="button"
+            disabled={pageNo <= 1 || busy}
+            onClick={() => setPageNo((p) => Math.max(1, p - 1))}
+            data-testid="register-prev"
+            style={{ marginLeft: 'auto' }}
+          >
+            Previous
+          </button>
+          <span>
+            Page {page.page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={pageNo >= totalPages || busy}
+            onClick={() => setPageNo((p) => p + 1)}
+            data-testid="register-next"
+          >
+            Next
+          </button>
+          <select
+            aria-label="Rows per page"
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setPageNo(1);
+            }}
+          >
+            {PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n} per page
+              </option>
+            ))}
+          </select>
+        </div>
       )}
+      {dialogs}
+    </div>
+  );
+}
 
-      <RegisterWorkbookNote register={registerKey} />
-
-      {selected && (
-        <DetailsDrawer
-          registerKey={registerKey}
-          row={selected}
-          canEdit={canWrite}
-          onClose={() => setSelected(null)}
-          onEdit={() => {
-            setEditing(selected);
-            setSelected(null);
-          }}
-        />
-      )}
-
-      {editing && (
-        <RecordEditor
-          registerKey={registerKey}
-          row={editing === 'create' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={(message, refresh) => {
-            setEditing(null);
-            showToast(message);
-            void load(refresh);
-          }}
-        />
-      )}
-
-      {importTarget && (
-        <ImportDialog
-          target={importTarget}
-          onClose={(changed) => {
-            setImportTarget(null);
-            if (changed) void load(true);
-          }}
-        />
-      )}
+/**
+ * The combined workbook (all seven registers in one file): template, export
+ * and import. Kept for administrators on the Sources & Storage page rather
+ * than in every module.
+ */
+export function CombinedWorkbookPanel() {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [busyFile, setBusyFile] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  if (!canWriteRegister('all', user?.role)) return null;
+  const download = async (kind: 'template' | 'export') => {
+    setBusyFile(kind);
+    try {
+      showToast(`Downloaded ${await downloadRegisterFile('all', kind)}.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'The file could not be prepared.', 'error');
+    } finally {
+      setBusyFile(null);
+    }
+  };
+  return (
+    <div className="panel" data-testid="register-all-registers">
+      <h2 style={{ marginTop: 0 }}>Register workbooks</h2>
+      <p className="muted">
+        All seven registers in one Excel workbook — for a first-time bulk load or a complete copy.
+        Each module also has its own template, import and export.
+      </p>
+      <div className="toolbar" style={{ gap: 8 }}>
+        <button
+          type="button"
+          disabled={busyFile !== null}
+          onClick={() => void download('template')}
+          data-testid="register-template-all"
+        >
+          {busyFile === 'template' ? 'Preparing…' : 'Download complete template'}
+        </button>
+        <button
+          type="button"
+          disabled={busyFile !== null}
+          onClick={() => void download('export')}
+          data-testid="register-export-all"
+        >
+          {busyFile === 'export' ? 'Preparing…' : 'Export all registers'}
+        </button>
+        <button type="button" onClick={() => setImporting(true)} data-testid="register-import-all">
+          Import complete workbook
+        </button>
+      </div>
+      <details style={{ marginTop: 8 }}>
+        <summary className="muted">Storage details</summary>
+        <p className="muted" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>
+          Kept in your local vault by the DPDP Gateway. Processors are business records kept in DPDP
+          and written to their workbook.
+        </p>
+        <ul className="muted" style={{ fontSize: '0.85rem' }}>
+          {REGISTER_KEYS.map((k) => (
+            <li key={k}>
+              {REGISTERS[k].title} (worksheet &ldquo;{REGISTERS[k].sheetName}&rdquo;):{' '}
+              <span className="mono">{`<vault folder>\\${registerWorkbookPath(k)}`}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      {importing && <ImportDialog target="all" onClose={() => setImporting(false)} />}
     </div>
   );
 }
@@ -609,64 +703,6 @@ function ModalOverlay({ children, onClick }: { children: ReactNode; onClick?: ()
       {children}
     </div>,
     document.body,
-  );
-}
-
-function StatusBanner({
-  banner,
-  page,
-  onRetry,
-}: {
-  banner: BannerState;
-  page: RegisterViewPage | null;
-  onRetry: () => void;
-}) {
-  if (banner.kind === 'loading') {
-    return (
-      <div className="notice" data-testid="register-status" data-state="loading">
-        Connecting to your Gateway and reading the register from the vault…
-      </div>
-    );
-  }
-  if (banner.kind === 'syncing') {
-    return (
-      <div className="notice" data-testid="register-status" data-state="syncing">
-        Updating the workbook from DPDP and reading it again…
-      </div>
-    );
-  }
-  if (banner.kind === 'error') {
-    return (
-      <div
-        className="notice"
-        data-testid="register-status"
-        data-state={banner.state}
-        style={{ borderColor: 'var(--danger)', background: '#fdeeee' }}
-      >
-        <strong>{STATE_TITLE[banner.state ?? 'FAILED']}.</strong> {banner.message}{' '}
-        <button
-          type="button"
-          className="link-button"
-          onClick={onRetry}
-          data-testid="register-retry"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-  return (
-    <div
-      className="notice"
-      data-testid="register-status"
-      data-state="ready"
-      style={{ background: '#eef8f0', borderColor: '#a9d8b4' }}
-    >
-      Gateway connected · vault ready
-      {page?.workbook.exists === false && ' · the workbook is created at the next sync'}
-      {page?.workbook.updatedAt &&
-        ` · workbook updated ${new Date(page.workbook.updatedAt).toLocaleString()}`}
-    </div>
   );
 }
 
@@ -702,9 +738,13 @@ function DetailsDrawer({
           {row.changedOutsideDpdp && <span className="badge warning"> Changed in Excel</span>}
         </h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          Worksheet row {row.sheetRow}.
+          Row {row.sheetRow} of the register.
           {row.origin === 'platform' &&
-            ' Kept by its DPDP module: the module’s own columns are rewritten at each sync; the register fields can be edited here.'}
+            registerKey === 'consent' &&
+            ' Collected through one of your consent forms: open the submitted form to see the questions and answers exactly as submitted, the documents and the proof of consent.'}
+          {row.origin === 'platform' &&
+            registerKey !== 'consent' &&
+            ' Kept by its DPDP module, which keeps its own fields up to date; the register fields can be edited here.'}
           {row.origin === 'external' &&
             ' This row was typed into the workbook directly; DPDP keeps it as written.'}
           {row.addedBy === 'import' &&
@@ -716,7 +756,7 @@ function DetailsDrawer({
             <tbody>
               {def.columns.map((c) => (
                 <tr key={c.name}>
-                  <td style={{ width: '36%' }}>{c.name}</td>
+                  <td style={{ width: '36%', fontWeight: 500 }}>{c.name}</td>
                   <td style={{ whiteSpace: 'pre-wrap' }}>
                     {row.values[c.name] || <span className="muted">—</span>}
                   </td>
@@ -728,7 +768,9 @@ function DetailsDrawer({
         <div className="modal-actions">
           {href && (
             <Link href={href} data-testid="register-open-module">
-              Open in its module
+              {registerKey === 'consent'
+                ? 'View submitted form, documents and receipt'
+                : 'Open in its module'}
             </Link>
           )}
           {canEdit && (

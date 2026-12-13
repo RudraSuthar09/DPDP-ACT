@@ -26,6 +26,7 @@ import { useAuth } from '../../../lib/auth';
 import { useCapabilities } from '../../../lib/capabilities';
 import { useDialog } from '../../../components/Dialog';
 import { GatewayFilePicker } from '../../../components/GatewayFilePicker';
+import { CombinedWorkbookPanel } from '../../../components/RegisterPage';
 import {
   connectedFolders,
   connectedLocations,
@@ -312,6 +313,8 @@ export default function SourcesAndStoragePage() {
           }}
         />
       )}
+
+      {hasGateway && !loading && <CombinedWorkbookPanel />}
     </div>
   );
 }

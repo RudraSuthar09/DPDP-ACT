@@ -237,10 +237,8 @@ export default function ProcessorsModule() {
     <ModuleRegisterViews
       register="processors"
       title="Third Party Processors"
-      subtitle="External service providers that process personal data on your behalf: your register records and processor management."
-      workflowView="manage"
-      workflowLabel="Manage processors"
-      workflow={<ProcessorsPage />}
+      subtitle="Service providers that process personal data on your behalf."
+      workflows={[{ view: 'manage', label: 'Manage processors', content: <ProcessorsPage /> }]}
     />
   );
 }

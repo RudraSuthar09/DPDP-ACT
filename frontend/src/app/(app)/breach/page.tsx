@@ -359,10 +359,10 @@ export default function BreachRegisterModule() {
     <ModuleRegisterViews
       register="breach"
       title="Data Breach Tracker"
-      subtitle="Personal data breach incidents: your register records, and live incidents with their deadlines."
-      workflowView="incidents"
-      workflowLabel="Incidents & deadlines"
-      workflow={<BreachRegisterPage />}
+      subtitle="Personal data breaches, their investigation and notification."
+      workflows={[
+        { view: 'incidents', label: 'Incidents & deadlines', content: <BreachRegisterPage /> },
+      ]}
     />
   );
 }

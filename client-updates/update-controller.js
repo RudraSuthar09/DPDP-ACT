@@ -183,6 +183,12 @@ function createUpdateController(o) {
         : null,
       lastCheckedAt,
       lastError,
+      // Plain-language reason for lastError (null when the last check succeeded).
+      lastErrorText: lastError ? describeCode(lastError) : null,
+      // True only when the last check fetched AND verified a signed manifest.
+      lastCheckOk: !!lastCheckedAt && !lastError && !!manifest,
+      // 'test' builds accept only releases signed with the test key.
+      releaseTrust: trust.purpose,
       busy,
       lastResult,
       updatesAvailable: summary.some((s) => s.updateAvailable),
@@ -377,9 +383,18 @@ function describeCode(code) {
       return 'The release information is older than what this computer has already seen and was ignored.';
     case 'MANIFEST_EXPIRED':
       return 'The release information has expired. Try again later.';
+    case 'MANIFEST_INVALID':
+      return 'The release information could not be read and was ignored.';
+    case 'NETWORK_UNREACHABLE':
+      return 'Could not connect to the DPDP update server. Check this computer’s internet connection (or proxy) and try again.';
+    case 'UPDATE_SERVICE_NOT_CONFIGURED':
+      return 'The update server has no release information for this application yet. Updates have not been published, so nothing can be installed from here.';
+    case 'UPDATE_SERVICE_UNAVAILABLE':
+      return 'The DPDP update server is temporarily unavailable. Try again later.';
     case 'MANIFEST_UNAVAILABLE':
+      return 'Could not get the release information from the DPDP update server. Try again later.';
     case 'DOWNLOAD_FAILED':
-      return 'Could not reach the DPDP update server. Check the internet connection and try again.';
+      return 'The update could not be downloaded. Check the internet connection and try again.';
     case 'PACKAGE_HASH_MISMATCH':
     case 'PACKAGE_SIZE_MISMATCH':
       return 'The downloaded update did not match the published release and was deleted. Nothing was installed.';

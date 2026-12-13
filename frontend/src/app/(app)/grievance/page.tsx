@@ -254,10 +254,8 @@ export default function GrievanceInboxModule() {
     <ModuleRegisterViews
       register="grievance"
       title="Grievance Register"
-      subtitle="Grievances received, investigated and resolved: your register records and the portal inbox."
-      workflowView="inbox"
-      workflowLabel="Grievance inbox"
-      workflow={<GrievanceInboxPage />}
+      subtitle="Complaints from data principals and how each was resolved."
+      workflows={[{ view: 'inbox', label: 'Grievance inbox', content: <GrievanceInboxPage /> }]}
     />
   );
 }
