@@ -108,7 +108,7 @@ export default function ProcessorPage() {
   return (
     <div>
       <p>
-        <Link href="/processors">← Third Party Processors</Link>
+        <Link href="/processors?view=manage">← Third Party Processors</Link>
       </p>
       <PageHeader
         title={`${p.values['Processor Name'] ?? 'Processor'} (${p.vendorId})`}

@@ -11,9 +11,9 @@ import {
   type RequestTicket,
 } from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../lib/api';
+import { ModuleRegisterViews } from '../../../components/ModuleRegisterViews';
 import { useAuth } from '../../../lib/auth';
 import { slaBadgeClass, slaCountdownLabel, slaUrgency } from '../../../lib/sla';
-import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 interface TeamMember {
   userId: string;
@@ -31,7 +31,7 @@ interface GrievanceListTicket extends RequestTicket {
  * plus the one grievance-specific fact the substrate deliberately does not
  * know: category. See `backend/src/modules/grievance/grievance.controller.ts`.
  */
-export default function GrievanceInboxPage() {
+function GrievanceInboxPage() {
   const [tickets, setTickets] = useState<GrievanceListTicket[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [status, setStatus] = useState<RequestStatus | ''>('');
@@ -77,8 +77,6 @@ export default function GrievanceInboxPage() {
 
   return (
     <div>
-      <h1>Grievance Register</h1>
-      <RegisterWorkbookNote register="grievance" />
       <p className="muted">
         Complaints filed through the public portal, tracked on the shared request substrate. Each
         ticket waits on identity verification before it can be worked.
@@ -247,5 +245,19 @@ function PortalLinkPanel() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Grievance Register: the artifact register (default view) and the grievance inbox. */
+export default function GrievanceInboxModule() {
+  return (
+    <ModuleRegisterViews
+      register="grievance"
+      title="Grievance Register"
+      subtitle="Grievances received, investigated and resolved: your register records and the portal inbox."
+      workflowView="inbox"
+      workflowLabel="Grievance inbox"
+      workflow={<GrievanceInboxPage />}
+    />
   );
 }

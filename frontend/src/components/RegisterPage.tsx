@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import {
   REGISTERS,
   REGISTER_KEYS,
-  registerWorkbookPath,
   type ProcessorImportResult,
   type RegisterColumn,
   type RegisterFieldValues,
@@ -33,6 +32,7 @@ import {
   type VaultState,
 } from '../lib/register-vault';
 import { PageHeader } from './PageHeader';
+import { RegisterWorkbookNote } from './RegisterWorkbookNote';
 import { FieldInput } from './RegisterFieldsPanel';
 import { useToast } from './Toast';
 
@@ -91,14 +91,99 @@ const STATE_TITLE: Record<VaultState, string> = {
   FAILED: 'Something went wrong',
 };
 
-export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
+/**
+ * The columns shown in the register table: a readable summary per register
+ * (every column stays available through "Show all columns", View and Edit).
+ * Names must match shared/src/registers.ts exactly; unknown names are dropped.
+ */
+const SUMMARY_COLUMNS: Record<RegisterKey, readonly string[]> = {
+  consent: [
+    'Consent ID',
+    'Data Principal ID',
+    'Data Principal Name',
+    'Purpose of Processing',
+    'Consent Obtained',
+    'Consent Date',
+    'Processing Status',
+    'Withdrawal Date',
+  ],
+  inventory: [
+    'Department',
+    'Business Process',
+    'Application/System',
+    'Dataset Name',
+    'Personal Data Elements',
+    'Purpose of Processing',
+    'Retention Period',
+    'Risk Rating',
+  ],
+  breach: [
+    'Incident ID',
+    'Date Reported',
+    'Business Unit',
+    'Incident Description',
+    'Risk Severity',
+    'Investigation Status',
+    'Target Closure Date',
+  ],
+  dpr: [
+    'Request ID',
+    'Date Received',
+    'Data Principal Name',
+    'Request Type',
+    'Status',
+    'Target Response Date',
+    'Date Closed',
+  ],
+  grievance: [
+    'Grievance ID',
+    'Date Received',
+    'Data Principal Name',
+    'Grievance Category',
+    'Investigation Status',
+    'Target Resolution Date',
+    'Closure Date',
+  ],
+  processors: [
+    'Vendor ID',
+    'Processor Name',
+    'Service Provided',
+    'Business Owner',
+    'DPA Signed',
+    'Risk Rating',
+    'Status',
+    'Next Review Date',
+  ],
+  checklist: [
+    'Control ID',
+    'DPDP Section',
+    'Compliance Requirement',
+    'Status',
+    'Evidence Required',
+    'Control Owner',
+    'Priority',
+    'Target Date',
+  ],
+};
+
+/**
+ * One register, read from and written to the business's local vault through
+ * its Gateway. `embedded`: shown inside an existing module page (that page
+ * owns the title); otherwise a page of its own.
+ */
+export function RegisterPage({
+  registerKey,
+  embedded = false,
+}: {
+  registerKey: RegisterKey;
+  embedded?: boolean;
+}) {
   const def = REGISTERS[registerKey];
   const { user } = useAuth();
   const { showToast } = useToast();
   const canRead = canReadRegister(registerKey, user?.role);
   const canWrite = canWriteRegister(registerKey, user?.role);
   const canAll = canWriteRegister('all', user?.role);
-  const isProcessors = registerKey === 'processors';
 
   const [banner, setBanner] = useState<BannerState>({ kind: 'loading' });
   const [page, setPage] = useState<RegisterViewPage | null>(null);
@@ -117,6 +202,7 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
   const [editing, setEditing] = useState<'create' | RegisterViewRow | null>(null);
   const [importTarget, setImportTarget] = useState<RegisterTarget | null>(null);
   const [busyFile, setBusyFile] = useState<string | null>(null);
+  const [allColumns, setAllColumns] = useState(false);
   const loadSeq = useRef(0);
 
   const load = useCallback(
@@ -169,13 +255,18 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
     }
   };
 
-  const columns = def.columns;
+  const summary = SUMMARY_COLUMNS[registerKey];
+  const summaryColumns = def.columns.filter((c) => summary.includes(c.name));
+  const columns =
+    allColumns || summaryColumns.length === 0 || summaryColumns.length === def.columns.length
+      ? def.columns
+      : summaryColumns;
   const totalPages = page ? Math.max(1, Math.ceil(page.matched / page.pageSize)) : 1;
 
   if (!canRead) {
     return (
       <div>
-        <PageHeader title={def.title} />
+        {!embedded && <PageHeader title={def.title} />}
         <div className="notice">Your role cannot open this register.</div>
       </div>
     );
@@ -183,48 +274,33 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
 
   return (
     <div data-testid={`register-page-${registerKey}`}>
-      <PageHeader
-        title={def.title}
-        subtitle={
+      {!embedded && (
+        <PageHeader
+          title={def.title}
+          subtitle={`The ${def.columns.length}-column register kept in your local vault, read and updated through your Gateway.`}
+        />
+      )}
+
+      <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8 }} data-testid="register-actions">
+        {canWrite && (
           <>
-            Kept in your local vault:{' '}
-            <span className="mono">
-              {'<vault folder>\\'}
-              {registerWorkbookPath(registerKey)}
-            </span>
-            {isProcessors && ' (processors are recorded in DPDP and written to this workbook)'}
+            <button
+              className="primary"
+              type="button"
+              onClick={() => setEditing('create')}
+              data-testid="register-add"
+            >
+              Add record
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportTarget(registerKey)}
+              data-testid="register-import"
+            >
+              Import Excel
+            </button>
           </>
-        }
-        actions={
-          canWrite ? (
-            <>
-              <button
-                className="primary"
-                type="button"
-                onClick={() => setEditing('create')}
-                data-testid="register-add"
-              >
-                Add record
-              </button>
-              <button
-                type="button"
-                onClick={() => setImportTarget(registerKey)}
-                data-testid="register-import"
-              >
-                Import Excel
-              </button>
-            </>
-          ) : undefined
-        }
-      />
-
-      <StatusBanner
-        banner={banner}
-        page={page}
-        onRetry={() => void load(banner.kind === 'error' ? false : true)}
-      />
-
-      <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8 }}>
+        )}
         <button
           type="button"
           disabled={busyFile !== null}
@@ -241,34 +317,6 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
         >
           {busyFile === `export-${registerKey}` ? 'Preparing…' : 'Export Excel'}
         </button>
-        {canAll && (
-          <>
-            <button
-              type="button"
-              disabled={busyFile !== null}
-              onClick={() => void download('all', 'template')}
-              data-testid="register-template-all"
-              title="One workbook with all seven register sheets"
-            >
-              {busyFile === 'template-all' ? 'Preparing…' : 'Template (all 7)'}
-            </button>
-            <button
-              type="button"
-              disabled={busyFile !== null}
-              onClick={() => void download('all', 'export')}
-              data-testid="register-export-all"
-            >
-              {busyFile === 'export-all' ? 'Preparing…' : 'Export all registers'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportTarget('all')}
-              data-testid="register-import-all"
-            >
-              Import complete workbook
-            </button>
-          </>
-        )}
         <button
           type="button"
           onClick={() => void load(true)}
@@ -279,6 +327,12 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
           {banner.kind === 'syncing' ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
+
+      <StatusBanner
+        banner={banner}
+        page={page}
+        onRetry={() => void load(banner.kind === 'error' ? false : true)}
+      />
 
       <form
         className="toolbar"
@@ -338,8 +392,27 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
             Clear
           </button>
         )}
+        {summaryColumns.length > 0 && summaryColumns.length < def.columns.length && (
+          <label
+            style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 0 0 auto' }}
+            className="muted"
+          >
+            <input
+              type="checkbox"
+              style={{ width: 'auto' }}
+              checked={allColumns}
+              onChange={(e) => setAllColumns(e.target.checked)}
+              data-testid="register-all-columns"
+            />
+            Show all {def.columns.length} columns
+          </label>
+        )}
         {page && (
-          <span className="muted" style={{ marginLeft: 'auto' }} data-testid="register-count">
+          <span
+            className="muted"
+            style={{ marginLeft: summaryColumns.length < def.columns.length ? 12 : 'auto' }}
+            data-testid="register-count"
+          >
             {page.matched} of {page.total} records
           </span>
         )}
@@ -369,6 +442,7 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
                         {c.name}
                       </th>
                     ))}
+                    <th style={{ whiteSpace: 'nowrap' }}>Source</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -398,6 +472,11 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
                           {r.values[c.name] || <span className="muted">—</span>}
                         </td>
                       ))}
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span className="badge neutral">
+                          {r.addedBy === 'import' ? 'Imported' : ORIGIN_LABEL[r.origin]}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -442,6 +521,40 @@ export function RegisterPage({ registerKey }: { registerKey: RegisterKey }) {
           </div>
         </div>
       )}
+
+      {canAll && (
+        <details style={{ marginTop: 16 }} data-testid="register-all-registers">
+          <summary className="muted">All seven registers in one workbook</summary>
+          <div className="toolbar" style={{ flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+            <button
+              type="button"
+              disabled={busyFile !== null}
+              onClick={() => void download('all', 'template')}
+              data-testid="register-template-all"
+              title="One workbook with all seven register sheets"
+            >
+              {busyFile === 'template-all' ? 'Preparing…' : 'Download complete template'}
+            </button>
+            <button
+              type="button"
+              disabled={busyFile !== null}
+              onClick={() => void download('all', 'export')}
+              data-testid="register-export-all"
+            >
+              {busyFile === 'export-all' ? 'Preparing…' : 'Export all registers'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportTarget('all')}
+              data-testid="register-import-all"
+            >
+              Import complete workbook
+            </button>
+          </div>
+        </details>
+      )}
+
+      <RegisterWorkbookNote register={registerKey} />
 
       {selected && (
         <DetailsDrawer

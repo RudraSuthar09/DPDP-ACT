@@ -23,20 +23,9 @@ export const MODULE_NAV: NavItem[] = [
   { href: '/consent/register', label: 'Consent Register', active: true },
   { href: '/grievance', label: 'Grievance Register', active: true },
   { href: '/dprequest', label: 'Data Principal Requests', active: true },
-  { href: '/breach', label: 'Breach Register', active: true },
+  { href: '/breach', label: 'Data Breach Tracker', active: true },
   { href: '/processors', label: 'Third Party Processors', active: true },
-];
-
-/** The seven registers, opened from the local vault through the Gateway
- *  (sheet names in the files may be spelt differently; these are not). */
-export const REGISTER_NAV: NavItem[] = [
-  { href: '/registers/consent', label: 'Consent Register', active: true },
-  { href: '/registers/inventory', label: 'Data Inventory', active: true },
-  { href: '/registers/breach', label: 'Data Breach Tracker', active: true },
-  { href: '/registers/dpr', label: 'Data Principal Request Register', active: true },
-  { href: '/registers/grievance', label: 'Grievance Register', active: true },
-  { href: '/registers/processors', label: 'Third Party Processor Register', active: true },
-  { href: '/registers/checklist', label: 'DPDP Compliance Checklist', active: true },
+  { href: '/checklist', label: 'Compliance Checklist', active: true },
 ];
 
 export const PLATFORM_NAV: NavItem[] = [

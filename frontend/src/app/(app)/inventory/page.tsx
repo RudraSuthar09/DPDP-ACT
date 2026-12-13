@@ -3,9 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, ApiError } from '../../../lib/api';
+import { ModuleRegisterViews } from '../../../components/ModuleRegisterViews';
 import { useAuth } from '../../../lib/auth';
 import { PageHeader } from '../../../components/PageHeader';
-import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 /**
  * Data Inventory register (FR-INV-01/08) against the real /inventory/register
@@ -28,7 +28,7 @@ interface RegisterListItem {
 
 const MANAGE_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
 
-export default function InventoryPage() {
+function InventoryPage() {
   const { user } = useAuth();
   const router = useRouter();
   const canManage = !!user && MANAGE_ROLES.has(user.role);
@@ -61,7 +61,6 @@ export default function InventoryPage() {
   return (
     <div>
       <PageHeader
-        title="Data Inventory"
         subtitle="Categories of data, purposes, and retention — descriptions, never customer records."
         actions={
           canManage ? (
@@ -80,7 +79,6 @@ export default function InventoryPage() {
           ) : undefined
         }
       />
-      <RegisterWorkbookNote register="inventory" />
 
       {error && <div className="error">{error}</div>}
 
@@ -152,5 +150,19 @@ export default function InventoryPage() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Data Inventory: the artifact register (default view) and the data elements. */
+export default function InventoryModule() {
+  return (
+    <ModuleRegisterViews
+      register="inventory"
+      title="Data Inventory"
+      subtitle="What personal data you hold, why, where and for how long: your register records and your data elements."
+      workflowView="elements"
+      workflowLabel="Data elements"
+      workflow={<InventoryPage />}
+    />
   );
 }

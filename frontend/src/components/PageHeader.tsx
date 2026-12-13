@@ -8,14 +8,15 @@ export function PageHeader({
   subtitle,
   actions,
 }: {
-  title: string;
+  /** Omitted inside a module view whose page already shows the title. */
+  title?: string;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
     <div className="page-header">
       <div>
-        <h1>{title}</h1>
+        {title && <h1>{title}</h1>}
         {subtitle && <p className="muted">{subtitle}</p>}
       </div>
       {actions && <div className="page-header-actions">{actions}</div>}

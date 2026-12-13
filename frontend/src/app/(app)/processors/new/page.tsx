@@ -34,7 +34,7 @@ export default function NewProcessorPage() {
   return (
     <div>
       <p>
-        <Link href="/processors">← Third Party Processors</Link>
+        <Link href="/processors?view=manage">← Third Party Processors</Link>
       </p>
       <PageHeader
         title="Add processor"
@@ -46,7 +46,7 @@ export default function NewProcessorPage() {
         submitLabel="Add processor"
         busy={busy}
         onSubmit={(v) => void onSubmit(v)}
-        onCancel={() => router.push('/processors')}
+        onCancel={() => router.push('/processors?view=manage')}
       />
     </div>
   );

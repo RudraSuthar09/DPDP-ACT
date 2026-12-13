@@ -93,7 +93,7 @@ export default function ConsentRecordPage() {
     return (
       <div>
         <p>
-          <Link href="/consent/register">← Consent Register</Link>
+          <Link href="/consent/register?view=receipts">← Consent receipts</Link>
         </p>
         <div className="error">{error}</div>
       </div>
@@ -104,7 +104,7 @@ export default function ConsentRecordPage() {
   return (
     <div>
       <p>
-        <Link href="/consent/register">← Consent Register</Link>
+        <Link href="/consent/register?view=receipts">← Consent receipts</Link>
       </p>
       <PageHeader
         title={

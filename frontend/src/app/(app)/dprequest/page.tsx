@@ -12,8 +12,8 @@ import {
   type RequestTicket,
 } from '@dpdp/shared';
 import { apiFetch, ApiError, downloadFile } from '../../../lib/api';
+import { ModuleRegisterViews } from '../../../components/ModuleRegisterViews';
 import { slaBadgeClass, slaCountdownLabel, slaUrgency } from '../../../lib/sla';
-import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 interface TeamMember {
   userId: string;
@@ -52,7 +52,7 @@ const SHORT_LABELS: Record<DprRightType, string> = {
  * the deadline strip above the table is there so nobody has to guess which
  * version of the rules the queue is being judged against.
  */
-export default function DPRequestQueuePage() {
+function DPRequestQueuePage() {
   const [tickets, setTickets] = useState<DprListTicket[]>([]);
   const [policies, setPolicies] = useState<DprDeadlinePolicy[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -119,8 +119,6 @@ export default function DPRequestQueuePage() {
 
   return (
     <div>
-      <h1>Data Principal Requests</h1>
-      <RegisterWorkbookNote register="dpr" />
       <p className="muted">
         Rights requests filed through the public portal, tracked on the same request substrate as
         the Grievance Register. Each one waits on identity verification before it can be worked, and
@@ -294,4 +292,18 @@ function statusBadge(status: RequestStatus): string {
   if (status === 'resolved' || status === 'closed') return 'success';
   if (status === 'pending_identity_verification') return 'info';
   return 'neutral';
+}
+
+/** Data Principal Requests: the artifact register (default view) and the request queue. */
+export default function DPRequestQueueModule() {
+  return (
+    <ModuleRegisterViews
+      register="dpr"
+      title="Data Principal Requests"
+      subtitle="Rights requests from data principals: your register records and the request queue."
+      workflowView="queue"
+      workflowLabel="Request queue"
+      workflow={<DPRequestQueuePage />}
+    />
+  );
 }

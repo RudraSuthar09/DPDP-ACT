@@ -123,6 +123,16 @@ export function ProcessorsIcon() {
   );
 }
 
+/** Compliance Checklist: a list with ticks. */
+export function ChecklistIcon() {
+  return (
+    <svg {...BASE}>
+      <path d="M4 6.5l1.5 1.5L8 5.5M4 12.5l1.5 1.5L8 11.5M4 18.5l1.5 1.5L8 17.5" />
+      <path d="M11 7h9M11 13h9M11 19h9" />
+    </svg>
+  );
+}
+
 /** href → icon, keyed exactly as lib/nav.ts's NavItem.href values. */
 export const NAV_ICONS: Record<string, () => React.JSX.Element> = {
   '/dashboard': DashboardIcon,
@@ -132,13 +142,7 @@ export const NAV_ICONS: Record<string, () => React.JSX.Element> = {
   '/dprequest': DprIcon,
   '/breach': BreachIcon,
   '/processors': ProcessorsIcon,
-  '/registers/consent': ConsentIcon,
-  '/registers/inventory': InventoryIcon,
-  '/registers/breach': BreachIcon,
-  '/registers/dpr': DprIcon,
-  '/registers/grievance': GrievanceIcon,
-  '/registers/processors': ProcessorsIcon,
-  '/registers/checklist': AuditIcon,
+  '/checklist': ChecklistIcon,
   '/team': TeamIcon,
   '/audit': AuditIcon,
   '/settings/notifications': NotificationsIcon,

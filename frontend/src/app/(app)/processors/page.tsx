@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ThirdPartyProcessor } from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../lib/api';
+import { ModuleRegisterViews } from '../../../components/ModuleRegisterViews';
 import { useAuth } from '../../../lib/auth';
 import { PageHeader } from '../../../components/PageHeader';
-import { workbookLocation } from '../../../lib/registers';
 
 const MANAGE_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
 type StatusFilter = 'all' | 'Active' | 'Inactive';
@@ -28,7 +28,7 @@ function statusBadge(status: string): string {
  * from Excel (22 artifact columns). The table shows a summary; everything else is on
  * the record's page.
  */
-export default function ProcessorsPage() {
+function ProcessorsPage() {
   const { user } = useAuth();
   const router = useRouter();
   const canManage = !!user && MANAGE_ROLES.has(user.role);
@@ -80,16 +80,7 @@ export default function ProcessorsPage() {
   return (
     <div>
       <PageHeader
-        title="Third Party Processors"
-        subtitle={
-          <>
-            External service providers that process personal data on your behalf. Workbook:{' '}
-            <span className="mono">{workbookLocation('processors')}</span>{' '}
-            <Link href="/registers/processors" data-testid="open-register-processors">
-              Open the Excel register
-            </Link>
-          </>
-        }
+        subtitle="Add processors, track their status and link them to your Data Inventory."
         actions={
           canManage ? (
             <button
@@ -237,5 +228,19 @@ export default function ProcessorsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Third Party Processors: the artifact register (default view) and the manage processors. */
+export default function ProcessorsModule() {
+  return (
+    <ModuleRegisterViews
+      register="processors"
+      title="Third Party Processors"
+      subtitle="External service providers that process personal data on your behalf: your register records and processor management."
+      workflowView="manage"
+      workflowLabel="Manage processors"
+      workflow={<ProcessorsPage />}
+    />
   );
 }

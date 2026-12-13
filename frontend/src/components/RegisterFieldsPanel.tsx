@@ -17,7 +17,6 @@ import { useAuth } from '../lib/auth';
 import {
   getRegisterRecord,
   saveRegisterDetails,
-  workbookLocation,
   type RegisterRecordResponse,
 } from '../lib/registers';
 import { useToast } from './Toast';
@@ -123,8 +122,8 @@ export function RegisterFieldsPanel({
         <div>
           <h2 style={{ margin: 0 }}>{def.title} — register fields</h2>
           <p className="muted" style={{ fontSize: '0.85rem', margin: '4px 0 0' }}>
-            All {def.columns.length} columns of this record&apos;s row in{' '}
-            <span className="mono">{workbookLocation(register)}</span>.
+            All {def.columns.length} columns of this record&apos;s row in the register kept in your
+            local vault.
           </p>
         </div>
         {canEdit && !editing && data && (

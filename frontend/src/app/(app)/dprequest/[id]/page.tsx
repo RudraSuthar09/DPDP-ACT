@@ -112,7 +112,7 @@ export default function DPRequestDetailPage() {
   return (
     <div>
       <p>
-        <Link href="/dprequest">← Data Principal Requests</Link>
+        <Link href="/dprequest?view=queue">← Request queue</Link>
       </p>
 
       <div className="portal-kicker">{ticket.referenceCode}</div>

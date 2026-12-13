@@ -113,7 +113,7 @@ export default function GrievanceTicketDetailPage() {
   return (
     <div>
       <p>
-        <Link href="/grievance">← Grievance Register</Link>
+        <Link href="/grievance?view=inbox">← Grievance inbox</Link>
       </p>
 
       <div className="portal-kicker">{ticket.referenceCode}</div>

@@ -1,15 +1,23 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { useParams } from 'next/navigation';
-import { isRegisterKey } from '@dpdp/shared';
-import { RegisterPage } from '../../../../components/RegisterPage';
+/** Where each register now lives: inside its own module (records view). */
+const MODULE_ROUTE: Record<string, string> = {
+  consent: '/consent/register',
+  inventory: '/inventory',
+  breach: '/breach',
+  dpr: '/dprequest',
+  grievance: '/grievance',
+  processors: '/processors',
+  checklist: '/checklist',
+};
 
-/** /registers/<key> — any of the seven registers, read from the local vault. */
-export default function RegisterRoute() {
-  const params = useParams<{ register: string }>();
-  const key = params?.register ?? '';
-  if (!isRegisterKey(key)) {
-    return <div className="notice">Unknown register.</div>;
-  }
-  return <RegisterPage key={key} registerKey={key} />;
+/** Old /registers/<key> links open the register inside its module. */
+export default async function RegisterRedirect({
+  params,
+}: {
+  params: Promise<{ register: string }>;
+}) {
+  const { register } = await params;
+  const target = MODULE_ROUTE[register];
+  redirect(target ? (target === '/checklist' ? target : `${target}?view=records`) : '/dashboard');
 }

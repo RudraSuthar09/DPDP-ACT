@@ -1,20 +1,24 @@
-import Link from 'next/link';
-import { registerWorkbookPath, type RegisterKey } from '@dpdp/shared';
+import { REGISTERS, registerWorkbookPath, type RegisterKey } from '@dpdp/shared';
 
-/** Where the Gateway keeps this register's consolidated workbook, and a link to open it. */
+/**
+ * "Storage details": where the Gateway keeps this register's workbook in the
+ * local vault. Collapsed by default — the path is reference information, not
+ * something a user needs to read to work with the register.
+ */
 export function RegisterWorkbookNote({ register }: { register: RegisterKey }) {
+  const def = REGISTERS[register];
   return (
-    <p
-      className="muted"
-      style={{ fontSize: '0.85rem', marginTop: 0 }}
-      data-testid={`workbook-note-${register}`}
-    >
-      Consolidated workbook, kept up to date by the DPDP Gateway:{' '}
-      <span className="mono">{`<vault folder>\\${registerWorkbookPath(register)}`}</span>.{' '}
-      <Link href={`/registers/${register}`} data-testid={`open-register-${register}`}>
-        Open the Excel register
-      </Link>{' '}
-      to add, import, export or edit rows in it.
-    </p>
+    <details style={{ marginTop: 12 }} data-testid={`workbook-note-${register}`}>
+      <summary className="muted" style={{ fontSize: '0.85rem' }}>
+        Storage details
+      </summary>
+      <p className="muted" style={{ fontSize: '0.85rem', margin: '6px 0 0' }}>
+        Kept in your local vault by the DPDP Gateway, worksheet &ldquo;{def.sheetName}&rdquo;:{' '}
+        <span className="mono">{`<vault folder>\\${registerWorkbookPath(register)}`}</span>
+        {register === 'processors' &&
+          '. Processors are business records kept in DPDP and written to this workbook'}
+        .
+      </p>
+    </details>
   );
 }

@@ -79,7 +79,7 @@ export default function BreachIncidentPage() {
   return (
     <div>
       <p>
-        <Link href="/breach">← Breach Register</Link>
+        <Link href="/breach?view=incidents">← Incidents &amp; deadlines</Link>
       </p>
 
       <div className="portal-kicker">{incident.referenceCode}</div>

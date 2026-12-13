@@ -132,7 +132,8 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       const target = resolved ?? step.href;
       setTargetPath(target);
-      if (window.location.pathname !== target) router.push(target);
+      // A step may open a module view ("/grievance?view=inbox").
+      if (window.location.pathname + window.location.search !== target) router.push(target);
     })();
     return () => {
       cancelled = true;
@@ -152,7 +153,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
     // Drop the previous step's ring the instant the step changes, so a stale
     // highlight never sits on screen under the new step's copy.
     setRing(null);
-    if (!step || !targetPath || pathname !== targetPath) return;
+    if (!step || !targetPath || pathname !== targetPath.split('?')[0]) return;
 
     let cancelled = false;
     let timer = 0;

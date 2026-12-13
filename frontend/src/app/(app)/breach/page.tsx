@@ -10,8 +10,8 @@ import {
   type BreachSeverity,
 } from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../lib/api';
+import { ModuleRegisterViews } from '../../../components/ModuleRegisterViews';
 import { useToast } from '../../../components/Toast';
-import { RegisterWorkbookNote } from '../../../components/RegisterWorkbookNote';
 
 interface RegisterEntry {
   id: string;
@@ -31,7 +31,7 @@ interface RegisterEntry {
  * the assessment and the regulator report. A free-text box would make every
  * downstream document an assertion nobody could trace.
  */
-export default function BreachRegisterPage() {
+function BreachRegisterPage() {
   const [incidents, setIncidents] = useState<BreachIncident[]>([]);
   const [policies, setPolicies] = useState<BreachDeadlinePolicy[]>([]);
   const [entries, setEntries] = useState<RegisterEntry[]>([]);
@@ -118,8 +118,6 @@ export default function BreachRegisterPage() {
 
   return (
     <div>
-      <h1>Breach Register</h1>
-      <RegisterWorkbookNote register="breach" />
       <p className="muted">
         Personal data breach incidents (DPDP §8(6)). Every gate&apos;s deadline runs from the moment
         the breach was <strong>discovered</strong> — not from when it was logged — and comes from a
@@ -252,33 +250,38 @@ export default function BreachRegisterPage() {
         </form>
       )}
 
-      <h2>Deadlines in force</h2>
-      <div className="table-wrap" data-testid="breach-policies">
-        <table>
-          <thead>
-            <tr>
-              <th>Gate</th>
-              <th>Deadline from discovery</th>
-              <th>Policy in force</th>
-            </tr>
-          </thead>
-          <tbody>
-            {policies.map((p) => (
-              <tr key={p.gate}>
-                <td>{BREACH_GATE_LABELS[p.gate]}</td>
-                <td>
-                  {p.isFallback ? <span className="muted">none</span> : formatHours(p.slaHours)}
-                </td>
-                <td>
-                  <span className="badge neutral">
-                    {p.isFallback ? 'unset' : `${p.policyKey} v${p.version}`}
-                  </span>
-                </td>
+      <details style={{ margin: '16px 0' }} data-testid="breach-deadlines">
+        <summary>
+          <strong>Deadlines in force</strong>{' '}
+          <span className="muted">(from the versioned deadline policies)</span>
+        </summary>
+        <div className="table-wrap" data-testid="breach-policies">
+          <table>
+            <thead>
+              <tr>
+                <th>Gate</th>
+                <th>Deadline from discovery</th>
+                <th>Policy in force</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {policies.map((p) => (
+                <tr key={p.gate}>
+                  <td>{BREACH_GATE_LABELS[p.gate]}</td>
+                  <td>
+                    {p.isFallback ? <span className="muted">none</span> : formatHours(p.slaHours)}
+                  </td>
+                  <td>
+                    <span className="badge neutral">
+                      {p.isFallback ? 'unset' : `${p.policyKey} v${p.version}`}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
 
       <h2>Incidents</h2>
       {loading && <p className="muted">Loading…</p>}
@@ -348,4 +351,18 @@ function formatHours(hours: number): string {
 function toLocalInput(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Data Breach Tracker: the artifact register (default view) and the incidents & deadlines. */
+export default function BreachRegisterModule() {
+  return (
+    <ModuleRegisterViews
+      register="breach"
+      title="Data Breach Tracker"
+      subtitle="Personal data breach incidents: your register records, and live incidents with their deadlines."
+      workflowView="incidents"
+      workflowLabel="Incidents & deadlines"
+      workflow={<BreachRegisterPage />}
+    />
+  );
 }

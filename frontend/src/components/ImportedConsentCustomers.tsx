@@ -113,8 +113,8 @@ export function ImportedConsentCustomers() {
         </div>
       )}
       <p className="muted" style={{ marginBottom: 0 }}>
-        <Link href="/registers/consent">Open the Consent Register workbook</Link> to view or edit
-        these records.
+        <Link href="/consent/register?view=records">Open the Consent Register records</Link> to view
+        or edit these records.
       </p>
     </div>
   );

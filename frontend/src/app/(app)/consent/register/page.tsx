@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ConsentRegisterItem } from '@dpdp/shared';
 import { apiFetch, ApiError } from '../../../../lib/api';
+import { ModuleRegisterViews } from '../../../../components/ModuleRegisterViews';
 import { useAuth } from '../../../../lib/auth';
 import { PageHeader } from '../../../../components/PageHeader';
-import { readVaultNames, VaultReadError, workbookLocation } from '../../../../lib/registers';
+import { readVaultNames, VaultReadError } from '../../../../lib/registers';
 
 const VAULT_VIEWERS = new Set(['owner', 'dpo', 'compliance_officer']);
 
@@ -23,7 +24,7 @@ function statusBadge(status: string): string {
  * live from the business's own vault through the Gateway and is never stored
  * in DPDP.
  */
-export default function ConsentRegisterPage() {
+function ConsentRegisterPage() {
   const { user } = useAuth();
   const canViewVault = !!user && VAULT_VIEWERS.has(user.role);
   const [items, setItems] = useState<ConsentRegisterItem[]>([]);
@@ -92,19 +93,7 @@ export default function ConsentRegisterPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Consent Register"
-        subtitle={
-          <>
-            Every consent record collected through your forms. Open a record to see exactly what the
-            customer submitted. Workbook:{' '}
-            <span className="mono">{workbookLocation('consent')}</span>{' '}
-            <Link href="/registers/consent" data-testid="open-register-consent">
-              Open the Excel register
-            </Link>
-          </>
-        }
-      />
+      <PageHeader subtitle="Every consent record collected through your forms. Open a record to see exactly what the customer submitted." />
 
       {error && <div className="error">{error}</div>}
       {namesNote && (
@@ -184,5 +173,19 @@ export default function ConsentRegisterPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Consent Register: the artifact register (default view) and the consent receipts. */
+export default function ConsentRegisterModule() {
+  return (
+    <ModuleRegisterViews
+      register="consent"
+      title="Consent Register"
+      subtitle="Consent collected from your customers: your register records and the consent receipts behind them."
+      workflowView="receipts"
+      workflowLabel="Consent receipts"
+      workflow={<ConsentRegisterPage />}
+    />
   );
 }

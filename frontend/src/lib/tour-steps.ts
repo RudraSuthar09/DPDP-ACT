@@ -94,7 +94,7 @@ export const TOUR_STEPS: TourStep[] = [
       'Aadhaar, PAN, bank details and date of birth are already here as a starting point, taken from a standard KYC process. Each one says what it is, where it is kept, and which engagement it was collected for — ITR filing, GST registration, TAN/TDS, and so on.',
       'Nothing here is fixed. Edit any of it, delete what you do not collect, add whatever you do. Every change is kept as a new version, so you can always show what the record said last March.',
     ],
-    href: '/inventory',
+    href: '/inventory?view=elements',
     anchor: '[data-tour="inventory-register"]',
   },
   {
@@ -142,7 +142,7 @@ export const TOUR_STEPS: TourStep[] = [
       'If a client wants to know what you hold about them, wants something corrected, or wants to complain, they use that page — and it arrives here as a tracked request with a reference number and a clock running against the legal deadline.',
       'It means you never have to build a process for this. You already have one.',
     ],
-    href: '/grievance',
+    href: '/grievance?view=inbox',
     anchor: '[data-tour="portal-link"]',
   },
   {
