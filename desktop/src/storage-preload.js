@@ -82,16 +82,21 @@ contextBridge.exposeInMainWorld('electronDialog', {
 
 /**
  * Software updates of the locally installed DPDP software (this app and, on
- * the same computer, the DPDP Gateway). Three calls, no event channel (the
- * page polls getState() while an update runs); the main process answers only
- * the trusted origin's top frame. Installing always goes through a Windows
- * (UAC) permission prompt.
- *   getState()          -> { components:[{component, installed, latest, updateAvailable, required, notes}], gateway, release, busy, lastResult, ... }
- *   check()             -> same shape, after asking the DPDP release server
- *   install('all' | ['desktop'|'gateway', ...]) -> { ok, steps?, error? }
+ * the same computer, the DPDP Gateway). No event channel (the page polls
+ * getState() while a download runs); the main process answers only the
+ * trusted origin's top frame. Nothing installs silently: installLatest()
+ * downloads and verifies the DPDP Platform installer and opens the normal
+ * Setup wizard, which asks Windows (UAC) for permission itself.
+ *   getState()        -> { components:[...], gateway, release, busy, lastResult, lastDownload, ... }
+ *   check()           -> same shape, after asking the DPDP release server
+ *   download()        -> { ok, file?, version?, error? }   verified installer in Downloads
+ *   installLatest()   -> { ok, started?, error? }         download + open the installer
+ *   showDownloaded()  -> { ok }                           show it in Explorer
  */
 contextBridge.exposeInMainWorld('dpdpUpdates', {
   getState: () => ipcRenderer.invoke('updates:get-state'),
   check: () => ipcRenderer.invoke('updates:check'),
-  install: (components) => ipcRenderer.invoke('updates:install', components),
+  download: () => ipcRenderer.invoke('updates:download'),
+  installLatest: () => ipcRenderer.invoke('updates:install-latest'),
+  showDownloaded: () => ipcRenderer.invoke('updates:show-download'),
 });

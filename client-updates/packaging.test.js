@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { resolveUpdateLayout, validateRequested } = require('./electron-updates');
+const { resolveUpdateLayout } = require('./electron-updates');
 const CATALOG = require('./components.json');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -36,7 +36,19 @@ test('installers write program files only: no per-user data, Gateway state, vaul
       .split('\n')
       .filter((l) => !l.trimStart().startsWith(';'))
       .join('\n');
-    assert.doesNotMatch(iss, /\[InstallDelete\]/, rel);
+    // The only install-time deletes: the two retired applier files, single
+    // files inside {app} (never a folder, never data).
+    const del = /\[InstallDelete\]\n([^[]*)/.exec(iss);
+    if (del) {
+      const entries = del[1].split('\n').filter((l) => l.trim());
+      assert.ok(entries.length > 0, rel);
+      for (const e of entries)
+        assert.match(
+          e,
+          /^Type: files; Name: "\{app\}\\(gateway-app\\)?client-updates\\dpdp-update(-lib)?\.ps1"$/,
+          `${rel}: ${e}`,
+        );
+    }
     const destDirs = [...iss.matchAll(/DestDir:\s*"([^"]+)"/g)].map((m) => m[1]);
     assert.ok(destDirs.length > 0);
     for (const d of destDirs) assert.match(d, /^\{app\}/, `${rel}: ${d}`);
@@ -88,51 +100,35 @@ test('both installers ship the update manager into the app folder', () => {
   );
 });
 
-test('the applier is only ever used from an installed copy under Program Files', () => {
+test('installers are only started from an installed copy under Program Files', () => {
   const env = { ProgramFiles: 'C:\\Program Files' };
-  const yes = () => true;
-  const desk = resolveUpdateLayout(
-    'C:\\Program Files\\DPDP Platform\\electron\\electron.exe',
-    env,
-    yes,
+  assert.equal(
+    resolveUpdateLayout('C:\\Program Files\\DPDP Platform\\electron\\electron.exe', env).installed,
+    true,
   );
   assert.equal(
-    desk.applierPath,
-    'C:\\Program Files\\DPDP Platform\\client-updates\\dpdp-update.ps1',
-  );
-  assert.equal(desk.relaunch.appDir, 'C:\\Program Files\\DPDP Platform\\app');
-  const gw = resolveUpdateLayout(
-    'C:\\Program Files\\DPDP Gateway\\gateway-app\\electron\\electron.exe',
-    env,
-    yes,
+    resolveUpdateLayout('C:\\Program Files\\DPDP Gateway\\gateway-app\\electron\\electron.exe', env)
+      .installed,
+    true,
   );
   assert.equal(
-    gw.applierPath,
-    'C:\\Program Files\\DPDP Gateway\\gateway-app\\client-updates\\dpdp-update.ps1',
-  );
-  assert.equal(
-    resolveUpdateLayout('C:\\Users\\a\\dev\\node_modules\\electron\\dist\\electron.exe', env, yes)
+    resolveUpdateLayout('C:\\Users\\a\\dev\\node_modules\\electron\\dist\\electron.exe', env)
       .installed,
     false,
   );
   assert.equal(
-    resolveUpdateLayout('C:\\Program Files Evil\\x\\electron\\electron.exe', env, yes).installed,
-    false,
-  );
-  assert.equal(
-    resolveUpdateLayout(
-      'C:\\Program Files\\DPDP Platform\\electron\\electron.exe',
-      env,
-      () => false,
-    ).installed,
+    resolveUpdateLayout('C:\\Program Files Evil\\x\\electron\\electron.exe', env).installed,
     false,
   );
 });
 
-test('install requests accept only known components', () => {
-  assert.equal(validateRequested('all'), 'all');
-  assert.deepEqual(validateRequested(['gateway', 'gateway']), ['gateway']);
-  assert.equal(validateRequested(['gateway', 'backend']), null);
-  assert.equal(validateRequested([]), null);
-  assert.equal(validateRequested('C:\\x.exe'), null);
+test('upgrades remove the retired silent-update applier from existing installations', () => {
+  assert.match(
+    read('installer/DPDP-Setup.iss'),
+    /\[InstallDelete\][^[]*client-updates\\dpdp-update\.ps1/,
+  );
+  assert.match(
+    read('gateway-installer/setup.iss'),
+    /\[InstallDelete\][^[]*gateway-app\\client-updates\\dpdp-update\.ps1/,
+  );
 });

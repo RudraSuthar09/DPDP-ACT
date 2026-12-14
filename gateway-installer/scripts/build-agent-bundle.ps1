@@ -299,7 +299,6 @@ $required = @(
   'gateway-app\app\src\main.js', 'gateway-app\app\src\request-file.js', 'gateway-app\app\src\index.html',
   'gateway-app\electron\electron.exe',
   # The shared update manager (Gateway Setup -> Software updates).
-  'gateway-app\client-updates\dpdp-update.ps1', 'gateway-app\client-updates\dpdp-update-lib.ps1',
   'gateway-app\client-updates\update-core.js', 'gateway-app\client-updates\update-controller.js',
   'gateway-app\client-updates\electron-updates.js', 'gateway-app\client-updates\components.json',
   'gateway-app\client-updates\release-config.json', 'gateway-app\client-updates\release-public-key.json'

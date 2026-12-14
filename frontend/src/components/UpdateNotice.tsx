@@ -6,54 +6,52 @@ import { useState } from 'react';
 import { busyText, useDesktopUpdates } from '../lib/desktop-updates';
 
 /**
- * A one-line notice in the app shell when the installed DPDP software on
- * this computer has an update (only inside the installed DPDP Platform app;
- * nothing is shown in a plain browser). "Update now" asks the app to install
- * everything that is out of date; Windows then asks for permission.
+ * A one-line notice in the app shell when a newer DPDP Platform app is
+ * available (only inside the installed DPDP Platform app; nothing is shown in
+ * a plain browser). Gateway updates are announced and installed in DPDP
+ * Gateway Setup. "Install latest version" downloads the verified installer
+ * and opens its normal wizard; Windows then asks for permission.
  */
 export function UpdateNotice() {
   const pathname = usePathname();
-  const { available, state, install } = useDesktopUpdates();
+  const { available, canDownload, state, run } = useDesktopUpdates();
   const [dismissed, setDismissed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!available || !state || pathname === '/settings/updates') return null;
-  if (state.busy) {
+  if (state.busy && canDownload) {
     return (
       <div className="notice" style={{ margin: '0 24px', marginTop: 12, borderRadius: 6 }}>
         {busyText(state.busy)}
       </div>
     );
   }
-  if (!state.updatesAvailable || (dismissed && !state.updateRequired)) return null;
-  const names = state.components
-    .filter((c) => c.updateAvailable)
-    .map((c) => `${c.displayName} ${c.latest}`)
-    .join(' and ');
+  const desktop = state.components.find((c) => c.component === 'desktop');
+  if (!desktop?.updateAvailable || (dismissed && !desktop.required)) return null;
   return (
     <div
       className="notice"
       style={{ margin: '0 24px', marginTop: 12, borderRadius: 6 }}
       data-testid="update-notice"
     >
-      {state.updateRequired
-        ? 'A required software update is available: '
-        : 'Software update available: '}
-      {names}.{' '}
-      {state.canInstall && (
+      {desktop.required
+        ? 'A required update of the DPDP Platform app is available: '
+        : 'A new DPDP Platform app is available: '}
+      version {desktop.latest}.{' '}
+      {canDownload && state.canInstall && (
         <button
           type="button"
           className="link-button"
           onClick={async () => {
-            const r = await install('all');
-            if (!r.ok) setError(r.error ?? 'The update could not be started.');
+            const r = await run('installLatest');
+            if (!r.ok) setError(r.error ?? 'The installer could not be started.');
           }}
         >
-          Update now
+          Install latest version
         </button>
       )}{' '}
       <Link href="/settings/updates">Details</Link>
-      {!state.updateRequired && (
+      {!desktop.required && (
         <button
           type="button"
           className="link-button"

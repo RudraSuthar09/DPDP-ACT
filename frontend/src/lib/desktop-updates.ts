@@ -2,10 +2,13 @@
  * Software updates of the locally installed DPDP software, through the
  * installed DPDP Platform app's narrow bridge (window.dpdpUpdates —
  * desktop/src/storage-preload.js → client-updates/electron-updates.js). The
- * desktop main process answers only this origin's top frame; installing
- * always goes through a Windows (UAC) permission prompt there. Absent in a
- * plain browser tab and in desktop apps older than 1.2.0 (which predate the
- * built-in updater), where the page explains the one-time upgrade instead.
+ * desktop main process answers only this origin's top frame. Nothing installs
+ * silently: the app downloads the DPDP Platform installer, verifies it against
+ * the signed release, and (installLatest) opens the normal Setup wizard, which
+ * asks Windows for permission itself. Gateway updates are installed from DPDP
+ * Gateway Setup. Absent in a plain browser tab and in desktop apps older than
+ * 1.2.0; apps up to 1.2.5 expose only the retired silent install(), which
+ * this page no longer uses.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -40,8 +43,11 @@ export interface UpdateResultItem {
 }
 
 export interface UpdateResult {
-  state: 'done' | 'failed' | 'rolled-back' | 'cancelled';
+  /** Current apps: downloaded | installer-started | failed. Older apps: done | rolled-back | cancelled too. */
+  state: 'downloaded' | 'installer-started' | 'done' | 'failed' | 'rolled-back' | 'cancelled';
   message?: string;
+  component?: ComponentName | null;
+  version?: string;
   results?: UpdateResultItem[];
   finishedAt?: string;
 }
@@ -66,6 +72,8 @@ export interface UpdateState {
   releaseTrust?: 'test' | 'production';
   busy: UpdateBusy | null;
   lastResult: UpdateResult | null;
+  /** Current apps: the last verified installer saved to Downloads. */
+  lastDownload?: { component: ComponentName; version: string; fileName: string } | null;
   updatesAvailable: boolean;
   updateRequired: boolean;
 }
@@ -101,10 +109,18 @@ export function updateCheckErrorText(state: UpdateState): string {
   }
 }
 
+interface ActionResult {
+  ok: boolean;
+  error?: string;
+}
+
 interface DesktopUpdatesBridge {
   getState(): Promise<UpdateState>;
   check(): Promise<UpdateState>;
-  install(components: 'all' | ComponentName[]): Promise<{ ok: boolean; error?: string }>;
+  /** Current apps (after 1.2.5). */
+  download?(): Promise<ActionResult>;
+  installLatest?(): Promise<ActionResult>;
+  showDownloaded?(): Promise<ActionResult>;
 }
 
 declare global {
@@ -126,25 +142,15 @@ export function isInsideDesktopApp(): boolean {
   );
 }
 
-export const PHASE_TEXT: Record<string, string> = {
-  downloading: 'Downloading',
-  starting: 'Starting the update…',
-  permission:
-    'Waiting for Windows permission… (look for the Windows prompt — it may be flashing in the taskbar)',
-  verifying: 'Checking the update…',
-  'waiting-for-app': 'Closing DPDP Platform to update it. It reopens by itself.',
-  installing: 'Installing',
-  checking: 'Checking that everything works…',
-  'rolling-back': 'Something went wrong — restoring the previous version…',
-};
-
 export function busyText(b: UpdateBusy): string {
   if (b.phase === 'downloading' && b.total) {
     const pct = Math.floor((100 * (b.received ?? 0)) / b.total);
-    return `Downloading ${b.component === 'gateway' ? 'DPDP Gateway' : 'DPDP Platform'} — ${pct}%`;
+    return `Downloading the DPDP Platform installer — ${pct}%`;
   }
-  if (b.phase === 'installing' && b.message) return b.message;
-  return PHASE_TEXT[b.phase] ?? b.message ?? 'Working…';
+  if (b.phase === 'starting-installer')
+    return 'Opening the installer… Windows will ask for permission.';
+  if (b.phase === 'checking') return 'Checking the latest release…';
+  return b.message ?? 'Working…';
 }
 
 /**
@@ -175,12 +181,17 @@ export function useDesktopUpdates() {
     setState(s);
   }, []);
 
-  const install = useCallback(
-    async (components: 'all' | ComponentName[]) => {
+  /** Whether the installed app can download/open its own installer. */
+  const [canDownload] = useState(() => typeof desktopUpdatesBridge()?.installLatest === 'function');
+
+  const run = useCallback(
+    async (action: 'download' | 'installLatest' | 'showDownloaded'): Promise<ActionResult> => {
       const b = desktopUpdatesBridge();
-      if (!b)
-        return { ok: false, error: 'Open DPDP Platform on your computer to install updates.' };
-      const r = await b.install(components);
+      const fn = b?.[action];
+      if (!b || typeof fn !== 'function')
+        return { ok: false, error: 'This version of the DPDP Platform app cannot do this.' };
+      busyRef.current = true; // poll progress while it runs
+      const r = await fn.call(b);
       await refresh();
       return r;
     },
@@ -198,5 +209,5 @@ export function useDesktopUpdates() {
     return () => clearInterval(id);
   }, [available, refresh]);
 
-  return { available, state, refresh, check, install };
+  return { available, canDownload, state, refresh, check, run };
 }

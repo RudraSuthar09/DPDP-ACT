@@ -50,7 +50,7 @@ test('shared dependencies and the update manager affect the right components', (
 test('tests, docs and workflows alone change nothing shipped', () => {
   const r = classify([
     'agent/src/vault/vault.spec.ts',
-    'client-updates/tests/validate-applier.ps1',
+    'client-updates/README.md',
     'docs/x.md',
     '.github/workflows/ci.yml',
     'gateway-installer/tests/validate-vault-acl.ps1',
@@ -125,19 +125,21 @@ test('release plan: only raised versions are built; unchanged components are car
     versions: { gateway: '0.3.0', desktop: '1.2.0' },
     changed: { gateway: true, desktop: false },
   });
-  assert.deepEqual(r, { plan: { gateway: 'build', desktop: 'carry' }, errors: [] });
+  assert.deepEqual(r, { plan: { gateway: 'build', desktop: 'carry' }, errors: [], warnings: [] });
 });
 
-test('release plan: changed code without a version bump, a lower version, or nothing new is refused', () => {
+test('release plan: components release independently; a lower version or nothing new is refused', () => {
   const previous = { components: { gateway: { version: '0.2.0' }, desktop: { version: '1.2.0' } } };
-  assert.match(
-    planRelease({
-      previous,
-      versions: { gateway: '0.2.0', desktop: '1.3.0' },
-      changed: { gateway: true, desktop: true },
-    }).errors[0],
-    /gateway code changed/,
-  );
+  // Gateway-only release while shared code also touched the desktop: the
+  // desktop is carried (warning), not forced to release.
+  const gwOnly = planRelease({
+    previous,
+    versions: { gateway: '0.2.1', desktop: '1.2.0' },
+    changed: { gateway: true, desktop: true },
+  });
+  assert.deepEqual(gwOnly.errors, []);
+  assert.deepEqual(gwOnly.plan, { gateway: 'build', desktop: 'carry' });
+  assert.match(gwOnly.warnings[0], /desktop code changed/);
   assert.match(
     planRelease({ previous, versions: { gateway: '0.1.9', desktop: '1.3.0' }, changed: {} })
       .errors[0],

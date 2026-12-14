@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Platform release version (e.g. 1.2.0) -- must be higher than the published one'
+        description: 'Release label (e.g. 1.2.6) -- must be higher than the last published release label; Gateway and Platform app versions come from their package.json'
         required: true
       notes:
         description: 'Release notes shown to customers (plain language)'
@@ -131,8 +131,6 @@ jobs:
       - name: Tests of the update system
         run: |
           node --test client-updates/update-core.test.js client-updates/packaging.test.js client-updates/scripts/release-scripts.test.mjs
-          powershell -NoProfile -ExecutionPolicy Bypass -File client-updates/tests/validate-applier.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'applier validation failed' }
 
       - name: Inno Setup
         run: |
@@ -162,6 +160,9 @@ jobs:
           if ((Get-FileHash $out -Algorithm SHA256).Hash.ToLower() -ne $g.package.sha256) { throw 'Published Gateway installer does not match its manifest entry.' }
 
       - name: Build the DPDP Platform app (update package + full installer)
+        # Only when the desktop version was raised: a Gateway-only release
+        # never rebuilds (or republishes) the desktop installers.
+        if: steps.plan.outputs.desktop == 'build'
         env:
           DESKTOP_VERSION: ${{ steps.plan.outputs.desktop_version }}
           GATEWAY_VERSION: ${{ steps.plan.outputs.gateway_version }}
@@ -191,7 +192,7 @@ jobs:
             $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx, $env:PFX_PASSWORD)
             "CODESIGN_THUMBPRINT=$($cert.Thumbprint)" | Out-File -Append $env:GITHUB_ENV
             $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-            $files = @(Get-ChildItem installer/dist/*.exe) + @(Get-ChildItem gateway-installer/dist/*.exe -ErrorAction SilentlyContinue | Where-Object { $env:PLAN_GATEWAY -eq 'build' })
+            $files = @(Get-ChildItem installer/dist/*.exe -ErrorAction SilentlyContinue) + @(Get-ChildItem gateway-installer/dist/*.exe -ErrorAction SilentlyContinue | Where-Object { $env:PLAN_GATEWAY -eq 'build' })
             foreach ($f in $files) {
               & $signtool.FullName sign /f $pfx /p $env:PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f.FullName
               if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($f.Name)" }
@@ -281,6 +282,8 @@ jobs:
         if: github.event.inputs.dry_run != 'true'
         env:
           IN_RELEASE: ${{ github.event.inputs.release }}
+          PLAN_GATEWAY: ${{ steps.plan.outputs.gateway }}
+          PLAN_DESKTOP: ${{ steps.plan.outputs.desktop }}
         run: |
           foreach ($e in (Get-Content release-work/entries/*.json -Raw | ForEach-Object { $_ | ConvertFrom-Json })) {
             $key = "$env:RELEASE_PREFIX/$($e.entry.package.file)"
@@ -294,12 +297,16 @@ jobs:
             aws s3 cp ($local + (Split-Path -Leaf $e.entry.package.file)) "s3://$env:RELEASE_BUCKET/$key" --content-type application/octet-stream --cache-control "public, max-age=31536000, immutable"
             if ($LASTEXITCODE -ne 0) { throw "upload failed: $key" }
           }
-          # Full installers for new customers and for the one-time upgrade.
+          # Full installers for new customers, refreshed only for what was built.
           $rel = $env:IN_RELEASE
-          aws s3 cp installer/dist/DPDP-Setup.exe "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/$rel/DPDP-Setup.exe" --cache-control "public, max-age=31536000, immutable"
-          aws s3 cp installer/dist/DPDP-Setup.exe "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/DPDP-Setup.exe" --cache-control "no-cache"
-          $gw = Get-ChildItem gateway-installer/dist/DPDPGatewaySetup-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          aws s3 cp $gw.FullName "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/DPDPGatewaySetup.exe" --cache-control "no-cache"
+          if ($env:PLAN_DESKTOP -eq 'build') {
+            aws s3 cp installer/dist/DPDP-Setup.exe "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/$rel/DPDP-Setup.exe" --cache-control "public, max-age=31536000, immutable"
+            aws s3 cp installer/dist/DPDP-Setup.exe "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/DPDP-Setup.exe" --cache-control "no-cache"
+          }
+          if ($env:PLAN_GATEWAY -eq 'build') {
+            $gw = Get-ChildItem gateway-installer/dist/DPDPGatewaySetup-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            aws s3 cp $gw.FullName "s3://$env:RELEASE_BUCKET/$env:RELEASE_PREFIX/installers/DPDPGatewaySetup.exe" --cache-control "no-cache"
+          }
 
       - name: Verify every package is publicly available and matches
         if: github.event.inputs.dry_run != 'true'

@@ -102,7 +102,8 @@ Source: "{#StagingDir}\collect-diagnostics.ps1"; DestDir: "{app}"; Flags: ignore
 Source: "{#StagingDir}\gateway-app\electron\*"; DestDir: "{app}\gateway-app\electron"; Flags: recursesubdirs ignoreversion
 Source: "{#StagingDir}\gateway-app\app\*"; DestDir: "{app}\gateway-app\app"; Flags: recursesubdirs ignoreversion
 ; The shared DPDP update manager: the Setup app's Software updates section and
-; the ONE elevated update applier (dpdp-update.ps1) + release public key.
+; the signed-release check + release public key (it downloads the verified
+; standard installer; it never installs anything itself).
 Source: "{#StagingDir}\gateway-app\client-updates\*"; DestDir: "{app}\gateway-app\client-updates"; Flags: recursesubdirs ignoreversion
 Source: "{#StagingDir}\MANIFEST.sha256"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -123,6 +124,11 @@ Type: files; Name: "{app}\install-service.warning.txt"
 ; runasoriginaluser: the wizard must NOT inherit the installer's elevation.
 ; It is an ordinary app; its privileged steps each ask UAC explicitly.
 Filename: "{app}\gateway-app\electron\electron.exe"; Parameters: """{app}\gateway-app\app"""; Description: "Connect this Gateway to your DPDP workspace"; Flags: postinstall nowait skipifsilent runasoriginaluser
+
+[InstallDelete]
+; The retired silent-update applier (versions up to 0.2.7); nothing uses it.
+Type: files; Name: "{app}\gateway-app\client-updates\dpdp-update.ps1"
+Type: files; Name: "{app}\gateway-app\client-updates\dpdp-update-lib.ps1"
 
 [Code]
 const

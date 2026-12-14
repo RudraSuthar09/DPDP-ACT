@@ -11,26 +11,30 @@ import {
   isInsideDesktopApp,
   updateCheckErrorText,
   useDesktopUpdates,
-  type ComponentName,
   type ComponentUpdate,
   type UpdateResult,
 } from '../../../../lib/desktop-updates';
 
 /**
- * Settings → Software updates. Cloud parts of DPDP update themselves; this
- * page is about the software installed on the customer's own computer: the
- * DPDP Platform app and the DPDP Gateway. The version facts and the install
- * action come from the installed app (window.dpdpUpdates), which verifies
- * the signed release itself — this page never downloads or runs anything.
+ * Settings → Software updates. DPDP's online service (everything this page
+ * itself shows) updates automatically with every deployment; no reinstall is
+ * needed for that. This page is about the two programs installed on the
+ * customer's own computer:
+ *   - the DPDP Platform app: rarely changes; when it does, the installed app
+ *     downloads the installer, verifies it against the signed release and
+ *     opens the normal Setup wizard (window.dpdpUpdates);
+ *   - the DPDP Gateway: updated from DPDP Gateway Setup → Software updates.
+ * This page itself never downloads or runs anything.
  */
 
 const MANAGE_ROLES = new Set(['owner', 'dpo', 'compliance_officer']);
 
-/** Where the full installers are published (the one-time upgrade for apps
- *  that predate built-in updates). */
-const DOWNLOADS_URL =
+/** The latest full DPDP installer (Platform app + Gateway), published by the
+ *  client release workflow. Offered only to Platform apps too old to download
+ *  their own verified installer. */
+const PLATFORM_INSTALLER_URL =
   process.env.NEXT_PUBLIC_CLIENT_DOWNLOADS_URL ??
-  'https://dpdp-client-releases-160895053784.s3.ap-southeast-2.amazonaws.com/client-releases/installers/';
+  'https://dpdp-client-releases-160895053784.s3.ap-southeast-2.amazonaws.com/client-releases/installers/DPDP-Setup.exe';
 
 const CONNECTION_TEXT: Record<string, string> = {
   connected: 'Connected',
@@ -69,39 +73,13 @@ function statusBadge(c: ComponentUpdate) {
 }
 
 function ResultPanel({ result }: { result: UpdateResult }) {
-  const ok = result.state === 'done';
+  const ok =
+    result.state === 'downloaded' ||
+    result.state === 'installer-started' ||
+    result.state === 'done';
   return (
     <div className={ok ? 'notice' : 'error'} style={{ marginTop: 12 }} data-testid="update-result">
-      <strong>
-        {ok
-          ? 'Update installed.'
-          : result.state === 'cancelled'
-            ? 'Update not installed.'
-            : result.state === 'rolled-back'
-              ? 'Update failed — the previous version was restored.'
-              : 'Update failed.'}
-      </strong>{' '}
       {result.message}
-      {(result.results ?? []).map((r) => (
-        <div key={r.component} style={{ fontSize: '0.85rem', marginTop: 4 }}>
-          {r.component === 'gateway' ? 'DPDP Gateway' : 'DPDP Platform'} {r.from ?? ''} →{' '}
-          {r.to ?? ''}
-          {': '}
-          {r.outcome === 'updated'
-            ? 'updated'
-            : r.rolledBack
-              ? 'not updated, previous version restored'
-              : 'not updated'}
-          {r.reconnected === true && ', reconnected to DPDP'}
-          {r.reconnected === false && ', reconnecting to DPDP'}
-          {r.rollbackError && ` (${r.rollbackError})`}
-        </div>
-      ))}
-      {result.finishedAt && (
-        <div className="muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-          {new Date(result.finishedAt).toLocaleString()}
-        </div>
-      )}
     </div>
   );
 }
@@ -109,7 +87,7 @@ function ResultPanel({ result }: { result: UpdateResult }) {
 export default function SoftwareUpdatesPage() {
   const { user } = useAuth();
   const { capabilities } = useCapabilities();
-  const { available, state, check, install } = useDesktopUpdates();
+  const { available, canDownload, state, check, run } = useDesktopUpdates();
   const [checking, setChecking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [device, setDevice] = useState<ActiveDevice | null | undefined>(undefined);
@@ -141,15 +119,18 @@ export default function SoftwareUpdatesPage() {
     }
   }
 
-  async function onInstall(components: 'all' | ComponentName[]) {
+  async function onAction(action: 'download' | 'installLatest' | 'showDownloaded') {
     setActionError(null);
-    const r = await install(components);
-    if (!r.ok) setActionError(r.error ?? 'The update could not be started.');
+    const r = await run(action);
+    if (!r.ok && action === 'showDownloaded')
+      setActionError(r.error ?? 'Nothing has been downloaded yet.');
   }
 
   const busy = state?.busy ?? null;
-  const pending = (state?.components ?? []).filter((c) => c.updateAvailable);
-  const gatewayLatest = state?.components.find((c) => c.component === 'gateway')?.latest ?? null;
+  const desktop = state?.components.find((c) => c.component === 'desktop') ?? null;
+  const gatewayHere = state?.components.find((c) => c.component === 'gateway') ?? null;
+  const gatewayLatest = gatewayHere?.latest ?? null;
+  const desktopInstalled = desktop?.installed ?? state?.appVersion ?? null;
 
   return (
     <div>
@@ -158,10 +139,11 @@ export default function SoftwareUpdatesPage() {
       </p>
       <h1>Software updates</h1>
       <p className="muted">
-        DPDP&apos;s online service updates itself. The software installed on your computer — the
-        DPDP Platform app and the DPDP Gateway — is updated from here. Updates keep your sign-in,
-        license, Gateway pairing, vault folder, records, backups and settings; nothing needs to be
-        uninstalled or set up again.
+        DPDP&apos;s online service updates itself — new features and fixes reach you automatically,
+        without reinstalling anything. Only the programs installed on your computer, the DPDP
+        Platform app and the DPDP Gateway, are updated separately, with their normal installers,
+        over the existing installation: sign-in, Gateway pairing, vault folder, records, backups and
+        settings are kept.
       </p>
 
       {!available && (
@@ -169,19 +151,17 @@ export default function SoftwareUpdatesPage() {
           <h2 style={{ marginTop: 0 }}>This computer</h2>
           {isInsideDesktopApp() ? (
             <p className="muted" style={{ marginTop: 0 }}>
-              This copy of the DPDP Platform app was installed before built-in updates existed.
-              Install the latest <strong>DPDP-Setup.exe</strong> once, over the top of the existing
-              installation — your sign-in, Gateway pairing, vault and settings are kept. After that,
-              updates install from this page.{' '}
-              <a href={DOWNLOADS_URL} target="_blank" rel="noreferrer">
-                Download the latest installer
+              This copy of the DPDP Platform app was installed before built-in updates existed. It
+              keeps working and receives DPDP&apos;s online updates automatically. To get the latest
+              app, run the latest <strong>DPDP-Setup.exe</strong> over the existing installation.{' '}
+              <a href={PLATFORM_INSTALLER_URL} rel="noreferrer">
+                Download DPDP-Setup.exe
               </a>
             </p>
           ) : (
             <p className="muted" style={{ marginTop: 0 }}>
-              Open this page in the DPDP Platform app on the computer you want to update. A
-              Gateway-only computer can also update itself from{' '}
-              <strong>DPDP Gateway Setup → Software updates</strong>.
+              Open this page in the DPDP Platform app to see its version. The DPDP Gateway is
+              updated from <strong>DPDP Gateway Setup → Software updates</strong> on its computer.
             </p>
           )}
         </div>
@@ -189,81 +169,40 @@ export default function SoftwareUpdatesPage() {
 
       {available && state && (
         <div className="panel" style={{ marginTop: 16 }} data-testid="updates-this-computer">
-          <h2 style={{ marginTop: 0 }}>This computer</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Software</th>
-                  <th>Installed</th>
-                  <th>Latest</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {state.components.map((c) => (
-                  <tr key={c.component} data-testid={`update-row-${c.component}`}>
-                    <td>{c.displayName}</td>
-                    <td className="mono">
-                      {c.installed ?? (c.component === 'desktop' ? (state.appVersion ?? '—') : '—')}
-                    </td>
-                    <td className="mono">{c.latest ?? '—'}</td>
-                    <td>{statusBadge(c)}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      {c.updateAvailable && (
-                        <button
-                          type="button"
-                          disabled={!!busy || !state.canInstall}
-                          onClick={() => void onInstall([c.component])}
-                        >
-                          Update
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <h2 style={{ marginTop: 0 }}>DPDP Platform app on this computer</h2>
+          <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
+            <div>
+              <Label>Installed version</Label>
+              <div className="mono" data-testid="update-desktop-installed">
+                {desktopInstalled ?? '—'}
+              </div>
+            </div>
+            <div>
+              <Label>Latest version</Label>
+              <div className="mono">{desktop?.latest ?? '—'}</div>
+            </div>
+            <div>
+              <Label>Status</Label>
+              <div>{desktop ? statusBadge(desktop) : '—'}</div>
+            </div>
+            <div>
+              <Label>Last checked</Label>
+              <div>
+                {state.lastCheckedAt ? new Date(state.lastCheckedAt).toLocaleString() : 'Not yet'}
+              </div>
+            </div>
           </div>
 
-          {state.gateway && (
-            <div style={{ display: 'flex', gap: 32, marginTop: 12 }}>
-              <div>
-                <Label>Gateway on this computer</Label>
-                <div>
-                  {!state.gateway.running
-                    ? 'Service not running'
-                    : (CONNECTION_TEXT[state.gateway.connection ?? ''] ??
-                      (state.gateway.enrolled ? 'Paired' : 'Not paired'))}
-                </div>
-              </div>
-              <div>
-                <Label>Last checked</Label>
-                <div>
-                  {state.lastCheckedAt ? new Date(state.lastCheckedAt).toLocaleString() : 'Not yet'}
-                </div>
+          {desktop?.updateAvailable && desktop.notes && (
+            <div style={{ marginTop: 12, whiteSpace: 'pre-line' }}>
+              <Label>What is new in {desktop.latest}</Label>
+              <div className="muted" style={{ fontSize: '0.9rem' }}>
+                {desktop.notes}
               </div>
             </div>
           )}
 
-          {pending.some((c) => c.notes) && (
-            <div style={{ marginTop: 12 }}>
-              <Label>Release notes</Label>
-              {pending.map((c) => (
-                <div key={c.component} style={{ marginTop: 6, whiteSpace: 'pre-line' }}>
-                  <strong>
-                    {c.displayName} {c.latest}
-                  </strong>
-                  <div className="muted" style={{ fontSize: '0.9rem' }}>
-                    {c.notes}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {busy && (
+          {busy && canDownload && (
             <div className="notice" style={{ marginTop: 12 }} data-testid="update-progress">
               {busyText(busy)}
               {busy.phase === 'downloading' && busy.total ? (
@@ -275,7 +214,7 @@ export default function SoftwareUpdatesPage() {
               ) : null}
             </div>
           )}
-          {!busy && state.lastResult && <ResultPanel result={state.lastResult} />}
+          {!busy && canDownload && state.lastResult && <ResultPanel result={state.lastResult} />}
           {state.lastError && (
             <div className="error" style={{ marginTop: 12 }} data-testid="update-check-error">
               {updateCheckErrorText(state)}
@@ -283,35 +222,103 @@ export default function SoftwareUpdatesPage() {
                 ' This is a test build: it accepts only test-signed releases, not production updates.'}
             </div>
           )}
-          {!state.lastError && state.lastCheckOk && !state.updatesAvailable && !busy && (
-            <div className="notice" style={{ marginTop: 12 }} data-testid="update-up-to-date">
-              You are up to date.
-            </div>
-          )}
+          {!state.lastError &&
+            state.lastCheckOk &&
+            desktop &&
+            !desktop.updateAvailable &&
+            !busy && (
+              <div className="notice" style={{ marginTop: 12 }} data-testid="update-up-to-date">
+                You have the latest DPDP Platform app.
+              </div>
+            )}
           {actionError && (
             <div className="error" style={{ marginTop: 12 }}>
               {actionError}
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
             <button type="button" onClick={() => void onCheck()} disabled={checking || !!busy}>
               {checking ? 'Checking…' : 'Check for updates'}
             </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!!busy || pending.length === 0 || !state.canInstall}
-              onClick={() => void onInstall('all')}
-              data-testid="update-all"
-            >
-              {pending.length > 1 ? 'Update all' : 'Update now'}
-            </button>
+            {canDownload && (
+              <>
+                <button
+                  type="button"
+                  disabled={!!busy || !desktop?.latest}
+                  onClick={() => void onAction('download')}
+                  data-testid="update-download"
+                >
+                  Download installer
+                </button>
+                {state.lastDownload?.component === 'desktop' && (
+                  <button type="button" onClick={() => void onAction('showDownloaded')}>
+                    Open downloaded folder
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!!busy || !desktop?.updateAvailable || !state.canInstall}
+                  onClick={() => void onAction('installLatest')}
+                  data-testid="update-install-latest"
+                >
+                  Install latest version
+                </button>
+              </>
+            )}
           </div>
-          <p className="muted" style={{ fontSize: '0.8rem', marginBottom: 0 }}>
-            Windows asks for permission before anything is installed. If DPDP Platform itself is
-            updated, it closes and reopens by itself.
-          </p>
+          {canDownload ? (
+            <p className="muted" style={{ fontSize: '0.8rem', marginBottom: 0 }}>
+              Install latest version downloads the installer, checks it against DPDP&apos;s signed
+              release information and opens it. Windows asks for permission and DPDP Platform
+              closes; the installer upgrades it in place and reopens it. Do not uninstall first. If
+              the installer does not start, use Download installer and run the file from your
+              Downloads folder.
+            </p>
+          ) : (
+            desktop?.updateAvailable && (
+              <p className="muted" style={{ fontSize: '0.85rem', marginBottom: 0 }}>
+                This version of the DPDP Platform app cannot install app updates itself. It keeps
+                working and receives DPDP&apos;s online updates automatically. To get DPDP Platform{' '}
+                {desktop.latest}, run the latest installer over the existing installation (do not
+                uninstall first):{' '}
+                <a href={PLATFORM_INSTALLER_URL} rel="noreferrer">
+                  Download DPDP-Setup.exe
+                </a>
+              </p>
+            )
+          )}
+
+          {state.gateway && (
+            <div style={{ marginTop: 20 }} data-testid="updates-gateway-here">
+              <h2>DPDP Gateway on this computer</h2>
+              <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
+                <div>
+                  <Label>Installed version</Label>
+                  <div className="mono">{gatewayHere?.installed ?? '—'}</div>
+                </div>
+                <div>
+                  <Label>Latest version</Label>
+                  <div className="mono">{gatewayLatest ?? '—'}</div>
+                </div>
+                <div>
+                  <Label>Connection</Label>
+                  <div>
+                    {!state.gateway.running
+                      ? 'Service not running'
+                      : (CONNECTION_TEXT[state.gateway.connection ?? ''] ??
+                        (state.gateway.enrolled ? 'Paired' : 'Not paired'))}
+                  </div>
+                </div>
+              </div>
+              <p className="muted" style={{ fontSize: '0.85rem', marginBottom: 0 }}>
+                {gatewayHere?.updateAvailable ? `DPDP Gateway ${gatewayLatest} is available. ` : ''}
+                Gateway updates are installed from{' '}
+                <strong>DPDP Gateway Setup → Software updates</strong>.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -336,8 +343,8 @@ export default function SoftwareUpdatesPage() {
           </div>
           {gatewayLatest && device.agentVersion !== gatewayLatest && (
             <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 0 }}>
-              Version {gatewayLatest} is available. Update it from this page on the Gateway&apos;s
-              computer, or from DPDP Gateway Setup → Software updates there.
+              Version {gatewayLatest} is available. Install it from DPDP Gateway Setup → Software
+              updates on the Gateway&apos;s computer.
             </p>
           )}
         </div>

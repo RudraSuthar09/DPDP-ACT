@@ -22,38 +22,37 @@ is unchanged and never produces a client update.
 2. It compares each component's `version` with the version Windows has
    registered for that product (the Inno Setup uninstall entry). Only installed
    components whose version is higher are offered: no downgrades, and nothing
-   new is installed (a SaaS-only machine never receives the Gateway). A
-   `requires` entry (for example, desktop 1.3 needs Gateway ≥ 0.3) pulls in the
-   other update first. An installed version below `minimumVersion` is shown as a
-   required update.
-3. **Update / Update all**:
-   - The app downloads the packages over HTTPS into a new private temp folder,
-     checking size and SHA-256 as it streams.
-   - It writes a request file, then starts `dpdp-update.ps1` through **one UAC
-     prompt**. There is no local HTTP endpoint, and the renderer reaches the
-     update manager only through three IPC calls, each restricted to the app's
-     own trusted page.
-4. `dpdp-update.ps1` (elevated, in Program Files) trusts nothing the app
-   computed. It:
-   1. re-verifies the manifest with its own copy of the key, and re-checks the
-      replay sequence (`%ProgramData%\DPDP Updates\state.json`), versions and
-      dependencies;
-   2. checks free disk space;
-   3. copies each package into an admin-only staging folder and verifies size
-      and SHA-256 there (plus the Authenticode signer when the manifest names
-      one);
-   4. waits for the calling app to close if its own files are replaced;
-   5. per component, in order (Gateway, then Platform):
-      - back up the program folder and its uninstall registry entry;
-      - run the component's own installer silently, in place;
-      - check health. For the Gateway that means: the service is running, the
-        new version reports in, the device enrollment is the **same**, and it
-        has reconnected.
-   6. on failure, restores the backup when the release says `rollback: safe`.
-5. The app reopens and shows the result.
+   new is installed (a SaaS-only machine never receives the Gateway). Each app
+   updates **only itself**: Gateway Setup offers the Gateway, DPDP Platform
+   offers the Platform app. The two are released and installed independently.
+3. **Download installer** (fallback) or **Install latest version**:
+   - A fresh check runs first, then the component's installer is downloaded
+     over HTTPS to the user's **Downloads** folder (`<name>-<version>.exe`).
+     Size and SHA-256 are checked as it streams into a `.partial` file, which
+     is renamed only once it matches the signed manifest. A matching file
+     already in Downloads is reused; anything else is never opened.
+   - A download that stalls for 60 s is aborted and reported.
+   - **Install latest version** then opens that verified installer exactly as
+     a double-click would (`shell.openPath`): Windows shows its normal
+     permission prompt and the normal setup wizard. The app closes itself so
+     the installer can replace its files.
+4. The installer does the rest, as on a first install: it stops the Gateway
+   service, upgrades the program folder in place, and restarts the service. If
+   setup is cancelled or fails, its own `DeinitializeSetup` restores the
+   service's automatic start and starts it again.
 
-**What is never touched** by an update or a rollback is everything outside the
-program folders:
+There is no silent install, no custom elevated script and no local HTTP
+endpoint. The renderer reaches the update manager only through IPC calls
+restricted to the app's own trusted page. Versions up to Gateway 0.2.7 /
+Platform 1.2.5 shipped a silent applier (`dpdp-update.ps1`); upgrading removes
+it (`[InstallDelete]` in both `.iss` files).
+
+Ordinary frontend and backend changes never need a client update: the
+Platform app is a window on `https://app.hhgoa.work`, so a push to `main`
+reaches every customer through `ci.yml`.
+
+**What is never touched** by an update is everything outside the program
+folders:
 
 - the Gateway's `%ProgramData%\DPDP Gateway` (device credential, DPAPI
   secrets, vault backup key, `config.json` with the vault location, pending
@@ -101,7 +100,10 @@ the Gateway service lets an in-flight vault write finish.
 
 ## Publishing a release
 
-1. Raise the version of every component whose code changed:
+Frontend/backend only: just push to `main`. No client release is needed.
+
+1. Raise the version of the component whose code changed (usually only the
+   Gateway; release the Platform app only when `desktop/` itself changed):
    - Gateway: `agent/package.json`, `agent/src/version.ts` and
      `gateway-app/package.json` (all the same).
    - Platform app: `desktop/package.json` and the default `MyAppVersion` in
@@ -122,20 +124,17 @@ the Gateway service lets an in-flight vault write finish.
 
 The workflow:
 
-- builds only the components whose version went up, and carries the others
-  over from the published manifest;
-- refuses a release where a component's code changed but its version did
-  not (`scripts/plan-release.mjs` and `scripts/classify-changes.mjs`).
-
-Choose `rollback: unsafe` only when a release makes a change the previous
-version cannot run with. A failed install of such a release is then reported
-and left for support, rather than rolled back blindly.
+- builds and uploads only the components whose version went up, and carries
+  the others over unchanged from the published manifest (a Gateway-only
+  release does not build, upload or offer the Platform app);
+- warns when a component's code changed but its version did not, and carries
+  that component (`scripts/plan-release.mjs` and
+  `scripts/classify-changes.mjs`).
 
 ## Testing locally (no installation is touched)
 
 ```powershell
 node --test client-updates\update-core.test.js client-updates\packaging.test.js client-updates\scripts\release-scripts.test.mjs
-powershell -ExecutionPolicy Bypass -File client-updates\tests\validate-applier.ps1
 ```
 
 A build made with a **test** key (`"purpose": "test"`) warns while it is

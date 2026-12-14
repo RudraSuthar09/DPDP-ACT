@@ -6,9 +6,9 @@
 //   2. privileged: run elevated-helper.ps1 through one UAC prompt, with a
 //      fixed action and a request file (see elevated-command.js and
 //      request-file.js).
-// The only other privileged path is the shared software-update manager
-// (../../client-updates): one UAC prompt runs the installed, admin-only
-// dpdp-update.ps1, which re-verifies the signed release itself.
+// Software updates (../../client-updates) add no privileged path of their
+// own: they download the verified standard Gateway installer and open it; its
+// normal Setup wizard asks Windows (UAC) for permission itself.
 'use strict';
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');

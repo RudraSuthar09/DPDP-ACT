@@ -67,7 +67,7 @@ $required = @('main.js', 'trusted-origin.js', 'enterprise-storage.js', 'dialog-b
 foreach ($f in $required) {
   if (-not (Test-Path (Join-Path "$OutDir\app\src" $f))) { throw "Staged desktop app is missing src\$f" }
 }
-foreach ($f in @('electron-updates.js', 'update-controller.js', 'update-core.js', 'dpdp-update.ps1', 'release-public-key.json')) {
+foreach ($f in @('electron-updates.js', 'update-controller.js', 'update-core.js', 'release-public-key.json')) {
   if (-not (Test-Path (Join-Path "$OutDir\client-updates" $f))) { throw "Staged desktop app is missing client-updates\$f" }
 }
 # The app version the installer registers is the one the update manager compares.

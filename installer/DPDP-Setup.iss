@@ -28,9 +28,10 @@
 ;
 ; UPDATE PACKAGE: `iscc /DUpdatePackage /DMyAppVersion=<v> installer\DPDP-Setup.iss`
 ; builds installer\dist\DPDP-Platform-Update-<v>.exe: the SAME product
-; (AppId, folder) without the bundled Gateway installer. The in-app update
-; manager (client-updates\dpdp-update.ps1) runs it silently to upgrade the
-; desktop app in place; the Gateway is updated with its own installer.
+; (AppId, folder) without the bundled Gateway installer. The app's Software
+; updates page downloads it (verified against the signed release) and opens
+; it: the normal wizard upgrades the desktop app in place. The Gateway is
+; updated with its own installer.
 ; Neither ever touches per-user data (sign-in, settings: %APPDATA%), only {app}.
 
 #define MyAppName "DPDP Platform"
@@ -93,8 +94,8 @@ Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "A
 ; Desktop app only: the Electron runtime and the app source. Nothing else.
 Source: "..\desktop\dist\electron\*"; DestDir: "{app}\electron"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\desktop\dist\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
-; The shared update manager (Settings -> Software updates) and its elevated
-; applier + release public key. Program Files: writable only by administrators.
+; The shared update manager (Settings -> Software updates) + release public
+; key. Program Files: writable only by administrators.
 Source: "..\desktop\dist\client-updates\*"; DestDir: "{app}\client-updates"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifndef UpdatePackage
 ; Extracted to {tmp} only when needed (ExtractTemporaryFile below), never
@@ -106,6 +107,11 @@ Source: "verify-gateway-service.ps1"; Flags: dontcopy
 [Icons]
 Name: "{autoprograms}\DPDP Platform"; Filename: "{app}\electron\electron.exe"; Parameters: """{app}\app"""; WorkingDir: "{app}\electron"
 Name: "{autodesktop}\DPDP Platform"; Filename: "{app}\electron\electron.exe"; Parameters: """{app}\app"""; WorkingDir: "{app}\electron"; Tasks: desktopicon
+
+[InstallDelete]
+; The retired silent-update applier (versions up to 1.2.5); nothing uses it.
+Type: files; Name: "{app}\client-updates\dpdp-update.ps1"
+Type: files; Name: "{app}\client-updates\dpdp-update-lib.ps1"
 
 [UninstallDelete]
 ; Written during install (not part of [Files]). Uninstalling DPDP Platform

@@ -3,7 +3,7 @@
     Stages the shared update manager into an app's staging folder:
       <OutDir>\client-updates\  (update-core.js, update-controller.js,
       electron-updates.js, components.json, release-config.json,
-      release-public-key.json, dpdp-update.ps1, dpdp-update-lib.ps1)
+      release-public-key.json)
     Called by desktop\scripts\package.ps1 and gateway-app\scripts\package.ps1,
     so both apps ship the SAME update manager.
 
@@ -19,7 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Src = Resolve-Path (Join-Path $PSScriptRoot '..')
 $Dest = Join-Path $OutDir 'client-updates'
-$files = @('update-core.js', 'update-controller.js', 'electron-updates.js', 'components.json', 'release-config.json', 'release-public-key.json', 'dpdp-update.ps1', 'dpdp-update-lib.ps1')
+$files = @('update-core.js', 'update-controller.js', 'electron-updates.js', 'components.json', 'release-config.json', 'release-public-key.json')
 
 Remove-Item $Dest -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
@@ -31,9 +31,5 @@ if ($key.kty -ne 'RSA' -or -not $key.n -or -not $key.keyId) { throw 'release-pub
 if ($key.purpose -ne 'production') {
   if ($RequireProductionKey) { throw "release-public-key.json is a '$($key.purpose)' key (keyId $($key.keyId)). A release build needs the production public key." }
   Write-Warning "Update signing key '$($key.keyId)' is a TEST key: this build accepts only test-signed updates. Do not distribute it."
-}
-foreach ($ps in @('dpdp-update.ps1', 'dpdp-update-lib.ps1')) {
-  $bytes = [IO.File]::ReadAllBytes((Join-Path $Dest $ps))
-  if (@($bytes | Where-Object { $_ -gt 127 }).Count -gt 0) { throw "$ps must be ASCII (Windows PowerShell 5.1 reads BOM-less files as ANSI)." }
 }
 Write-Host "Update manager staged in $Dest (signing key $($key.keyId), $($key.purpose))."

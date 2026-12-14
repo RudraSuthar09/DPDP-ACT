@@ -4,10 +4,12 @@
 //   node plan-release.mjs --previous <published manifest.json | none> [--github-output <file>]
 //
 // For each client component: build it when its version (package.json) is
-// HIGHER than the published one, carry the published entry over unchanged
-// when it is equal AND its code did not change since the published release's
-// source commit, and fail the release otherwise (code changed without a
-// version bump, or a version that went backwards). Nothing to build -> fail.
+// HIGHER than the published one, otherwise carry the published entry over
+// unchanged. Components are released independently: a Gateway release never
+// forces a desktop release. If a carried component's code changed since the
+// published release, that is reported as a WARNING (its users keep the
+// published version until its own version is raised). A version that went
+// backwards fails; nothing to build fails.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,14 +29,15 @@ function cmp(a, b) {
 export function planRelease({ previous, versions, changed }) {
   const plan = {};
   const errors = [];
+  const warnings = [];
   for (const c of ['gateway', 'desktop']) {
     const published = previous && previous.components[c] ? previous.components[c].version : null;
     const v = versions[c];
     if (!published || cmp(v, published) > 0) plan[c] = 'build';
     else if (cmp(v, published) === 0) {
       if (changed && changed[c])
-        errors.push(
-          `${c} code changed since the last release but its version is still ${v}. Raise the version.`,
+        warnings.push(
+          `${c} code changed since the last release but its version is still ${v}: the published ${v} is kept. Raise its version to release the change.`,
         );
       plan[c] = 'carry';
     } else {
@@ -43,7 +46,7 @@ export function planRelease({ previous, versions, changed }) {
   }
   if (!errors.length && !Object.values(plan).includes('build'))
     errors.push('Nothing to release: no component version was raised.');
-  return { plan, errors };
+  return { plan, errors, warnings };
 }
 
 function readVersions() {
@@ -71,7 +74,7 @@ function main() {
     changed = classify(files).components;
   }
   const versions = readVersions();
-  const { plan, errors } = planRelease({ previous, versions, changed });
+  const { plan, errors, warnings } = planRelease({ previous, versions, changed });
   console.log(
     JSON.stringify(
       {
@@ -84,6 +87,7 @@ function main() {
       2,
     ),
   );
+  for (const w of warnings) console.log(`::warning::${w}`);
   if (errors.length) {
     console.error(errors.join('\n'));
     process.exit(1);

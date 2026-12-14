@@ -189,73 +189,6 @@ test('only a TEST key honours the local test release location; production ignore
 
 // --- planning --------------------------------------------------------------------
 
-test('Update All installs only components that changed, Gateway before Platform', () => {
-  const trust = core.loadTrust(trustDir());
-  const m = core.verifyEnvelope(
-    sign(
-      payload({
-        components: {
-          gateway: { version: '0.1.0', bytes: GW },
-          desktop: { version: '1.2.0', bytes: DT },
-        },
-      }),
-    ),
-    trust,
-    { now: NOW },
-  );
-  assert.deepEqual(
-    core.planUpdates(m, { desktop: '1.1.0', gateway: '0.1.0' }, 'all').map((s) => s.component),
-    ['desktop'],
-  );
-  const both = core.verifyEnvelope(
-    sign(
-      payload({
-        components: {
-          gateway: { version: '0.2.0', bytes: GW },
-          desktop: { version: '1.2.0', bytes: DT },
-        },
-      }),
-    ),
-    trust,
-    { now: NOW },
-  );
-  assert.deepEqual(
-    core.planUpdates(both, { desktop: '1.1.0', gateway: '0.1.0' }, 'all').map((s) => s.component),
-    ['gateway', 'desktop'],
-  );
-});
-
-test('a requirement pulls in the newer Gateway; without a Gateway (SaaS) it is never installed', () => {
-  const trust = core.loadTrust(trustDir());
-  const m = core.verifyEnvelope(
-    sign(
-      payload({
-        components: {
-          gateway: { version: '0.2.0', bytes: GW },
-          desktop: { version: '1.2.0', bytes: DT, requires: { gateway: '0.2.0' } },
-        },
-      }),
-    ),
-    trust,
-    { now: NOW },
-  );
-  const plan = core.planUpdates(m, { desktop: '1.1.0', gateway: '0.1.0' }, ['desktop']);
-  assert.deepEqual(
-    plan.map((s) => [s.component, s.dependency]),
-    [
-      ['gateway', true],
-      ['desktop', false],
-    ],
-  );
-  assert.deepEqual(
-    core.planUpdates(m, { desktop: '1.1.0', gateway: null }, 'all').map((s) => s.component),
-    ['desktop'],
-  );
-  assert.throws(() => core.planUpdates(m, { desktop: '1.1.0', gateway: null }, ['gateway']), {
-    code: 'NOTHING_TO_UPDATE',
-  });
-});
-
 test('no downgrade: an older or equal version is never offered', () => {
   const trust = core.loadTrust(trustDir());
   const m = core.verifyEnvelope(
@@ -265,12 +198,11 @@ test('no downgrade: an older or equal version is never offered', () => {
   );
   const s = core.summarize(m, { desktop: '1.3.0', gateway: null });
   assert.equal(s.find((x) => x.component === 'desktop').updateAvailable, false);
-  assert.throws(() => core.planUpdates(m, { desktop: '1.3.0' }, ['desktop']), {
-    code: 'NOTHING_TO_UPDATE',
-  });
-  assert.throws(() => core.planUpdates(m, { desktop: '1.2.0' }, 'all'), {
-    code: 'NOTHING_TO_UPDATE',
-  });
+  assert.equal(
+    core.summarize(m, { desktop: '1.2.0', gateway: null }).find((x) => x.component === 'desktop')
+      .updateAvailable,
+    false,
+  );
 });
 
 test('below the minimum supported version is flagged as a required update', () => {
@@ -288,45 +220,7 @@ test('below the minimum supported version is flagged as a required update', () =
   assert.equal(core.summarize(m, { gateway: '0.2.0' })[0].required, false);
 });
 
-// --- applier command -----------------------------------------------------------
-
-test('the UAC command can only start dpdp-update.ps1 with a well-formed request file', () => {
-  const req = `C:\\Users\\a b\\AppData\\Local\\Temp\\dpdp-update-request-${'a'.repeat(32)}.json`;
-  const st = req.replace('request', 'status');
-  assert.throws(
-    () =>
-      core.buildApplierCommand({
-        applierPath: 'C:\\x\\evil.ps1',
-        requestPath: req,
-        statusPath: st,
-      }),
-    { code: 'APPLIER_PATH_INVALID' },
-  );
-  assert.throws(
-    () =>
-      core.buildApplierCommand({
-        applierPath: 'C:\\P\\dpdp-update.ps1',
-        requestPath: 'C:\\t\\other.json',
-        statusPath: st,
-      }),
-    { code: 'REQUEST_PATH_INVALID' },
-  );
-  const cmd = core.buildApplierCommand({
-    applierPath: 'C:\\Program Files\\DPDP Platform\\client-updates\\dpdp-update.ps1',
-    requestPath: req,
-    statusPath: st,
-    relaunch: {
-      exe: 'C:\\Program Files\\DPDP Platform\\electron\\electron.exe',
-      appDir: 'C:\\Program Files\\DPDP Platform\\app',
-      callerPid: 42,
-    },
-  });
-  assert.match(cmd, /-Verb RunAs/);
-  assert.match(cmd, /"C:\\Program Files\\DPDP Platform\\client-updates\\dpdp-update.ps1"/);
-  assert.match(cmd, /Get-Process -Id 42/);
-});
-
-// --- controller end to end (fake release server, simulated applier) ------------
+// --- controller end to end (fake release server) -------------------------------
 
 function startServer(routes) {
   const hits = [];
@@ -337,6 +231,11 @@ function startServer(routes) {
       res.writeHead(404);
       res.end();
       return;
+    }
+    if (body === 'HANG') {
+      res.writeHead(200, { 'content-length': '1000' });
+      res.write('x');
+      return; // never finishes
     }
     res.writeHead(200);
     res.end(body);
@@ -360,16 +259,17 @@ async function controllerFixture({
   envelope,
   p,
   installed,
-  callerComponent = 'desktop',
+  callerComponent = 'gateway',
   overrides,
 }) {
   const { server, hits, base } = await startServer(releaseRoutes(p, envelope, overrides));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpdp-upd-'));
   const userData = path.join(dir, 'userdata');
   const tmp = path.join(dir, 'tmp');
+  const downloads = path.join(dir, 'Downloads');
   fs.mkdirSync(tmp);
-  const events = [];
-  const spawned = [];
+  const opened = [];
+  const shown = [];
   let quit = 0;
   const make = (extra = {}) =>
     createUpdateController({
@@ -379,16 +279,18 @@ async function controllerFixture({
       fetchImpl: fetch,
       userDataDir: userData,
       tmpDir: tmp,
+      downloadsDir: downloads,
       callerComponent,
-      applierPath: 'C:\\Program Files\\DPDP Platform\\client-updates\\dpdp-update.ps1',
-      relaunch: {
-        exe: 'C:\\Program Files\\DPDP Platform\\electron\\electron.exe',
-        appDir: 'C:\\Program Files\\DPDP Platform\\app',
+      canInstall: true,
+      openInstaller: async (file) => {
+        opened.push(file);
+        return '';
       },
+      showInFolder: (file) => shown.push(file),
       quitApp: () => {
         quit += 1;
       },
-      send: (e) => events.push(e),
+      send: () => {},
       readInstalled: () => installed,
       probeGateway: async () => ({
         running: true,
@@ -396,80 +298,24 @@ async function controllerFixture({
         enrolled: true,
         connection: 'connected',
       }),
-      spawnWrapper: (command) => spawned.push(command),
-      pollMs: 20,
+      quitDelayMs: 10,
       ...extra,
     });
-  return { server, hits, tmp, userData, events, spawned, make, quits: () => quit };
+  return { server, hits, base, downloads, opened, shown, make, quits: () => quit };
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-test('controller: Update All downloads only what changed, hands off to the applier, closes for its own update and reports the result after restart', async () => {
-  const p = payload({
-    sequence: 3,
+const gatewayRelease = (sequence = 3) =>
+  payload({
+    sequence,
     components: {
-      gateway: { version: '0.1.0', bytes: GW },
+      gateway: { version: '0.2.0', bytes: GW },
       desktop: { version: '1.2.0', bytes: DT },
     },
   });
-  const f = await controllerFixture({
-    envelope: sign(p),
-    p,
-    installed: { desktop: '1.1.0', gateway: '0.1.0' },
-  });
-  try {
-    const c = f.make();
-    const snap = await c.check();
-    assert.equal(snap.updatesAvailable, true);
-    assert.equal(snap.gateway.connection, 'connected');
-    const r = await c.install('all');
-    assert.equal(r.ok, true, r.error);
-    assert.deepEqual(
-      r.steps.map((s) => s.component),
-      ['desktop'],
-    );
-    // Only the desktop package was downloaded.
-    assert.deepEqual(
-      f.hits.filter((h) => h.includes('/packages/')),
-      ['/r/packages/desktop/1.2.0/DPDP-Platform-Update-1.2.0.exe'],
-    );
-    assert.equal(f.spawned.length, 1);
-    const reqFile = fs.readdirSync(f.tmp).find((n) => core.REQUEST_FILE_RE.test(n));
-    const request = JSON.parse(fs.readFileSync(path.join(f.tmp, reqFile), 'utf8'));
-    assert.deepEqual(request.components, ['desktop']);
-    assert.equal(request.callerComponent, 'desktop');
-    assert.equal(
-      core.verifyEnvelope(request.envelope, core.loadTrust(trustDir()), { now: NOW }).sequence,
-      3,
-    );
-    const statusPath = path.join(f.tmp, reqFile.replace('request', 'status'));
-    // Simulated applier: asks the app to close, then finishes.
-    fs.writeFileSync(statusPath, JSON.stringify({ state: 'waiting-for-app' }));
-    await wait(120);
-    assert.equal(f.quits(), 1);
-    fs.writeFileSync(
-      statusPath,
-      JSON.stringify({
-        state: 'done',
-        message: 'The update was installed.',
-        results: [{ component: 'desktop', from: '1.1.0', to: '1.2.0', outcome: 'updated' }],
-      }),
-    );
-    // "Restarted" app picks up the outcome.
-    const after = f.make();
-    after.resumeAfterRestart();
-    const s2 = await after.snapshot();
-    assert.equal(s2.lastResult.state, 'done');
-    assert.equal(s2.lastResult.results[0].to, '1.2.0');
-    assert.equal(fs.existsSync(statusPath), false);
-  } finally {
-    f.server.close();
-  }
-});
 
-test('controller: a Gateway-only update does not close the Platform app', async () => {
-  const p = payload({ components: { gateway: { version: '0.2.0', bytes: GW } } });
+test('controller: Download installer saves the verified Gateway installer and does not start it', async () => {
+  const p = gatewayRelease();
   const f = await controllerFixture({
     envelope: sign(p),
     p,
@@ -477,75 +323,135 @@ test('controller: a Gateway-only update does not close the Platform app', async 
   });
   try {
     const c = f.make();
-    await c.check();
-    const r = await c.install(['gateway']);
+    const r = await c.download('gateway');
     assert.equal(r.ok, true, r.error);
-    assert.doesNotMatch(f.spawned[0], /Get-Process -Id/); // no relaunch needed
-    const reqFile = fs.readdirSync(f.tmp).find((n) => core.REQUEST_FILE_RE.test(n));
-    const statusPath = path.join(f.tmp, reqFile.replace('request', 'status'));
-    fs.writeFileSync(statusPath, JSON.stringify({ state: 'waiting-for-app' }));
-    await wait(100);
+    assert.equal(r.file, 'DPDPGatewaySetup-0.2.0.exe');
+    assert.deepEqual(fs.readdirSync(f.downloads), ['DPDPGatewaySetup-0.2.0.exe']);
+    assert.deepEqual(fs.readFileSync(path.join(f.downloads, r.file)), GW);
+    assert.equal(f.opened.length, 0);
+    await wait(30);
     assert.equal(f.quits(), 0);
-    fs.writeFileSync(
-      statusPath,
-      JSON.stringify({
-        state: 'done',
-        results: [{ component: 'gateway', outcome: 'updated', reconnected: true }],
-      }),
-    );
-    await wait(100);
-    assert.equal(f.events.at(-1).type, 'result');
-    assert.equal(f.events.at(-1).result.results[0].reconnected, true);
+    const s = await c.snapshot();
+    assert.equal(s.lastResult.state, 'downloaded');
+    assert.equal(s.lastDownload.fileName, 'DPDPGatewaySetup-0.2.0.exe');
+    // Only the Gateway package was fetched; a second download reuses the
+    // intact file instead of fetching it again.
+    await c.download('gateway');
+    assert.equal(f.hits.filter((h) => h.includes('/packages/')).length, 1);
+    assert.equal(c.showDownloaded().ok, true);
+    assert.equal(f.shown[0], path.join(f.downloads, 'DPDPGatewaySetup-0.2.0.exe'));
   } finally {
     f.server.close();
   }
 });
 
-test('controller: a tampered package is rejected, deleted, and nothing is handed to the applier', async () => {
-  const p = payload({ components: { gateway: { version: '0.2.0', bytes: GW } } });
+test('controller: Install latest version opens the verified installer and closes Gateway Setup', async () => {
+  const p = gatewayRelease();
   const f = await controllerFixture({
     envelope: sign(p),
     p,
-    installed: { desktop: '1.2.0', gateway: '0.1.0' },
+    installed: { desktop: null, gateway: '0.1.0' },
+  });
+  try {
+    const c = f.make();
+    const r = await c.download('gateway', { launch: true });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.started, true);
+    assert.deepEqual(f.opened, [path.join(f.downloads, 'DPDPGatewaySetup-0.2.0.exe')]);
+    assert.equal((await c.snapshot()).lastResult.state, 'installer-started');
+    await wait(50);
+    assert.equal(f.quits(), 1);
+  } finally {
+    f.server.close();
+  }
+});
+
+test('controller: if Windows does not start the installer, the app stays open and says where the file is', async () => {
+  const p = gatewayRelease();
+  const f = await controllerFixture({
+    envelope: sign(p),
+    p,
+    installed: { desktop: null, gateway: '0.1.0' },
+  });
+  try {
+    const c = f.make({ openInstaller: async () => 'The operation was canceled by the user.' });
+    const r = await c.download('gateway', { launch: true });
+    assert.equal(r.ok, false);
+    assert.equal(r.code, 'INSTALLER_NOT_STARTED');
+    assert.match(r.error, /Downloads folder/);
+    assert.match(r.error, /canceled by the user/);
+    await wait(50);
+    assert.equal(f.quits(), 0);
+    assert.ok(fs.existsSync(path.join(f.downloads, 'DPDPGatewaySetup-0.2.0.exe')));
+    // Retry works.
+    assert.equal((await c.snapshot()).busy, null);
+  } finally {
+    f.server.close();
+  }
+});
+
+test('controller: a tampered installer is rejected and deleted; nothing is saved or started', async () => {
+  const p = gatewayRelease();
+  const f = await controllerFixture({
+    envelope: sign(p),
+    p,
+    installed: { desktop: null, gateway: '0.1.0' },
     overrides: { gateway: Buffer.from('gateway installer 0.2.X') },
   });
   try {
     const c = f.make();
-    await c.check();
-    const r = await c.install('all');
+    const r = await c.download('gateway', { launch: true });
     assert.equal(r.ok, false);
     assert.equal(r.code, 'PACKAGE_HASH_MISMATCH');
-    assert.equal(f.spawned.length, 0);
-    assert.deepEqual(fs.readdirSync(f.tmp), []);
+    assert.deepEqual(fs.readdirSync(f.downloads), []);
+    assert.equal(f.opened.length, 0);
+    // A pre-existing file with the same name but wrong content is never reused.
+    fs.writeFileSync(path.join(f.downloads, 'DPDPGatewaySetup-0.2.0.exe'), 'not the release');
+    assert.equal((await c.download('gateway')).ok, false);
+    assert.equal(f.opened.length, 0);
   } finally {
     f.server.close();
   }
 });
 
-test('controller: after accepting sequence 5, a replayed sequence 4 is ignored', async () => {
-  const p5 = payload({ sequence: 5, components: { gateway: { version: '0.2.0', bytes: GW } } });
+test('controller: nothing newer means nothing is started; a development copy only downloads', async () => {
+  const p = gatewayRelease();
   const f = await controllerFixture({
-    envelope: sign(p5),
-    p: p5,
-    installed: { desktop: null, gateway: '0.1.0' },
+    envelope: sign(p),
+    p,
+    installed: { desktop: null, gateway: '0.2.0' },
   });
-  f.server.close();
   try {
-    const c = f.make();
-    // Serve 5, then 4 from a new server on the same state.
-    const s5 = await startServer(releaseRoutes(p5, sign(p5)));
-    const ctl5 = createUpdateController({ ...baseOpts(f, s5.base) });
-    assert.equal((await ctl5.check()).lastError, null);
-    s5.server.close();
-    const p4 = payload({ sequence: 4, components: { gateway: { version: '0.1.5', bytes: GW } } });
-    const s4 = await startServer(releaseRoutes(p4, sign(p4)));
-    const ctl4 = createUpdateController({ ...baseOpts(f, s4.base) });
-    const snap = await ctl4.check();
-    assert.equal(snap.lastError, 'MANIFEST_REPLAYED');
-    assert.equal(snap.updatesAvailable, false);
-    s4.server.close();
-    void c;
+    const r = await f.make().download('gateway', { launch: true });
+    assert.equal(r.code, 'NOTHING_TO_UPDATE');
+    assert.equal(f.opened.length, 0);
+    const dev = f.make({ canInstall: false });
+    assert.equal((await dev.download('gateway', { launch: true })).code, 'NOT_INSTALLED_COPY');
+    assert.equal((await dev.download('gateway')).ok, true);
   } finally {
+    f.server.close();
+  }
+});
+
+test('controller: one download at a time, and a stalled download is abandoned', async () => {
+  const p = gatewayRelease();
+  const f = await controllerFixture({
+    envelope: sign(p),
+    p,
+    installed: { desktop: null, gateway: '0.1.0' },
+    overrides: { gateway: 'HANG' },
+  });
+  try {
+    const c = f.make({ stallMs: 300 });
+    const first = c.download('gateway');
+    await wait(100);
+    assert.equal((await c.download('gateway')).code, 'BUSY');
+    const r = await first;
+    assert.equal(r.code, 'DOWNLOAD_STALLED');
+    assert.deepEqual(fs.readdirSync(f.downloads), []);
+    assert.equal((await c.snapshot()).busy, null);
+  } finally {
+    f.server.closeAllConnections();
     f.server.close();
   }
 });
@@ -556,10 +462,13 @@ function baseOpts(f, base) {
     env: { DPDP_UPDATE_TEST_BASE_URL: base },
     now: () => NOW,
     fetchImpl: fetch,
-    userDataDir: f.userData,
-    tmpDir: f.tmp,
+    userDataDir: path.join(f.downloads, '..', 'userdata'),
+    tmpDir: path.join(f.downloads, '..', 'tmp'),
+    downloadsDir: f.downloads,
     callerComponent: 'gateway',
-    applierPath: null,
+    canInstall: false,
+    openInstaller: async () => '',
+    showInFolder: () => {},
     quitApp: () => {},
     send: () => {},
     readInstalled: () => ({ desktop: null, gateway: '0.1.0' }),
@@ -567,20 +476,25 @@ function baseOpts(f, base) {
   };
 }
 
-test('controller: a development copy (no installed applier) never starts an install', async () => {
-  const p = payload({ components: { gateway: { version: '0.2.0', bytes: GW } } });
+test('controller: after accepting sequence 5, a replayed sequence 4 is ignored', async () => {
+  const p5 = payload({ sequence: 5, components: { gateway: { version: '0.2.0', bytes: GW } } });
   const f = await controllerFixture({
-    envelope: sign(p),
-    p,
+    envelope: sign(p5),
+    p: p5,
     installed: { desktop: null, gateway: '0.1.0' },
   });
   try {
-    const c = createUpdateController({
-      ...baseOpts(f, `http://127.0.0.1:${f.server.address().port}/r/`),
-    });
-    const r = await c.install('all');
-    assert.equal(r.ok, false);
-    assert.match(r.error, /installed copy/);
+    const ctl5 = createUpdateController(baseOpts(f, f.base));
+    assert.equal((await ctl5.check()).lastError, null);
+    const p4 = payload({ sequence: 4, components: { gateway: { version: '0.1.5', bytes: GW } } });
+    const s4 = await startServer(releaseRoutes(p4, sign(p4)));
+    try {
+      const snap = await createUpdateController(baseOpts(f, s4.base)).check();
+      assert.equal(snap.lastError, 'MANIFEST_REPLAYED');
+      assert.equal(snap.updatesAvailable, false);
+    } finally {
+      s4.server.close();
+    }
   } finally {
     f.server.close();
   }
@@ -646,140 +560,6 @@ test('controller: the check result is reported truthfully (up to date only after
     assert.equal(s.lastErrorText, null);
     assert.equal(s.lastCheckOk, true);
     assert.equal(s.updatesAvailable, false);
-  } finally {
-    f.server.close();
-  }
-});
-
-// --- starting the elevated applier (the "Waiting for Windows permission" bug) ---
-
-test('the wrapper is started through cmd.exe, detached, with the command intact', () => {
-  const cmd = 'Write-Output \'a "b" & c\'';
-  const l = core.wrapperLaunch(cmd, 'C:\\Windows');
-  assert.equal(l.file, 'C:\\Windows\\System32\\cmd.exe');
-  assert.equal(l.options.detached, true);
-  assert.equal(l.options.windowsVerbatimArguments, true);
-  const m = /-WindowStyle Hidden .*-EncodedCommand ([A-Za-z0-9+/=]+)$/.exec(l.args[2]);
-  assert.ok(m, l.args[2]);
-  assert.equal(Buffer.from(m[1], 'base64').toString('utf16le'), cmd);
-});
-
-test('the wrapper reports that it started, and a stop without a final status', () => {
-  const cmd = core.buildApplierCommand({
-    applierPath: 'C:\\Program Files\\DPDP Platform\\client-updates\\dpdp-update.ps1',
-    requestPath: 'C:\\t\\dpdp-update-request-0123456789abcdef0123456789abcdef.json',
-    statusPath: 'C:\\t\\dpdp-update-status-0123456789abcdef0123456789abcdef.json',
-    relaunch: null,
-  });
-  assert.match(cmd, /^\[IO\.File\]::WriteAllText\([^)]*"state":"permission"/);
-  assert.ok(cmd.indexOf('"permission"') < cmd.indexOf('-Verb RunAs'));
-  assert.match(cmd, /The update stopped before it finished/);
-});
-
-test(
-  'on Windows the launched wrapper really runs (a detached powershell.exe does not)',
-  { skip: process.platform !== 'win32' },
-  async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpdp-wrap-'));
-    const marker = path.join(dir, 'ran.txt');
-    const l = core.wrapperLaunch(`[IO.File]::WriteAllText('${marker.replace(/'/g, "''")}', 'ok')`);
-    const child = require('node:child_process').spawn(l.file, l.args, l.options);
-    child.unref();
-    for (let i = 0; i < 100 && !fs.existsSync(marker); i += 1) await wait(100);
-    assert.equal(fs.existsSync(marker), true, 'the wrapper never ran');
-    fs.rmSync(dir, { recursive: true, force: true });
-  },
-);
-
-async function startedFixture() {
-  const p = payload({ sequence: 5, components: { desktop: { version: '1.2.0', bytes: DT } } });
-  return controllerFixture({
-    envelope: sign(p),
-    p,
-    installed: { desktop: '1.1.0', gateway: '0.1.0' },
-  });
-}
-const requestFiles = (f) => fs.readdirSync(f.tmp).filter((n) => core.REQUEST_FILE_RE.test(n));
-
-test('controller: a wrapper that never starts is reported (not an endless wait) and can be retried', async () => {
-  const f = await startedFixture();
-  try {
-    const c = f.make({ startTimeoutMs: 150 });
-    await c.check();
-    assert.equal((await c.install('all')).ok, true);
-    assert.equal((await c.snapshot()).busy.phase, 'starting');
-    await wait(400);
-    const s = await c.snapshot();
-    assert.equal(s.busy, null);
-    assert.equal(s.lastResult.state, 'failed');
-    assert.match(s.lastResult.message, /could not be started/);
-    assert.equal(requestFiles(f).length, 0, 'request withdrawn');
-    // Retry: Update works again.
-    assert.equal((await c.install('all')).ok, true);
-    assert.equal(f.spawned.length, 2);
-  } finally {
-    f.server.close();
-  }
-});
-
-test('controller: an unanswered Windows prompt times out and withdraws the request', async () => {
-  const f = await startedFixture();
-  try {
-    const c = f.make({ startTimeoutMs: 150, permissionTimeoutMs: 200 });
-    await c.check();
-    await c.install('all');
-    const req = requestFiles(f)[0];
-    fs.writeFileSync(
-      path.join(f.tmp, req.replace('request', 'status')),
-      JSON.stringify({ state: 'permission' }),
-    );
-    await wait(100);
-    assert.equal((await c.snapshot()).busy.phase, 'permission');
-    await wait(400);
-    const s = await c.snapshot();
-    assert.equal(s.busy, null);
-    assert.match(s.lastResult.message, /not given in time/);
-    assert.equal(requestFiles(f).length, 0);
-  } finally {
-    f.server.close();
-  }
-});
-
-test('controller: a refused Windows prompt is reported as cancelled', async () => {
-  const f = await startedFixture();
-  try {
-    const c = f.make();
-    await c.check();
-    await c.install('all');
-    const req = requestFiles(f)[0];
-    fs.writeFileSync(
-      path.join(f.tmp, req.replace('request', 'status')),
-      JSON.stringify({
-        state: 'cancelled',
-        message: 'Windows permission was not granted. Nothing was changed.',
-      }),
-    );
-    await wait(120);
-    const s = await c.snapshot();
-    assert.equal(s.busy, null);
-    assert.equal(s.lastResult.state, 'cancelled');
-  } finally {
-    f.server.close();
-  }
-});
-
-test('controller: a wrapper that cannot be spawned fails at once', async () => {
-  const f = await startedFixture();
-  try {
-    const { EventEmitter } = require('node:events');
-    let child;
-    const c = f.make({ spawnWrapper: () => (child = new EventEmitter()) });
-    await c.check();
-    await c.install('all');
-    child.emit('error', new Error('ENOENT'));
-    const s = await c.snapshot();
-    assert.equal(s.busy, null);
-    assert.match(s.lastResult.message, /could not be started/);
   } finally {
     f.server.close();
   }

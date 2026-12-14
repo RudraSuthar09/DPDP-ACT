@@ -249,24 +249,27 @@
     <div class="notice-box" id="status-update-notice"></div>
   </section>
 
-  <!-- Software updates (the shared DPDP update manager) -->
+  <!-- Software updates: the verified standard Gateway installer -->
   <section id="screen-updates" class="screen">
     <h2>Software updates</h2>
-    <p class="lead">Updates keep this computer's pairing, vault folder, records, backups and settings. Windows asks for permission once; nothing needs to be uninstalled or set up again.</p>
+    <p class="lead">New versions of the DPDP Gateway are installed with the normal Gateway installer, over the existing installation. Do not uninstall first: this computer's pairing, vault folder, records, documents, backups, sources and settings are kept.</p>
     <div class="status-grid" id="updates-rows">
-      <div class="status-row"><span class="k">DPDP Gateway</span><span class="v" id="updates-gateway">-</span></div>
-      <div class="status-row" id="updates-desktop-row" style="display:none"><span class="k">DPDP Platform app</span><span class="v" id="updates-desktop">-</span></div>
+      <div class="status-row"><span class="k">Installed version</span><span class="v" id="updates-installed">-</span></div>
+      <div class="status-row"><span class="k">Latest version</span><span class="v" id="updates-latest">-</span></div>
       <div class="status-row"><span class="k">Connection</span><span class="v" id="updates-connection">-</span></div>
       <div class="status-row"><span class="k">Last checked</span><span class="v" id="updates-checked">-</span></div>
     </div>
     <div class="notice-box" id="updates-notes" style="white-space: pre-line"></div>
     <div class="notice-box" id="updates-progress" style="white-space: pre-line"></div>
-    <div class="error-box" id="updates-error"></div>
+    <div class="error-box" id="updates-error" style="white-space: pre-line"></div>
     <div class="row top">
       <button class="secondary" id="btn-updates-back">Back</button>
       <button class="secondary" id="btn-updates-check">Check for updates</button>
-      <button class="primary" id="btn-updates-install" disabled>Update all</button>
+      <button class="secondary" id="btn-updates-download" disabled>Download installer</button>
+      <button class="secondary" id="btn-updates-folder" style="display:none">Open downloaded folder</button>
+      <button class="primary" id="btn-updates-install" disabled>Install latest version</button>
     </div>
+    <p class="lead" style="margin-top: 14px; font-size: 0.85rem">Install latest version downloads the installer, checks it against DPDP's signed release information, and opens it. Windows asks for permission, Gateway Setup closes, and the installer guides you through the update; Gateway Setup reopens when it finishes. If the installer does not start, use Download installer and run the file from your Downloads folder.</p>
   </section>
 
   <!-- The ONE local compliance vault + on-demand exports -->

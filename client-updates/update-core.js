@@ -2,9 +2,10 @@
 //
 // Used by both locally installed Electron apps (desktop/ = DPDP Platform,
 // gateway-app/ = DPDP Gateway Setup). Pure Node: no Electron dependency, so it
-// is unit-tested directly (update-core.test.js). The privileged half -- the
-// part that actually installs anything -- is dpdp-update.ps1 (elevated, UAC),
-// which re-verifies everything this file checks and trusts nothing from it.
+// is unit-tested directly (update-core.test.js). It never installs anything:
+// it fetches and verifies the signed release information and downloads a
+// component's standard installer, verified against it. The user runs that
+// installer (the normal interactive Setup wizard, its own UAC prompt).
 //
 // What a release is:
 //   <baseUrl><channel>/manifest.json   a SIGNED envelope (see verifyEnvelope)
@@ -15,7 +16,7 @@
 // public key shipped inside the app (release-public-key.json). The private
 // key exists only in the release workflow's protected secret.
 //
-// Security properties enforced here (and again by the applier):
+// Security properties enforced here:
 //   - manifest authenticity (signature) before JSON.parse of the payload;
 //   - replay: a manifest's sequence must not be lower than the highest this
 //     machine has already accepted; expired manifests are refused;
@@ -271,59 +272,6 @@ function summarize(manifest, installed) {
   });
 }
 
-/**
- * Resolves the ordered install plan for `requested` ('all' or a list).
- * Dependencies: if a requested component `requires` a newer version of
- * another INSTALLED component, that one is added (and installed first, by
- * catalog order). If it requires a component that is not installed, it is
- * not a blocker (the requirement only applies where both exist).
- */
-function planUpdates(manifest, installed, requested) {
-  const summary = summarize(manifest, installed);
-  const byName = Object.fromEntries(summary.map((s) => [s.component, s]));
-  const wanted = new Set(
-    requested === 'all'
-      ? summary.filter((s) => s.updateAvailable).map((s) => s.component)
-      : (Array.isArray(requested) ? requested : []).filter((n) => CATALOG[n]),
-  );
-  for (const n of wanted) {
-    if (!byName[n].updateAvailable)
-      throw new UpdateError('NOTHING_TO_UPDATE', `${n} is already up to date.`);
-  }
-  // Dependencies (one level is enough with two components, but loop to a fixpoint anyway).
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const n of [...wanted]) {
-      const reqs = manifest.components[n].requires || {};
-      for (const [dep, min] of Object.entries(reqs)) {
-        const d = byName[dep];
-        if (!d.installed) continue;
-        if (compareVersions(d.installed, min) >= 0) continue;
-        if (!d.latest || compareVersions(d.latest, min) < 0) {
-          throw new UpdateError(
-            'DEPENDENCY_UNAVAILABLE',
-            `${n} needs ${dep} ${min}, which is not in this release.`,
-          );
-        }
-        if (!wanted.has(dep)) {
-          wanted.add(dep);
-          grew = true;
-        }
-      }
-    }
-  }
-  const steps = COMPONENTS.filter((n) => wanted.has(n)).map((n) => ({
-    component: n,
-    from: byName[n].installed,
-    to: manifest.components[n].version,
-    package: manifest.components[n].package,
-    dependency: requested !== 'all' && !(Array.isArray(requested) && requested.includes(n)),
-  }));
-  if (steps.length === 0) throw new UpdateError('NOTHING_TO_UPDATE');
-  return steps;
-}
-
 // --- downloads -----------------------------------------------------------------
 
 /** The package URL, confined to <base>packages/. */
@@ -401,165 +349,14 @@ async function fetchManifestText(fetchImpl, url) {
   return buf.toString('utf8');
 }
 
-// --- hand-off to the elevated applier --------------------------------------
-
 function newId() {
   return crypto.randomBytes(16).toString('hex');
 }
 
-/** A fresh, private download folder in the user's own temp directory. */
-async function createDownloadDir(tmpDir, id = newId()) {
-  const dir = path.join(tmpDir, `dpdp-update-${id}`);
-  await fsp.mkdir(dir, { recursive: false });
-  return { id, dir };
-}
-
 /**
- * Writes the request the applier reads: the verified envelope text (the
- * applier re-verifies it), the ordered components, the downloaded package
- * paths, and who asked. Never a secret. Created exclusively ('wx').
+ * Removes what the retired silent-update mechanism (`dpdp-update-*` request,
+ * status and download folders) left in the user's temp folder.
  */
-async function writeRequest(tmpDir, id, request) {
-  const requestPath = path.join(tmpDir, `dpdp-update-request-${id}.json`);
-  const statusPath = path.join(tmpDir, `dpdp-update-status-${id}.json`);
-  await fsp.writeFile(requestPath, JSON.stringify(request), { flag: 'wx' });
-  return { requestPath, statusPath };
-}
-
-/** Reads the applier's status file (written by the elevated process). */
-function readStatus(statusPath) {
-  try {
-    const raw = fs.readFileSync(statusPath, 'utf8').replace(/^﻿/, '');
-    if (raw.length > 64 * 1024) return null;
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function quotePowerShellSingle(value) {
-  return `'${String(value).replace(/'/g, "''")}'`;
-}
-
-function quoteWindowsArg(value) {
-  const s = String(value);
-  if (s.length > 0 && !/[\s"]/.test(s)) return s;
-  return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
-}
-
-/**
- * The non-elevated PowerShell command that (1) asks Windows (UAC) to run the
- * installed applier with the request file, (2) waits for it, (3) records a
- * UAC refusal in the status file, and (4) optionally relaunches the calling
- * app AS THE USER (this wrapper is not elevated) once the applier is done.
- *
- * Same quoting rules as gateway-app/src/elevated-command.js (PowerShell 5.1
- * joins an array -ArgumentList without quoting, so ONE string is passed).
- */
-function buildApplierCommand({ applierPath, requestPath, statusPath, relaunch }) {
-  const win = path.win32;
-  if (!win.isAbsolute(applierPath) || win.basename(applierPath) !== 'dpdp-update.ps1') {
-    throw new UpdateError('APPLIER_PATH_INVALID');
-  }
-  if (!win.isAbsolute(requestPath) || !REQUEST_FILE_RE.test(win.basename(requestPath))) {
-    throw new UpdateError('REQUEST_PATH_INVALID');
-  }
-  const inner = [
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    applierPath,
-    '-RequestFile',
-    requestPath,
-  ]
-    .map(quoteWindowsArg)
-    .join(' ');
-  const cancelled = JSON.stringify({
-    state: 'cancelled',
-    message: 'Windows permission was not granted. Nothing was changed.',
-  });
-  const failedToStart = JSON.stringify({
-    state: 'failed',
-    message: 'The update could not be started.',
-  });
-  // Written FIRST: proof for the app that this wrapper really started and
-  // Windows is being asked (the app gives up quickly when it never appears).
-  const asking = JSON.stringify({
-    state: 'permission',
-    message: 'Waiting for Windows permission.',
-  });
-  // The applier writes its own final status; if it ended without one (it
-  // crashed or was stopped), say so instead of leaving the app waiting.
-  const stoppedEarly = JSON.stringify({
-    state: 'failed',
-    message:
-      'The update stopped before it finished. Nothing was installed unless the result says so; try again.',
-  });
-  const writeStatus = (json) =>
-    `[IO.File]::WriteAllText(${quotePowerShellSingle(statusPath)}, ${quotePowerShellSingle(json)})`;
-  let relaunchCmd = '';
-  if (relaunch) {
-    if (
-      !win.isAbsolute(relaunch.exe) ||
-      !win.isAbsolute(relaunch.appDir) ||
-      !Number.isSafeInteger(relaunch.callerPid)
-    ) {
-      throw new UpdateError('RELAUNCH_INVALID');
-    }
-    // Only when the app really closed for the update (it is still open when
-    // the update stopped early, e.g. permission refused or a check failed).
-    relaunchCmd =
-      `; if (-not (Get-Process -Id ${relaunch.callerPid} -ErrorAction SilentlyContinue)) { ` +
-      `Start-Process -FilePath ${quotePowerShellSingle(relaunch.exe)} -ArgumentList ${quotePowerShellSingle(quoteWindowsArg(relaunch.appDir))} }`;
-  }
-  return (
-    `${writeStatus(asking)}; ` +
-    `try { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList ${quotePowerShellSingle(inner)} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; $code = $p.ExitCode } ` +
-    `catch { $e = $_.Exception; while ($e -and -not ($e -is [System.ComponentModel.Win32Exception])) { $e = $e.InnerException }; ` +
-    `if ($e -and $e.NativeErrorCode -eq 1223) { ${writeStatus(cancelled)}; $code = 1223 } else { ${writeStatus(failedToStart)}; $code = 2 } }; ` +
-    `$s = $null; try { $s = [IO.File]::ReadAllText(${quotePowerShellSingle(statusPath)}) | ConvertFrom-Json } catch {}; ` +
-    `if (-not $s -or @('done', 'failed', 'rolled-back', 'cancelled') -notcontains $s.state) { ${writeStatus(stoppedEarly)} }` +
-    `${relaunchCmd}; exit $code`
-  );
-}
-
-/**
- * How to start the wrapper so that it (a) really runs and (b) outlives the
- * app, which closes itself when it is the thing being updated.
- *
- * Node's detached spawn gives the child no console, and Windows PowerShell
- * 5.1 started without a console exits at once with code 0 WITHOUT running
- * its command (observed on Windows 11: no engine start, no UAC prompt, app
- * stuck at "Waiting for Windows permission"). A non-detached child is not
- * an option either: Node puts it in a kill-on-close job, so it would die
- * with the app. So the detached child is cmd.exe (fine without a console),
- * which starts powershell.exe; Windows gives that console program its own
- * console, hidden by -WindowStyle Hidden. -EncodedCommand carries the
- * command unchanged through cmd.exe's parsing (base64 has no metacharacters).
- */
-function wrapperLaunch(command, systemRoot = process.env.SystemRoot || 'C:\\Windows') {
-  const sys = path.win32.join(systemRoot, 'System32');
-  const ps = path.win32.join(sys, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const encoded = Buffer.from(command, 'utf16le').toString('base64');
-  return {
-    file: path.win32.join(sys, 'cmd.exe'),
-    args: [
-      '/d',
-      '/c',
-      `"${ps}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${encoded}`,
-    ],
-    options: {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-      windowsVerbatimArguments: true,
-    },
-  };
-}
-
-/** Deletes request/status/download leftovers older than `maxAgeMs`. */
 async function cleanupTemp(tmpDir, maxAgeMs = 24 * 3600 * 1000, now = Date.now()) {
   let entries = [];
   try {
@@ -595,15 +392,9 @@ module.exports = {
   manifestUrl,
   verifyEnvelope,
   summarize,
-  planUpdates,
   packageUrl,
   downloadPackage,
   fetchManifestText,
-  createDownloadDir,
-  writeRequest,
-  readStatus,
-  buildApplierCommand,
-  wrapperLaunch,
   cleanupTemp,
   newId,
   REQUEST_FILE_RE,

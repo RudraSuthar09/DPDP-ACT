@@ -750,18 +750,9 @@ document.getElementById('btn-vault-open').addEventListener('click', async () => 
 
 // --- Software updates ---------------------------------------------------------
 // Everything shown here comes from the shared update manager in the main
-// process (signed release information + this computer's installed versions).
-const UPDATE_PHASES = {
-  downloading: 'Downloading',
-  starting: 'Starting the update...',
-  permission:
-    'Waiting for Windows permission... (look for the Windows prompt; it may be behind this window or flashing in the taskbar)',
-  verifying: 'Checking the update...',
-  'waiting-for-app': 'Closing Gateway Setup to update it. It reopens by itself.',
-  installing: 'Installing',
-  checking: 'Checking that everything works...',
-  'rolling-back': 'Something went wrong; restoring the previous version...',
-};
+// process (signed release information + this computer's installed version).
+// Nothing installs silently: the verified standard installer is downloaded
+// and, on request, opened (its normal wizard asks Windows for permission).
 const CONNECTION_TEXT = {
   connected: 'Connected',
   connecting: 'Connecting...',
@@ -772,21 +763,19 @@ const CONNECTION_TEXT = {
 };
 let updatesPoll = null;
 
-function versionText(c) {
-  if (!c || !c.installed) return 'Not installed';
-  if (c.updateAvailable)
-    return `${c.installed} -> ${c.latest} available${c.required ? ' (required)' : ''}`;
-  return c.latest ? `${c.installed} (up to date)` : c.installed;
+function mb(n) {
+  return `${((n || 0) / 1048576).toFixed(1)} MB`;
 }
 
 function renderUpdates(state) {
   if (!state || state.error === 'UNTRUSTED_ORIGIN') return;
-  const byName = Object.fromEntries((state.components || []).map((c) => [c.component, c]));
-  document.getElementById('updates-gateway').textContent = versionText(byName.gateway);
-  const desk = byName.desktop;
-  document.getElementById('updates-desktop-row').style.display =
-    desk && desk.installed ? '' : 'none';
-  document.getElementById('updates-desktop').textContent = versionText(desk);
+  const gw = (state.components || []).find((c) => c.component === 'gateway') || {};
+  document.getElementById('updates-installed').textContent = gw.installed || 'Not installed';
+  document.getElementById('updates-latest').textContent = gw.latest
+    ? `${gw.latest}${gw.updateAvailable ? (gw.required ? ' (update required)' : ' (update available)') : ' (you have the latest version)'}`
+    : state.lastCheckOk
+      ? 'Not published'
+      : '-';
   const conn = state.gateway;
   document.getElementById('updates-connection').textContent = !conn
     ? '-'
@@ -797,32 +786,25 @@ function renderUpdates(state) {
     ? new Date(state.lastCheckedAt).toLocaleString()
     : 'Not yet';
 
-  const notes = (state.components || [])
-    .filter((c) => c.updateAvailable && c.notes)
-    .map((c) => `${c.displayName} ${c.latest}: ${c.notes}`);
   const notesBox = document.getElementById('updates-notes');
-  notesBox.textContent = notes.join('\n\n');
-  notesBox.classList.toggle('show', !!notes.length);
+  const notes = gw.updateAvailable && gw.notes ? `What is new in ${gw.latest}:\n${gw.notes}` : '';
+  notesBox.textContent = notes;
+  notesBox.classList.toggle('show', !!notes);
 
-  const progress = document.getElementById('updates-progress');
   const b = state.busy;
   let text = '';
   if (b) {
-    text = UPDATE_PHASES[b.phase] || b.message || 'Working...';
     if (b.phase === 'downloading' && b.total)
-      text += ` ${b.component === 'desktop' ? 'DPDP Platform' : 'DPDP Gateway'}: ${Math.floor((100 * (b.received || 0)) / b.total)}%`;
-    if (b.phase === 'installing' && b.message) text = b.message;
-  } else if (state.lastCheckOk && !state.updatesAvailable && !state.lastResult) {
-    // Only after a signed release manifest was fetched AND verified.
-    text = 'You are up to date.';
-  } else if (state.lastResult) {
-    const r = state.lastResult;
-    const lines = (r.results || []).map(
-      (x) =>
-        `${x.component === 'desktop' ? 'DPDP Platform' : 'DPDP Gateway'} ${x.from || ''} -> ${x.to || ''}: ${x.outcome === 'updated' ? 'updated' : x.rolledBack ? 'failed, previous version restored' : 'failed'}${x.reconnected === true ? ', reconnected' : x.reconnected === false ? ', reconnecting' : ''}`,
-    );
-    text = [r.message || '', ...lines].filter(Boolean).join('\n');
+      text = `Downloading the Gateway installer: ${Math.floor((100 * (b.received || 0)) / b.total)}% (${mb(b.received)} of ${mb(b.total)})`;
+    else if (b.phase === 'starting-installer')
+      text = 'Opening the installer... Windows will ask for permission.';
+    else text = 'Checking the latest release...';
+  } else if (state.lastResult && state.lastResult.state !== 'failed') {
+    text = state.lastResult.message;
+  } else if (state.lastCheckOk && !gw.updateAvailable && gw.installed) {
+    text = 'You have the latest version.';
   }
+  const progress = document.getElementById('updates-progress');
   progress.textContent = text;
   progress.classList.toggle('show', !!text);
 
@@ -831,27 +813,29 @@ function renderUpdates(state) {
     state.releaseTrust === 'test'
       ? ' This is a test build: it accepts only test-signed releases, not production updates.'
       : '';
-  err.textContent = state.lastError
-    ? (state.lastErrorText || 'Could not check for updates. Try again later.') + trustNote
-    : '';
-  err.classList.toggle('show', !!state.lastError);
+  let errText = '';
+  if (!b && state.lastResult && state.lastResult.state === 'failed')
+    errText = state.lastResult.message;
+  else if (!b && state.lastError)
+    errText = (state.lastErrorText || 'Could not check for updates. Try again later.') + trustNote;
+  err.textContent = errText;
+  err.classList.toggle('show', !!errText);
 
-  const install = document.getElementById('btn-updates-install');
-  install.disabled = !!b || !state.updatesAvailable || !state.canInstall;
-  install.textContent =
-    (state.components || []).filter((c) => c.updateAvailable).length > 1
-      ? 'Update all'
-      : 'Update now';
   document.getElementById('btn-updates-check').disabled = !!b;
+  document.getElementById('btn-updates-download').disabled = !!b || !gw.latest;
+  document.getElementById('btn-updates-install').disabled =
+    !!b || !gw.updateAvailable || !state.canInstall;
+  document.getElementById('btn-updates-folder').style.display =
+    state.lastDownload && state.lastDownload.component === 'gateway' ? '' : 'none';
 
   const notice = document.getElementById('status-update-notice');
-  notice.textContent = state.updatesAvailable
-    ? 'A software update is available. Open Software updates to install it.'
+  notice.textContent = gw.updateAvailable
+    ? `DPDP Gateway ${gw.latest} is available. Open Software updates to install it.`
     : '';
-  notice.classList.toggle('show', !!state.updatesAvailable);
+  notice.classList.toggle('show', !!gw.updateAvailable);
 
   if (b && !updatesPoll) {
-    updatesPoll = setInterval(async () => renderUpdates(await window.gateway.getUpdates()), 1000);
+    updatesPoll = setInterval(async () => renderUpdates(await window.gateway.getUpdates()), 500);
   } else if (!b && updatesPoll) {
     clearInterval(updatesPoll);
     updatesPoll = null;
@@ -864,23 +848,28 @@ async function openUpdatesScreen() {
   renderUpdates(await window.gateway.checkUpdates());
 }
 
+async function runUpdateAction(action) {
+  // Show progress while the main process works (it updates busy as it goes).
+  const pending = action();
+  setTimeout(async () => renderUpdates(await window.gateway.getUpdates()), 100);
+  await pending;
+  renderUpdates(await window.gateway.getUpdates());
+}
+
 document.getElementById('btn-status-updates').addEventListener('click', openUpdatesScreen);
 document.getElementById('btn-updates-back').addEventListener('click', () => showScreen('status'));
 document.getElementById('btn-updates-check').addEventListener('click', async () => {
   renderUpdates(await window.gateway.checkUpdates());
 });
-document.getElementById('btn-updates-install').addEventListener('click', async () => {
-  const err = document.getElementById('updates-error');
-  err.classList.remove('show');
-  const res = await window.gateway.installUpdates('all');
-  if (!res || !res.ok) {
-    err.textContent = (res && res.error) || 'The update could not be started.';
-    err.classList.add('show');
-  }
-  renderUpdates(await window.gateway.getUpdates());
+document
+  .getElementById('btn-updates-download')
+  .addEventListener('click', () => runUpdateAction(() => window.gateway.downloadUpdate()));
+document
+  .getElementById('btn-updates-install')
+  .addEventListener('click', () => runUpdateAction(() => window.gateway.installLatest()));
+document.getElementById('btn-updates-folder').addEventListener('click', () => {
+  window.gateway.showDownloadedUpdate();
 });
-// Show the update notice (and the outcome of an update that restarted this
-// app) without the user having to look for it.
 window.gateway
   .getUpdates()
   .then(renderUpdates)

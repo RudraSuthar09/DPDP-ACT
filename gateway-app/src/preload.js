@@ -68,11 +68,13 @@ contextBridge.exposeInMainWorld('gateway', {
   /** Opens the vault's exports folder (02_Exports) in File Explorer. */
   openExports: () => ipcRenderer.invoke('gateway:open-exports'),
 
-  /** Software updates of the DPDP software on this computer (the Gateway,
-   *  and the DPDP Platform app when it is installed here too). Installing
-   *  asks Windows (UAC) for permission; the Gateway keeps its pairing,
+  /** Gateway updates: download + verify the standard Gateway installer from
+   *  the signed release, and (installLatest) open its normal Setup wizard,
+   *  which asks Windows (UAC) itself and upgrades in place, keeping pairing,
    *  credentials, vault and settings. Poll getUpdates() while busy. */
   getUpdates: () => ipcRenderer.invoke('updates:get-state'),
   checkUpdates: () => ipcRenderer.invoke('updates:check'),
-  installUpdates: (components) => ipcRenderer.invoke('updates:install', components),
+  downloadUpdate: () => ipcRenderer.invoke('updates:download'),
+  installLatest: () => ipcRenderer.invoke('updates:install-latest'),
+  showDownloadedUpdate: () => ipcRenderer.invoke('updates:show-download'),
 });
