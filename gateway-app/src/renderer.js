@@ -753,7 +753,9 @@ document.getElementById('btn-vault-open').addEventListener('click', async () => 
 // process (signed release information + this computer's installed versions).
 const UPDATE_PHASES = {
   downloading: 'Downloading',
-  permission: 'Waiting for Windows permission...',
+  starting: 'Starting the update...',
+  permission:
+    'Waiting for Windows permission... (look for the Windows prompt; it may be behind this window or flashing in the taskbar)',
   verifying: 'Checking the update...',
   'waiting-for-app': 'Closing Gateway Setup to update it. It reopens by itself.',
   installing: 'Installing',

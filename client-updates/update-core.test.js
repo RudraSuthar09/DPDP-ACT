@@ -371,7 +371,7 @@ async function controllerFixture({
   const events = [];
   const spawned = [];
   let quit = 0;
-  const make = () =>
+  const make = (extra = {}) =>
     createUpdateController({
       trust: core.loadTrust(trustDir()),
       env: { DPDP_UPDATE_TEST_BASE_URL: base },
@@ -398,6 +398,7 @@ async function controllerFixture({
       }),
       spawnWrapper: (command) => spawned.push(command),
       pollMs: 20,
+      ...extra,
     });
   return { server, hits, tmp, userData, events, spawned, make, quits: () => quit };
 }
@@ -645,6 +646,140 @@ test('controller: the check result is reported truthfully (up to date only after
     assert.equal(s.lastErrorText, null);
     assert.equal(s.lastCheckOk, true);
     assert.equal(s.updatesAvailable, false);
+  } finally {
+    f.server.close();
+  }
+});
+
+// --- starting the elevated applier (the "Waiting for Windows permission" bug) ---
+
+test('the wrapper is started through cmd.exe, detached, with the command intact', () => {
+  const cmd = 'Write-Output \'a "b" & c\'';
+  const l = core.wrapperLaunch(cmd, 'C:\\Windows');
+  assert.equal(l.file, 'C:\\Windows\\System32\\cmd.exe');
+  assert.equal(l.options.detached, true);
+  assert.equal(l.options.windowsVerbatimArguments, true);
+  const m = /-WindowStyle Hidden .*-EncodedCommand ([A-Za-z0-9+/=]+)$/.exec(l.args[2]);
+  assert.ok(m, l.args[2]);
+  assert.equal(Buffer.from(m[1], 'base64').toString('utf16le'), cmd);
+});
+
+test('the wrapper reports that it started, and a stop without a final status', () => {
+  const cmd = core.buildApplierCommand({
+    applierPath: 'C:\\Program Files\\DPDP Platform\\client-updates\\dpdp-update.ps1',
+    requestPath: 'C:\\t\\dpdp-update-request-0123456789abcdef0123456789abcdef.json',
+    statusPath: 'C:\\t\\dpdp-update-status-0123456789abcdef0123456789abcdef.json',
+    relaunch: null,
+  });
+  assert.match(cmd, /^\[IO\.File\]::WriteAllText\([^)]*"state":"permission"/);
+  assert.ok(cmd.indexOf('"permission"') < cmd.indexOf('-Verb RunAs'));
+  assert.match(cmd, /The update stopped before it finished/);
+});
+
+test(
+  'on Windows the launched wrapper really runs (a detached powershell.exe does not)',
+  { skip: process.platform !== 'win32' },
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpdp-wrap-'));
+    const marker = path.join(dir, 'ran.txt');
+    const l = core.wrapperLaunch(`[IO.File]::WriteAllText('${marker.replace(/'/g, "''")}', 'ok')`);
+    const child = require('node:child_process').spawn(l.file, l.args, l.options);
+    child.unref();
+    for (let i = 0; i < 100 && !fs.existsSync(marker); i += 1) await wait(100);
+    assert.equal(fs.existsSync(marker), true, 'the wrapper never ran');
+    fs.rmSync(dir, { recursive: true, force: true });
+  },
+);
+
+async function startedFixture() {
+  const p = payload({ sequence: 5, components: { desktop: { version: '1.2.0', bytes: DT } } });
+  return controllerFixture({
+    envelope: sign(p),
+    p,
+    installed: { desktop: '1.1.0', gateway: '0.1.0' },
+  });
+}
+const requestFiles = (f) => fs.readdirSync(f.tmp).filter((n) => core.REQUEST_FILE_RE.test(n));
+
+test('controller: a wrapper that never starts is reported (not an endless wait) and can be retried', async () => {
+  const f = await startedFixture();
+  try {
+    const c = f.make({ startTimeoutMs: 150 });
+    await c.check();
+    assert.equal((await c.install('all')).ok, true);
+    assert.equal((await c.snapshot()).busy.phase, 'starting');
+    await wait(400);
+    const s = await c.snapshot();
+    assert.equal(s.busy, null);
+    assert.equal(s.lastResult.state, 'failed');
+    assert.match(s.lastResult.message, /could not be started/);
+    assert.equal(requestFiles(f).length, 0, 'request withdrawn');
+    // Retry: Update works again.
+    assert.equal((await c.install('all')).ok, true);
+    assert.equal(f.spawned.length, 2);
+  } finally {
+    f.server.close();
+  }
+});
+
+test('controller: an unanswered Windows prompt times out and withdraws the request', async () => {
+  const f = await startedFixture();
+  try {
+    const c = f.make({ startTimeoutMs: 150, permissionTimeoutMs: 200 });
+    await c.check();
+    await c.install('all');
+    const req = requestFiles(f)[0];
+    fs.writeFileSync(
+      path.join(f.tmp, req.replace('request', 'status')),
+      JSON.stringify({ state: 'permission' }),
+    );
+    await wait(100);
+    assert.equal((await c.snapshot()).busy.phase, 'permission');
+    await wait(400);
+    const s = await c.snapshot();
+    assert.equal(s.busy, null);
+    assert.match(s.lastResult.message, /not given in time/);
+    assert.equal(requestFiles(f).length, 0);
+  } finally {
+    f.server.close();
+  }
+});
+
+test('controller: a refused Windows prompt is reported as cancelled', async () => {
+  const f = await startedFixture();
+  try {
+    const c = f.make();
+    await c.check();
+    await c.install('all');
+    const req = requestFiles(f)[0];
+    fs.writeFileSync(
+      path.join(f.tmp, req.replace('request', 'status')),
+      JSON.stringify({
+        state: 'cancelled',
+        message: 'Windows permission was not granted. Nothing was changed.',
+      }),
+    );
+    await wait(120);
+    const s = await c.snapshot();
+    assert.equal(s.busy, null);
+    assert.equal(s.lastResult.state, 'cancelled');
+  } finally {
+    f.server.close();
+  }
+});
+
+test('controller: a wrapper that cannot be spawned fails at once', async () => {
+  const f = await startedFixture();
+  try {
+    const { EventEmitter } = require('node:events');
+    let child;
+    const c = f.make({ spawnWrapper: () => (child = new EventEmitter()) });
+    await c.check();
+    await c.install('all');
+    child.emit('error', new Error('ENOENT'));
+    const s = await c.snapshot();
+    assert.equal(s.busy, null);
+    assert.match(s.lastResult.message, /could not be started/);
   } finally {
     f.server.close();
   }

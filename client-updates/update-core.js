@@ -484,6 +484,19 @@ function buildApplierCommand({ applierPath, requestPath, statusPath, relaunch })
     state: 'failed',
     message: 'The update could not be started.',
   });
+  // Written FIRST: proof for the app that this wrapper really started and
+  // Windows is being asked (the app gives up quickly when it never appears).
+  const asking = JSON.stringify({
+    state: 'permission',
+    message: 'Waiting for Windows permission.',
+  });
+  // The applier writes its own final status; if it ended without one (it
+  // crashed or was stopped), say so instead of leaving the app waiting.
+  const stoppedEarly = JSON.stringify({
+    state: 'failed',
+    message:
+      'The update stopped before it finished. Nothing was installed unless the result says so; try again.',
+  });
   const writeStatus = (json) =>
     `[IO.File]::WriteAllText(${quotePowerShellSingle(statusPath)}, ${quotePowerShellSingle(json)})`;
   let relaunchCmd = '';
@@ -502,11 +515,48 @@ function buildApplierCommand({ applierPath, requestPath, statusPath, relaunch })
       `Start-Process -FilePath ${quotePowerShellSingle(relaunch.exe)} -ArgumentList ${quotePowerShellSingle(quoteWindowsArg(relaunch.appDir))} }`;
   }
   return (
+    `${writeStatus(asking)}; ` +
     `try { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList ${quotePowerShellSingle(inner)} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; $code = $p.ExitCode } ` +
     `catch { $e = $_.Exception; while ($e -and -not ($e -is [System.ComponentModel.Win32Exception])) { $e = $e.InnerException }; ` +
-    `if ($e -and $e.NativeErrorCode -eq 1223) { ${writeStatus(cancelled)}; $code = 1223 } else { ${writeStatus(failedToStart)}; $code = 2 } }` +
+    `if ($e -and $e.NativeErrorCode -eq 1223) { ${writeStatus(cancelled)}; $code = 1223 } else { ${writeStatus(failedToStart)}; $code = 2 } }; ` +
+    `$s = $null; try { $s = [IO.File]::ReadAllText(${quotePowerShellSingle(statusPath)}) | ConvertFrom-Json } catch {}; ` +
+    `if (-not $s -or @('done', 'failed', 'rolled-back', 'cancelled') -notcontains $s.state) { ${writeStatus(stoppedEarly)} }` +
     `${relaunchCmd}; exit $code`
   );
+}
+
+/**
+ * How to start the wrapper so that it (a) really runs and (b) outlives the
+ * app, which closes itself when it is the thing being updated.
+ *
+ * Node's detached spawn gives the child no console, and Windows PowerShell
+ * 5.1 started without a console exits at once with code 0 WITHOUT running
+ * its command (observed on Windows 11: no engine start, no UAC prompt, app
+ * stuck at "Waiting for Windows permission"). A non-detached child is not
+ * an option either: Node puts it in a kill-on-close job, so it would die
+ * with the app. So the detached child is cmd.exe (fine without a console),
+ * which starts powershell.exe; Windows gives that console program its own
+ * console, hidden by -WindowStyle Hidden. -EncodedCommand carries the
+ * command unchanged through cmd.exe's parsing (base64 has no metacharacters).
+ */
+function wrapperLaunch(command, systemRoot = process.env.SystemRoot || 'C:\\Windows') {
+  const sys = path.win32.join(systemRoot, 'System32');
+  const ps = path.win32.join(sys, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const encoded = Buffer.from(command, 'utf16le').toString('base64');
+  return {
+    file: path.win32.join(sys, 'cmd.exe'),
+    args: [
+      '/d',
+      '/c',
+      `"${ps}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${encoded}`,
+    ],
+    options: {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+    },
+  };
 }
 
 /** Deletes request/status/download leftovers older than `maxAgeMs`. */
@@ -553,6 +603,7 @@ module.exports = {
   writeRequest,
   readStatus,
   buildApplierCommand,
+  wrapperLaunch,
   cleanupTemp,
   newId,
   REQUEST_FILE_RE,

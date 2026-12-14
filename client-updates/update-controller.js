@@ -102,20 +102,20 @@ function createUpdateController(o) {
   const env = o.env || process.env;
   const now = o.now || (() => new Date());
   const pollMs = o.pollMs || 500;
+  // No status at all this long after starting the wrapper: it never ran, so
+  // Windows was never asked. Then the Windows prompt itself may stay open
+  // this long before the app stops waiting (the request is withdrawn first,
+  // so a late approval changes nothing).
+  const startTimeoutMs = o.startTimeoutMs || 30 * 1000;
+  const permissionTimeoutMs = o.permissionTimeoutMs || 10 * 60 * 1000;
   const readInstalled = o.readInstalled || (() => readInstalledVersionsFromRegistry());
   const probeGateway = o.probeGateway || (() => probeGatewayHealth());
   const spawnWrapper =
     o.spawnWrapper ||
     ((command) => {
-      const child = spawn(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
-        {
-          windowsHide: true,
-          detached: true,
-          stdio: 'ignore',
-        },
-      );
+      // See core.wrapperLaunch: a detached powershell.exe never runs.
+      const l = core.wrapperLaunch(command, env.SystemRoot);
+      const child = spawn(l.file, l.args, l.options);
       child.unref();
       return child;
     });
@@ -245,21 +245,41 @@ function createUpdateController(o) {
     emit({ type: 'result', result: lastResult });
   }
 
-  function follow(statusPath, closesThisApp) {
+  function follow(statusPath, closesThisApp, requestPath = null) {
     let quitting = false;
     const startedAt = Date.now();
+    let askingSince = null;
+    const giveUp = (message) => {
+      clearInterval(timer);
+      // Withdraw the request: an applier approved after this point finds
+      // nothing to do and changes nothing.
+      if (requestPath) {
+        try {
+          fs.rmSync(requestPath, { force: true });
+        } catch {
+          // best effort
+        }
+      }
+      finish({ state: 'failed', message });
+    };
     const timer = setInterval(() => {
       const status = core.readStatus(statusPath);
       if (!status) {
-        // UAC prompt still open, or the applier has not written yet.
-        if (Date.now() - startedAt > 30 * 60 * 1000) {
-          clearInterval(timer);
-          finish({
-            state: 'failed',
-            message: 'The update did not report back. Check for updates again.',
-          });
+        if (Date.now() - startedAt > startTimeoutMs) {
+          giveUp(
+            'The update could not be started: Windows was not asked for permission. Nothing was changed. Try again.',
+          );
         }
         return;
+      }
+      if (status.state === 'permission') {
+        if (askingSince === null) askingSince = Date.now();
+        else if (Date.now() - askingSince > permissionTimeoutMs) {
+          giveUp(
+            'Windows permission was not given in time. Nothing was changed. Click Update to ask again.',
+          );
+          return;
+        }
       }
       if (FINAL_STATES.has(status.state)) {
         clearInterval(timer);
@@ -346,9 +366,24 @@ function createUpdateController(o) {
         relaunch: closesThisApp && o.relaunch ? { ...o.relaunch, callerPid: process.pid } : null,
       });
       writeState({ pendingStatusPath: statusPath });
-      setBusy({ phase: 'permission', message: 'Waiting for Windows permission.' });
-      spawnWrapper(command);
-      follow(statusPath, closesThisApp);
+      setBusy({ phase: 'starting', message: 'Starting the update.' });
+      const child = spawnWrapper(command);
+      const timer = follow(statusPath, closesThisApp, requestPath);
+      if (child && typeof child.on === 'function') {
+        child.on('error', () => {
+          clearInterval(timer);
+          try {
+            fs.rmSync(requestPath, { force: true });
+          } catch {
+            // best effort
+          }
+          finish({
+            state: 'failed',
+            message:
+              'The update could not be started on this computer. Nothing was changed. Try again.',
+          });
+        });
+      }
       return {
         ok: true,
         steps: steps.map((s) => ({

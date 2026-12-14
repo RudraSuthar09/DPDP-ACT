@@ -128,7 +128,9 @@ export function isInsideDesktopApp(): boolean {
 
 export const PHASE_TEXT: Record<string, string> = {
   downloading: 'Downloading',
-  permission: 'Waiting for Windows permission…',
+  starting: 'Starting the update…',
+  permission:
+    'Waiting for Windows permission… (look for the Windows prompt — it may be flashing in the taskbar)',
   verifying: 'Checking the update…',
   'waiting-for-app': 'Closing DPDP Platform to update it. It reopens by itself.',
   installing: 'Installing',
