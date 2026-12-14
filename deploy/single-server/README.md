@@ -570,8 +570,49 @@ of `dpdp-server-disk`, created around 20:30 UTC / 02:00 IST.
 
 > **Never run `docker compose -f docker-compose.prod.yml down -v`.** `-v` deletes
 > the volumes: the database, the evidence files and the certificates.
+>
+> **Avoid `docker image prune -a`:** it also deletes the `:previous` rollback
+> images. Every deployment already cleans up images: see `deploy-production.sh`
+> below.
 
 ### Deploying a new version (with rollback)
+
+**Normal path:** every push to `main` runs
+`/home/ubuntu/deploy/deploy-production.sh <commit-sha>` through SSM
+(`ci.yml`). The server copy of that script is installed by hand from
+[`deploy-production.sh`](deploy-production.sh); editing the repository copy
+does not change the server. In order, the script:
+
+1. holds `/run/lock/dpdp-deploy.lock` for the whole run, so deployments and
+   rollbacks never overlap. Never wrap it in `flock` yourself;
+2. removes obsolete dpdp images, keeping those used by any container,
+   `:prod`, `:previous` and the release being deployed;
+3. stops without changing anything unless the free space covers twice the
+   running images' size, plus the database size, plus 1 GB headroom (at
+   least 3 GB);
+4. pulls the release and takes a full, verified `pg_dump` backup into
+   `~/backups`;
+5. sets `:previous` from the running containers only when they are healthy
+   and consistent (the worker runs the backend image), and keeps the
+   existing `:previous` on a redeploy. With no healthy release and no
+   `:previous` it stops before changing production;
+6. migrates (on failure the running release is left as it is), switches with
+   `up -d --no-build`, checks health and that backend, worker and frontend run
+   the new images, and on any failure switches back to `:previous`. It never
+   restores a database backup automatically;
+7. after a healthy release, removes obsolete images again and prints disk
+   usage.
+
+Manual deploy or rollback on the server, as `ubuntu`, uses the same lock:
+
+```bash
+~/deploy/deploy-production.sh <commit-sha>  # full 40-character sha pushed to ECR
+~/deploy/deploy-production.sh rollback      # put the :previous images back
+```
+
+**Fully manual path** (no ECR; images copied from your PC). Run these
+commands inside the lock: `flock -w 300 /run/lock/dpdp-deploy.lock bash`,
+then `exit` when finished.
 
 1. **WINDOWS POWERSHELL:** step 7 (build + save), then upload:
    `scp -i "$env:USERPROFILE\.ssh\dpdp_key" "$env:USERPROFILE\dpdp-images.tar" "ubuntu@${ip}:~/"`
@@ -580,7 +621,8 @@ of `dpdp-server-disk`, created around 20:30 UTC / 02:00 IST.
 
    ```bash
    cd ~/dpdp
-   # keep the running version for rollback
+   # keep the running version for rollback, ONLY if it is healthy and is not
+   # the version you are loading again (otherwise skip these two lines)
    docker tag dpdp-backend:prod dpdp-backend:previous
    docker tag dpdp-frontend:prod dpdp-frontend:previous
    # safety copy of the database before migrations (section 16)
@@ -594,10 +636,10 @@ of `dpdp-server-disk`, created around 20:30 UTC / 02:00 IST.
 3. **Rollback** (new version misbehaves, no new migrations were needed):
 
    ```bash
-   docker tag dpdp-backend:previous dpdp-backend:prod
-   docker tag dpdp-frontend:previous dpdp-frontend:prod
-   docker compose -f docker-compose.prod.yml up -d
+   ~/deploy/deploy-production.sh rollback
    ```
+
+   (It takes the deployment lock, so it never collides with a running deploy.)
 
    Migrations are forward-only. If the release **did** change the database
    and must be undone, restore the pre-release dump (section 16, option 1)
