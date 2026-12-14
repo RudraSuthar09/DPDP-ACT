@@ -37,7 +37,7 @@
 ; The version comes from desktop\package.json (the release build passes it);
 ; the update manager compares the registered version with the release manifest.
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.4"
+  #define MyAppVersion "1.2.5"
 #endif
 #define MyAppPublisher "DPDP"
 #define MyAppURL "https://app.hhgoa.work"
